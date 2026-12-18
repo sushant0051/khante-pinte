@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f7f4f0" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#12100f" media="(prefers-color-scheme: dark)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Khante Pinte" />
+  <title>Khante Pinte — Biratnagar Late-Night Delivery (9:00 PM – 4:00 AM NPT)</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="assets/icons/customer-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/customer-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://edxvoeukhxcnrqqbfmaw.supabase.co" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" />
+  <script>
+    (function(){try{var s=localStorage.getItem('kp_theme_mode_v1');var d=(s==='dark'||s==='light')?s:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',d);document.documentElement.setAttribute('data-theme-source',(s==='dark'||s==='light')?'manual':'system');}catch(e){}})();
+  </script>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- CHRISTMAS WINTER SNOWFALL CANVAS (Shown only when Owner enables Winter Theme) -->
+  <canvas id="kpWinterSnowCanvas" class="kp-winter-snow-canvas hidden" aria-hidden="true"></canvas>
+
+  <!-- CUSTOMER HEADER (No Owner/Rider Links) -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#menu" class="brand v1-brand" onclick="switchCustomerView('menu'); return false;">
+        <div class="brand-logo">
+          <img src="assets/logo.jpg" alt="Khante Pinte Logo" />
+        </div>
+        <div class="brand-meta">
+          <span class="brand-title">KHANTE <span>PINTE</span></span>
+          <span class="brand-sub">Biratnagar • 9:00 PM – 4:00 AM NPT</span>
+        </div>
+      </a>
+
+      <!-- V2 Modern App Greeting Header (visible only when Owner selects 2nd View) -->
+      <div class="v2-header-greeting" onclick="switchCustomerView('menu')">
+        <strong id="v2HelloName" class="v2-hello-title">Hello, Guest!</strong>
+        <div class="v2-loc-line">
+          <span class="v2-loc-city">Biratnagar</span>
+          <i class="fa-solid fa-chevron-down v2-loc-chev"></i>
+          <span class="v2-status-chip" id="v2StatusChip">
+            <span id="v2StatusDot" class="status-dot"></span>
+            <span id="v2StatusLabel">9 PM – 4 AM</span>
+          </span>
+        </div>
+      </div>
+
+      <nav class="desktop-nav" aria-label="Primary">
+        <button class="nav-link active" data-view="menu" onclick="switchCustomerView('menu')">
+          <i class="fa-solid fa-utensils"></i> Menu
+        </button>
+        <button class="nav-link" data-view="track" onclick="switchCustomerView('track')">
+          <i class="fa-solid fa-location-dot"></i> Track Order
+        </button>
+        <button class="nav-link" data-view="account" onclick="handleAccountNav()">
+          <i id="desktopAuthIcon" class="fa-solid fa-right-to-bracket"></i>
+          <span id="desktopAuthText">Login / Sign Up</span>
+        </button>
+      </nav>
+
+      <div class="header-right">
+        <button class="header-icon-btn header-profile-btn" id="headerProfileBtn" onclick="handleAccountNav()" aria-label="Profile or Login" title="Profile">
+          <img id="headerUserAvatar" class="header-avatar-img hidden" src="" alt="" />
+          <i id="headerUserIcon" class="fa-regular fa-circle-user"></i>
+          <span id="headerVerifiedTick" class="header-verified-tick hidden" aria-hidden="true">
+            <i class="fa-solid fa-check"></i>
+          </span>
+          <span id="headerUserLabel" style="display:none;"></span>
+        </button>
+
+        <button class="header-icon-btn v2-header-cart-btn" id="v2HeaderCartBtn" onclick="openCartModal()" aria-label="Open Cart" title="My Cart">
+          <i class="fa-solid fa-cart-shopping"></i>
+          <span id="v2HeaderCartBadge" class="v2-cart-badge hidden">0</span>
+        </button>
+
+        <div class="header-menu-wrap">
+          <button class="header-icon-btn" id="headerMenuBtn" onclick="toggleHeaderMenu(event)" aria-label="More options" aria-haspopup="dialog" aria-expanded="false" title="Menu &amp; About">
+            <i class="fa-solid fa-ellipsis-vertical"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- CHRISTMAS WINTER LIGHTS & FROST ARC BAR (Zero text — Twinkling Lights + Snow Trim) -->
+  <div id="kpWinterArcBar" class="kp-winter-lights-bar hidden" aria-hidden="true">
+    <svg class="kp-lights-svg" viewBox="0 0 1200 32" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <!-- Soft snow scallops hugging header edge -->
+      <path class="kp-snow-ledge" d="M0 0H1200V6C1160 15 1120 4 1080 12C1040 20 1000 5 960 13C920 20 880 6 840 12C800 18 760 4 720 13C680 21 640 6 600 13C560 20 520 5 480 12C440 19 400 6 360 13C320 20 280 5 240 12C200 19 160 6 120 13C80 20 40 6 0 11V0Z"/>
+      <!-- Curved Christmas string light wire -->
+      <path class="kp-lights-wire" d="M0 7 Q100 24 200 8 Q300 24 400 8 Q500 24 600 8 Q700 24 800 8 Q900 24 1000 8 Q1100 24 1200 7" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+    <div class="kp-lights-bulbs">
+      <span class="kp-bulb kp-b-red" style="--d:0s"></span>
+      <span class="kp-bulb kp-b-gold" style="--d:0.4s"></span>
+      <span class="kp-bulb kp-b-green" style="--d:0.8s"></span>
+      <span class="kp-bulb kp-b-blue" style="--d:1.2s"></span>
+      <span class="kp-bulb kp-b-red" style="--d:0.2s"></span>
+      <span class="kp-bulb kp-b-gold" style="--d:0.6s"></span>
+      <span class="kp-bulb kp-b-green" style="--d:1.0s"></span>
+      <span class="kp-bulb kp-b-blue" style="--d:1.4s"></span>
+      <span class="kp-bulb kp-b-red" style="--d:0.3s"></span>
+      <span class="kp-bulb kp-b-gold" style="--d:0.7s"></span>
+      <span class="kp-bulb kp-b-green" style="--d:1.1s"></span>
+      <span class="kp-bulb kp-b-blue" style="--d:0.5s"></span>
+    </div>
+  </div>
+
+  <!-- FULL-PAGE 3-DOT MENU & ABOUT SCREEN -->
+  <div id="headerMenuPanel" class="header-menu-fullpage" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true">
+    <div class="hm-fp-head">
+      <div class="hm-fp-brand">
+        <img src="assets/logo.jpg" alt="Khante Pinte" class="hm-fp-logo" />
+        <strong class="hm-fp-title">Khante <span>Pinte</span></strong>
+      </div>
+      <button type="button" class="close-btn" onclick="closeHeaderMenu()" aria-label="Close menu">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div class="kp-modal-winter-lights" style="margin:0; background:var(--surface);" aria-hidden="true">
+      <span class="kp-bulb kp-b-red" style="--d:0s"></span>
+      <span class="kp-bulb kp-b-gold" style="--d:0.35s"></span>
+      <span class="kp-bulb kp-b-green" style="--d:0.7s"></span>
+      <span class="kp-bulb kp-b-blue" style="--d:1.05s"></span>
+      <span class="kp-bulb kp-b-red" style="--d:0.2s"></span>
+      <span class="kp-bulb kp-b-gold" style="--d:0.55s"></span>
+      <span class="kp-bulb kp-b-green" style="--d:0.9s"></span>
+      <span class="kp-bulb kp-b-blue" style="--d:1.25s"></span>
+    </div>
+
+    <div class="hm-fp-body">
+      <div class="hm-fp-inner">
+        <div class="hm-user hm-fp-user-card" id="hmUserBlock" onclick="hmGo('auth')">
+          <div class="hm-user-avatar"><i class="fa-regular fa-user" id="hmUserIcon"></i></div>
+          <div class="hm-user-text">
+            <strong id="hmUserName">Guest</strong>
+            <span id="hmUserSub">Sign in to earn rewards</span>
+          </div>
+          <div id="hmUserTierWrap" class="hm-user-tier hidden" aria-label="Reward Tier"></div>
+          <i id="hmUserArrow" class="fa-solid fa-chevron-right hm-item-arrow"></i>
+        </div>
+
+        <div class="hm-fp-group">
+          <div class="hm-fp-section-label">Explore</div>
+          <div class="hm-fp-card">
+            <button type="button" class="hm-item" role="menuitem" onclick="hmGo('menu')">
+              <span class="hm-ic"><i class="fa-solid fa-utensils"></i></span>
+              <span>Menu</span>
+              <i class="fa-solid fa-chevron-right hm-item-arrow"></i>
+            </button>
+            <button type="button" class="hm-item" role="menuitem" onclick="hmGo('offers')">
+              <span class="hm-ic"><i class="fa-solid fa-tag"></i></span>
+              <span>Special Offers</span>
+              <i class="fa-solid fa-chevron-right hm-item-arrow"></i>
+            </button>
+            <button type="button" class="hm-item" role="menuitem" onclick="hmGo('track')">
+              <span class="hm-ic"><i class="fa-solid fa-location-dot"></i></span>
+              <span>Track Order</span>
+              <i class="fa-solid fa-chevron-right hm-item-arrow"></i>
+            </button>
+            <button type="button" class="hm-item" role="menuitem" onclick="hmGo('cart')">
+              <span class="hm-ic"><i class="fa-solid fa-bag-shopping"></i></span>
+              <span>My Cart</span>
+              <span id="headerCartBadge" class="hm-badge hidden">0</span>
+              <i class="fa-solid fa-chevron-right hm-item-arrow"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="hm-fp-group">
+          <div class="hm-fp-section-label">Account</div>
+          <div class="hm-fp-card">
+            <button type="button" class="hm-item" id="hmAuthItem" role="menuitem" onclick="hmGo('auth')">
+              <span class="hm-ic"><i class="fa-regular fa-user" id="hmAuthIcon"></i></span>
+              <span id="hmAuthText">Sign In</span>
+              <i class="fa-solid fa-chevron-right hm-item-arrow"></i>
+            </button>
+            <button type="button" class="hm-item" role="menuitem" onclick="hmGo('orders')">
+              <span class="hm-ic"><i class="fa-regular fa-file-lines"></i></span>
+              <span>Orders</span>
+              <i class="fa-solid fa-chevron-right hm-item-arrow"></i>
+            </button>
+            <button type="button" class="hm-item" role="menuitem" onclick="hmGo('addresses')">
+              <span class="hm-ic"><i class="fa-regular fa-compass"></i></span>
+              <span>Saved Addresses</span>
+              <i class="fa-solid fa-chevron-right hm-item-arrow"></i>
+            </button>
+            <button type="button" class="hm-item" role="menuitem" onclick="hmGo('rewards')">
+              <span class="hm-ic"><i class="fa-regular fa-star"></i></span>
+              <span>Rewards</span>
+              <i class="fa-solid fa-chevron-right hm-item-arrow"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="hm-fp-group">
+          <div class="hm-fp-section-label">Preferences</div>
+          <div class="hm-fp-card">
+            <button type="button" class="hm-item" id="themeToggleBtn" role="menuitem" onclick="toggleThemeMode()" title="Switch Dark / Light Mode">
+              <span class="hm-ic"><i id="themeToggleIcon" class="fa-regular fa-moon"></i></span>
+              <span>Appearance</span>
+              <span id="themeModeTag" class="hm-mode-tag">Auto</span>
+              <i class="fa-solid fa-chevron-right hm-item-arrow"></i>
+            </button>
+            <button type="button" class="hm-item" role="menuitem" onclick="hmGo('support')">
+              <span class="hm-ic"><i class="fa-regular fa-circle-question"></i></span>
+              <span>Support</span>
+              <i class="fa-solid fa-chevron-right hm-item-arrow"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="hm-fp-meta-footer">
+          <div class="hm-about-status-row">
+            <span><strong>Khante Pinte</strong> · Biratnagar</span>
+            <span id="hmStoreStatusPill" class="hm-about-pill">9 PM – 4 AM</span>
+          </div>
+          <div class="hm-about-meta-line">
+            <span><i class="fa-regular fa-clock"></i> 9:00 PM – 4:00 AM</span>
+            <span><i class="fa-solid fa-motorcycle"></i> <span id="hmDeliveryRates">Rs. 100 – Rs. 150</span></span>
+          </div>
+          <div class="hm-about-payments">
+            <span><img src="assets/payments/esewa.webp" alt="eSewa" class="pay-logo-sm" /> eSewa</span>
+            <span><img src="assets/payments/khalti.webp" alt="Khalti" class="pay-logo-sm" /> Khalti</span>
+            <span><img src="assets/payments/fonepay.png" alt="Fonepay" class="pay-logo-sm" /> Fonepay</span>
+            <span><i class="fa-solid fa-money-bill-wave" style="color:var(--crimson);"></i> Cash</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <main class="container">
+
+    <!-- ====================================================================
+         VIEW 1: MENU & STOREFRONT
+         ==================================================================== -->
+    <section id="view-menu" class="view-section active">
+      <!-- ==================================================================
+           2ND CUSTOMER UI (Modern App View — toggled by Owner from Dashboard)
+           ================================================================== -->
+      <div id="v2HomeShell" class="v2-home-shell">
+        <div class="v2-top-band">
+          <!-- Search Pill -->
+          <div class="v2-search-wrap">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="v2MenuSearchInput" placeholder="Search Momo, Chowmein, Sekuwa..." oninput="onV2SearchInput(this.value)" />
+            <button type="button" id="v2SearchClearBtn" class="v2-search-clear hidden" onclick="clearV2Search()" aria-label="Clear search">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <!-- Clean Underline Tabs (Home, All Menus, Non-Veg, Veg, Offers & All Categories) -->
+          <div class="v2-underline-tabs" id="v2TopTabs" role="tablist">
+            <button type="button" class="v2-utab active" data-v2tab="home" onclick="setV2TopTab('home', this)" aria-label="Home" title="Home">
+              <i class="fa-solid fa-house"></i>
+            </button>
+            <button type="button" class="v2-utab" data-v2tab="all" onclick="setV2TopTab('all', this)">All Menus</button>
+            <button type="button" class="v2-utab" data-v2tab="nonveg" onclick="setV2TopTab('nonveg', this)">Non-Veg</button>
+            <button type="button" class="v2-utab" data-v2tab="veg" onclick="setV2TopTab('veg', this)">Veg</button>
+            <button type="button" class="v2-utab" data-v2tab="offers" onclick="setV2TopTab('offers', this)">
+              Offers <span id="v2TabOffersCount" class="v2-utab-pill hidden">0</span>
+            </button>
+            <button type="button" class="v2-utab" data-v2tab="momo" onclick="setV2TopTab('momo', this)">Momo</button>
+            <button type="button" class="v2-utab" data-v2tab="khaja" onclick="setV2TopTab('khaja', this)">Khaja</button>
+            <button type="button" class="v2-utab" data-v2tab="starter" onclick="setV2TopTab('starter', this)">Starter</button>
+            <button type="button" class="v2-utab" data-v2tab="shitan" onclick="setV2TopTab('shitan', this)">Shitan</button>
+            <button type="button" class="v2-utab" data-v2tab="bhojan" onclick="setV2TopTab('bhojan', this)">Bhojan</button>
+            <button type="button" class="v2-utab" data-v2tab="curry" onclick="setV2TopTab('curry', this)">Curry &amp; Gravy</button>
+            <button type="button" class="v2-utab" data-v2tab="pizza" onclick="setV2TopTab('pizza', this)">Pizza</button>
+            <button type="button" class="v2-utab" data-v2tab="burger" onclick="setV2TopTab('burger', this)">Burger</button>
+            <button type="button" class="v2-utab" data-v2tab="salad" onclick="setV2TopTab('salad', this)">Salad</button>
+            <button type="button" class="v2-utab" data-v2tab="liquors" onclick="setV2TopTab('liquors', this)">Liquors</button>
+            <button type="button" class="v2-utab" data-v2tab="beverages" onclick="setV2TopTab('beverages', this)">Beverages</button>
+            <button type="button" class="v2-utab" data-v2tab="sweets" onclick="setV2TopTab('sweets', this)">Cakes &amp; Sweets</button>
+            <button type="button" class="v2-utab" data-v2tab="party" onclick="setV2TopTab('party', this)">Party</button>
+            <button type="button" class="v2-utab" data-v2tab="cigarettes" onclick="setV2TopTab('cigarettes', this)">Cigarettes</button>
+          </div>
+        </div>
+
+        <div id="v2ClosedBanner" class="closed-store-banner hidden" style="margin:10px 0 4px;" role="alert">
+          <div class="closed-store-ic"><i class="fa-solid fa-lock"></i></div>
+          <div class="closed-store-text">
+            <strong id="v2ClosedBannerTitle">Store is Currently Closed</strong>
+            <span id="v2ClosedBannerSub">Ordering is unavailable right now. We open at 9:00 PM – 4:00 AM Nepal Time.</span>
+          </div>
+        </div>
+
+        <!-- Auto-Playing Banner Slideshow (Offers • Top Menu • Liquors • Rewards) -->
+        <div class="v2-banner-section">
+          <div class="v2-banner-track" id="v2BannerTrack" aria-label="Featured promotions"></div>
+          <button type="button" class="v2-banner-arrow prev" onclick="stepV2Banner(-1)" aria-label="Previous slide"><i class="fa-solid fa-chevron-left"></i></button>
+          <button type="button" class="v2-banner-arrow next" onclick="stepV2Banner(1)" aria-label="Next slide"><i class="fa-solid fa-chevron-right"></i></button>
+          <div class="v2-banner-dots" id="v2BannerDots"></div>
+        </div>
+
+        <!-- Featured Quick Picks Strip (Square Cards) -->
+        <div class="v2-featured-strip" id="v2FeaturedStrip"></div>
+
+        <!-- What's on your mind? (2-Row Visual Category Grid) -->
+        <div class="v2-mind-section">
+          <div class="v2-sec-head">
+            <h2 class="v2-sec-title">What's on your mind?</h2>
+            <button type="button" class="v2-sec-action" onclick="setV2Category('all')">See All</button>
+          </div>
+          <div class="v2-mind-grid" id="v2MindGrid"></div>
+        </div>
+
+        <!-- Dynamic Special Offers Strip (Shown when offers are live) -->
+        <div id="v2OffersShowcase" class="v2-offers-showcase hidden"></div>
+      </div>
+
+      <div class="hero-wrap">
+        <div class="hero-card">
+          <div>
+            <div class="hero-status-bar">
+              <div id="heroStatusBadge" class="status-badge">
+                <span id="heroStatusDot" class="status-dot"></span>
+                <span id="heroStatusText">Checking Nepal Time...</span>
+              </div>
+            </div>
+            <div class="hero-top-row">
+              <div class="hero-logo-mobile">
+                <img src="assets/logo.jpg" alt="Khante Pinte" />
+              </div>
+              <div style="min-width:0;">
+                <h1 class="hero-title" style="margin-bottom:2px;">Khante <span>Pinte</span></h1>
+                <div class="hero-mobile-hours"><i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> Biratnagar · 9 PM – 4 AM</div>
+              </div>
+            </div>
+
+            <p class="hero-text" style="margin-top: 8px;">
+              Fresh momo, grill, biryani &amp; chilled drinks delivered across Biratnagar.
+            </p>
+
+            <div class="hero-actions">
+              <button class="btn btn-primary" onclick="document.getElementById('menuCatalog').scrollIntoView({behavior:'smooth'})">
+                <i class="fa-solid fa-utensils"></i> Order Now
+              </button>
+              <button class="btn btn-outline" onclick="switchCustomerView('track')">
+                <i class="fa-solid fa-location-dot"></i> Track
+              </button>
+              <button id="heroAuthBtn" class="btn btn-ghost" onclick="openAuthModal(false)">
+                <i class="fa-regular fa-user"></i> Sign In
+              </button>
+            </div>
+
+            <div class="hero-info-strip">
+              <span><i class="fa-solid fa-motorcycle"></i> <span id="heroDeliveryRateText">Rs. 100 – Rs. 150</span></span>
+              <span><img src="assets/payments/esewa.webp" alt="eSewa" class="pay-logo-sm" /> eSewa</span>
+              <span><img src="assets/payments/khalti.webp" alt="Khalti" class="pay-logo-sm" /> Khalti</span>
+              <span><img src="assets/payments/fonepay.png" alt="Fonepay" class="pay-logo-sm" /> Fonepay</span>
+              <span><i class="fa-solid fa-money-bill-wave"></i> Cash</span>
+            </div>
+          </div>
+
+          <div class="hero-side-card">
+            <div class="hero-logo-desktop">
+              <img src="assets/logo.jpg" alt="Khante Pinte Emblem" />
+            </div>
+            <div class="hours-summary">
+              <div class="hours-label">Biratnagar Delivery Hours</div>
+              <div class="hours-value">9:00 PM – 4:00 AM</div>
+              <div id="heroCountdown" class="hours-sub">Checking schedule...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MENU CATALOG -->
+      <div id="menuCatalog">
+        <div class="section-head">
+          <h2 class="section-title" id="menuSectionHeading">Menu</h2>
+          <button type="button" id="v2ActiveFilterReset" class="v2-reset-filter-btn hidden" onclick="resetV2Filters()">
+            <i class="fa-solid fa-rotate-left"></i> Show All
+          </button>
+        </div>
+
+        <div class="menu-toolbar">
+          <div class="cat-scroll" id="categoryTabs">
+            <button class="cat-btn active" onclick="setCategory('all', this)"><i class="fa-solid fa-border-all"></i> All</button>
+            <button class="cat-btn" onclick="setCategory('momo', this)"><i class="fa-solid fa-bowl-food"></i> Momo</button>
+            <button class="cat-btn" onclick="setCategory('khaja', this)"><i class="fa-solid fa-utensils"></i> Khaja</button>
+            <button class="cat-btn" onclick="setCategory('starter', this)"><i class="fa-solid fa-fire-burner"></i> Starter</button>
+            <button class="cat-btn" onclick="setCategory('shitan', this)"><i class="fa-solid fa-drumstick-bite"></i> Shitan</button>
+            <button class="cat-btn" onclick="setCategory('bhojan', this)"><i class="fa-solid fa-bowl-rice"></i> Bhojan</button>
+            <button class="cat-btn" onclick="setCategory('curry', this)"><i class="fa-solid fa-plate-wheat"></i> Curry &amp; Gravy</button>
+            <button class="cat-btn" onclick="setCategory('pizza', this)"><i class="fa-solid fa-pizza-slice"></i> Pizza</button>
+            <button class="cat-btn" onclick="setCategory('burger', this)"><i class="fa-solid fa-burger"></i> Burger</button>
+            <button class="cat-btn" onclick="setCategory('salad', this)"><i class="fa-solid fa-leaf"></i> Salad</button>
+            <button class="cat-btn" onclick="setCategory('liquors', this)"><i class="fa-solid fa-wine-bottle"></i> Liquors</button>
+            <button class="cat-btn" onclick="setCategory('beverages', this)"><i class="fa-solid fa-bottle-droplet"></i> Beverages</button>
+            <button class="cat-btn" onclick="setCategory('sweets', this)"><i class="fa-solid fa-cake-candles"></i> Cakes &amp; Sweets</button>
+            <button class="cat-btn" onclick="setCategory('party', this)"><i class="fa-solid fa-champagne-glasses"></i> Party</button>
+            <button class="cat-btn" onclick="setCategory('cigarettes', this)"><i class="fa-solid fa-smoking"></i> Cigarettes</button>
+          </div>
+
+          <div class="menu-filter-bar">
+            <div class="search-wrap">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" id="menuSearchInput" placeholder="Search momo, liquor, cake, coke..." oninput="renderMenu()" />
+            </div>
+            <div class="diet-filter-row" id="dietFilterTabs">
+              <button class="chip active" onclick="setDietFilter('all', this)"><i class="fa-solid fa-border-all"></i> All</button>
+              <button class="chip" onclick="setDietFilter('veg', this)"><span class="veg-dot"></span> Veg</button>
+              <button class="chip" onclick="setDietFilter('nonveg', this)"><span class="veg-dot nonveg"></span> Non-Veg</button>
+              <button class="chip hidden" id="offersFilterChip" onclick="setDietFilter('offers', this)"><i class="fa-solid fa-tag" style="color:var(--crimson);"></i> Offers (<span id="offersCountBadge">0</span>)</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="menuClosedBanner" class="closed-store-banner hidden" role="alert">
+          <div class="closed-store-ic"><i class="fa-solid fa-moon"></i></div>
+          <div class="closed-store-text">
+            <strong>Store is Currently Closed</strong>
+            <span id="menuClosedBannerSub">Ordering is unavailable right now. We open at 9:00 PM – 4:00 AM Nepal Time.</span>
+          </div>
+        </div>
+
+        <div id="menuGrid" class="menu-grid">
+          <div class="menu-skeleton-card" aria-hidden="true"><div class="skel-thumb"></div><div class="skel-lines"><span class="skel-line w-70"></span><span class="skel-line w-45"></span><span class="skel-line w-35"></span></div></div>
+          <div class="menu-skeleton-card" aria-hidden="true"><div class="skel-thumb"></div><div class="skel-lines"><span class="skel-line w-65"></span><span class="skel-line w-50"></span><span class="skel-line w-35"></span></div></div>
+          <div class="menu-skeleton-card" aria-hidden="true"><div class="skel-thumb"></div><div class="skel-lines"><span class="skel-line w-75"></span><span class="skel-line w-40"></span><span class="skel-line w-35"></span></div></div>
+          <div class="menu-skeleton-card" aria-hidden="true"><div class="skel-thumb"></div><div class="skel-lines"><span class="skel-line w-60"></span><span class="skel-line w-45"></span><span class="skel-line w-35"></span></div></div>
+          <div class="menu-skeleton-card" aria-hidden="true"><div class="skel-thumb"></div><div class="skel-lines"><span class="skel-line w-70"></span><span class="skel-line w-40"></span><span class="skel-line w-35"></span></div></div>
+          <div class="menu-skeleton-card" aria-hidden="true"><div class="skel-thumb"></div><div class="skel-lines"><span class="skel-line w-65"></span><span class="skel-line w-50"></span><span class="skel-line w-35"></span></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 2: LIVE ORDER TRACKING (Real Map & Real Orders Only)
+         ==================================================================== -->
+    <section id="view-track" class="view-section" style="padding-top: 18px;">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title"><i class="fa-solid fa-location-dot"></i> Track Order</h2>
+            <p class="panel-sub" id="trackSubtitle">Check live delivery status.</p>
+          </div>
+        </div>
+
+        <form class="track-form" onsubmit="event.preventDefault(); searchOrderToTrack();">
+          <div class="track-field">
+            <label class="form-label" for="trackSearchInput">Order ID <span class="req">*</span></label>
+            <input type="text" id="trackSearchInput" class="form-input" placeholder="e.g. KP-482193" autocapitalize="characters" autocomplete="off" />
+          </div>
+          <div class="track-field" id="trackPhoneWrap">
+            <label class="form-label" for="trackPhoneInput">
+              <span id="trackPhoneLabel">Order Phone Number <span class="req">*</span></span>
+            </label>
+            <input type="tel" id="trackPhoneInput" class="form-input" placeholder="98XXXXXXXX (same number used to order)" inputmode="tel" autocomplete="tel" />
+          </div>
+          <button type="submit" class="btn btn-primary track-submit-btn">
+            <i class="fa-solid fa-magnifying-glass"></i> Track Order
+          </button>
+        </form>
+
+        <div id="trackSecurityNote" class="track-security-note">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span>Guests enter Order ID and phone number used to order.</span>
+        </div>
+
+        <div id="recentTrackChips" class="chip-row" style="margin-bottom: 14px;"></div>
+        <div id="trackerResultArea"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         VIEW 3: CUSTOMER ACCOUNT
+         ==================================================================== -->
+    <section id="view-account" class="view-section" style="padding-top: 18px;">
+      <div id="accountContent"></div>
+    </section>
+
+  </main>
+
+  <!-- FLOATING CART BAR -->
+  <div id="floatingCartBar" class="floating-cart hidden" onclick="openCartModal()">
+    <div>
+      <div style="font-weight:700; font-size:0.9rem;"><span id="floatCartCount">0</span> item(s)</div>
+      <div class="floating-cart-sub">Tap to checkout</div>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <strong id="floatCartTotal" class="floating-cart-total">Rs. 0</strong>
+      <span class="btn btn-primary btn-sm">Checkout <i class="fa-solid fa-arrow-right"></i></span>
+    </div>
+  </div>
+
+  <!-- FOOTER (Customer Links Only, Font Awesome Icons) -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand-row">
+        <div class="brand-logo" style="width:40px; height:40px;">
+          <img src="assets/logo.jpg" alt="Khante Pinte" />
+        </div>
+        <div>
+          <strong style="font-family:var(--font-display); letter-spacing:0.6px; font-size:1.02rem;">KHANTE PINTE — BIRATNAGAR</strong>
+          <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;"><i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> Biratnagar, Morang, Nepal • 9:00 PM – 4:00 AM NPT</div>
+          <div class="footer-contact-row">
+            <a href="tel:9822551213" class="footer-contact-pill"><i class="fa-solid fa-phone" style="color:var(--crimson);"></i> 9822551213</a>
+            <a href="tel:9849073408" class="footer-contact-pill"><i class="fa-solid fa-phone" style="color:var(--crimson);"></i> 9849073408</a>
+            <a href="https://wa.me/9779804364438" target="_blank" rel="noopener" class="footer-contact-pill"><i class="fa-brands fa-whatsapp" style="color:var(--open-text);"></i> WhatsApp</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-links">
+        <button class="footer-link" onclick="switchCustomerView('menu')">
+          <i class="fa-solid fa-utensils"></i> Menu
+        </button>
+        <button class="footer-link" onclick="switchCustomerView('track')">
+          <i class="fa-solid fa-location-dot"></i> Track Order
+        </button>
+        <button class="footer-link" onclick="openCartModal()">
+          <i class="fa-solid fa-bag-shopping"></i> Cart
+        </button>
+        <button id="footerAuthLink" class="footer-link" onclick="handleAccountNav()">
+          <i id="footerAuthIcon" class="fa-solid fa-right-to-bracket"></i>
+          <span id="footerAuthText">Login / Sign Up</span>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MOBILE BOTTOM NAVIGATION -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+    <button class="bnav-btn active" data-view="menu" onclick="switchCustomerView('menu')">
+      <i class="fa-solid fa-utensils"></i>
+      <span>Menu</span>
+    </button>
+    <button class="bnav-btn" data-view="track" onclick="switchCustomerView('track')">
+      <i class="fa-solid fa-location-dot"></i>
+      <span>Track</span>
+    </button>
+    <button class="bnav-btn" id="bnavCartBtn" onclick="openCartModal()">
+      <i class="fa-solid fa-bag-shopping"></i>
+      <span>Cart</span>
+      <span id="mobileCartBadge" class="bnav-badge hidden">0</span>
+    </button>
+    <button class="bnav-btn" data-view="account" onclick="handleAccountNav()">
+      <i id="mobileAuthIcon" class="fa-solid fa-right-to-bracket"></i>
+      <span id="mobileAuthLabel">Login</span>
+    </button>
+  </nav>
+
+  <!-- ======================================================================
+       MODAL 1: CART & CHECKOUT (Real Leaflet GPS Map + Rs. 150 Delivery)
+       ====================================================================== -->
+  <div id="cartModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('cartModal')">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 class="modal-title"><i class="fa-solid fa-bag-shopping"></i> Cart &amp; Checkout</h3>
+        <button class="close-btn" onclick="closeModal('cartModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="kp-modal-winter-lights" aria-hidden="true">
+        <span class="kp-bulb kp-b-red" style="--d:0s"></span>
+        <span class="kp-bulb kp-b-gold" style="--d:0.35s"></span>
+        <span class="kp-bulb kp-b-green" style="--d:0.7s"></span>
+        <span class="kp-bulb kp-b-blue" style="--d:1.05s"></span>
+        <span class="kp-bulb kp-b-red" style="--d:0.2s"></span>
+        <span class="kp-bulb kp-b-gold" style="--d:0.55s"></span>
+        <span class="kp-bulb kp-b-green" style="--d:0.9s"></span>
+        <span class="kp-bulb kp-b-blue" style="--d:1.25s"></span>
+      </div>
+
+      <div id="cartClosedNotice" class="closed-store-banner hidden" style="margin-bottom:12px;">
+        <div class="closed-store-ic"><i class="fa-solid fa-lock"></i></div>
+        <div class="closed-store-text">
+          <strong>Store is closed</strong>
+          <span>Open 9:00 PM – 4:00 AM NPT.</span>
+        </div>
+      </div>
+
+      <div id="cartItemsList" class="cart-items-list"></div>
+
+      <div id="cartCheckoutBody" class="hidden">
+        <div class="cart-voucher-row">
+          <input type="text" id="promoCodeInput" class="form-input" placeholder="Voucher code" />
+          <button type="button" id="applyVoucherBtn" class="btn btn-outline btn-sm" onclick="applyPromoCode()">Apply</button>
+        </div>
+        <div id="appliedVoucherRow" class="cart-voucher-applied hidden">
+          <span id="appliedVoucherText"></span>
+          <button type="button" class="cart-voucher-remove" onclick="removeAppliedVoucher()"><i class="fa-solid fa-xmark"></i> Remove</button>
+        </div>
+
+        <div id="cartSummaryBox" class="cart-summary-card"></div>
+
+        <div id="checkoutRewardPreview"></div>
+
+        <!-- Guest / Account Strip -->
+        <div class="cart-account-strip">
+          <div style="font-size:0.82rem; min-width:0;">
+            <strong id="checkoutModeLabel">Guest checkout</strong>
+            <div id="checkoutModeSub" style="color:var(--text-muted); font-size:0.74rem;">Sign in to earn rewards</div>
+          </div>
+          <button type="button" id="checkoutSwitchAuthBtn" class="btn btn-ghost btn-sm" onclick="openAuthModal(true)">Sign In</button>
+        </div>
+
+        <form id="checkoutForm" onsubmit="submitCustomerOrder(event)">
+          <div class="form-grid two-col" style="margin-bottom:12px;">
+            <div class="form-group">
+              <label class="form-label">Full Name <span class="req">*</span></label>
+              <input type="text" id="coName" class="form-input" placeholder="Your name" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Phone Number <span class="req">*</span></label>
+              <input type="tel" id="coPhone" class="form-input" placeholder="98XXXXXXXX" required />
+            </div>
+          </div>
+
+          <!-- DELIVERY LOCATION PICKER -->
+          <div class="form-group" style="margin-bottom:12px;">
+            <label class="form-label">
+              <span>Delivery Location <span class="req">*</span></span>
+              <button type="button" class="btn btn-primary btn-sm" style="min-height:30px; padding:4px 11px; font-size:0.74rem;" onclick="useRealGpsCheckout()">
+                <i class="fa-solid fa-location-crosshairs"></i> Detect GPS
+              </button>
+            </label>
+
+            <div id="coSavedAddrChips" class="chip-row hidden" style="margin-bottom:8px;"></div>
+            <div id="coDeliveryZoneChips" class="zone-chips-wrap hidden"></div>
+
+            <div class="location-box">
+              <div class="geo-search-row">
+                <input type="text" id="coGeoSearch" class="form-input" placeholder="Search area or street..." onkeydown="if(event.key==='Enter'){event.preventDefault(); searchCheckoutAddress();}" />
+                <button type="button" class="btn btn-outline btn-sm" onclick="searchCheckoutAddress()" aria-label="Search location">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+              </div>
+              <div id="coGeoResults" class="geo-results hidden"></div>
+
+              <div class="map-shell">
+                <div id="coLeafletMap" class="leaflet-map-container"></div>
+
+                <button type="button" id="coMapStyleToggleBtn" class="map-style-toggle-btn" onclick="toggleCheckoutMapStyle()" title="Switch to Satellite View" aria-label="Switch to Satellite View">
+                  <i id="coMapStyleIcon" class="fa-solid fa-earth-asia"></i>
+                </button>
+
+                <button type="button" id="coLocateFab" class="map-locate-fab" onclick="autoDetectGpsCheckout(true)" title="Auto Detect My GPS Location" aria-label="Auto Detect My Location">
+                  <i class="fa-solid fa-location-crosshairs"></i>
+                </button>
+
+                <div id="coMapOverlay" class="map-loading-overlay hidden">
+                  <i class="fa-solid fa-location-crosshairs" style="font-size:1.6rem; color:var(--crimson);"></i>
+                  <div id="coMapOverlayTitle">Finding location...</div>
+                  <div id="coMapOverlaySub" style="font-size:0.74rem; color:var(--text-muted); max-width:260px;"></div>
+                </div>
+              </div>
+
+              <div id="coCoordReadout" style="font-size:0.74rem; color:var(--text-muted);">
+                Tap map or drag pin to adjust location.
+              </div>
+
+              <input type="text" id="coAddress" class="form-input" placeholder="Street / tole / ward" oninput="onCheckoutAddressTyped()" required />
+
+              <div>
+                <button type="button" class="toggle-link" onclick="toggleAdditionalLocation()">
+                  <i id="coAddLocIcon" class="fa-solid fa-plus-circle"></i>
+                  <span>Add landmark or note</span>
+                </button>
+                <div id="coAddLocBox" class="hidden" style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
+                  <input type="text" id="coLandmark" class="form-input" placeholder="Nearby landmark" oninput="onCheckoutAddressTyped()" />
+                  <textarea id="coLocationNote" class="form-textarea" placeholder="Floor, gate, or delivery note"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tip Your Rider -->
+          <div class="form-group" style="margin-bottom:14px;">
+            <label class="form-label">
+              <span>Tip Rider</span>
+              <span style="font-size:0.72rem; color:var(--text-muted); font-weight:500;">Optional</span>
+            </label>
+            <div class="tip-row" id="coTipRow">
+              <button type="button" class="tip-btn active" data-tip="0" onclick="selectRiderTip(0, this)">None</button>
+              <button type="button" class="tip-btn" data-tip="20" onclick="selectRiderTip(20, this)">Rs. 20</button>
+              <button type="button" class="tip-btn" data-tip="50" onclick="selectRiderTip(50, this)">Rs. 50</button>
+              <button type="button" class="tip-btn" data-tip="100" onclick="selectRiderTip(100, this)">Rs. 100</button>
+              <input type="number" id="coCustomTip" class="form-input" min="0" max="10000" step="10" placeholder="Custom" style="width:94px; min-height:36px; padding:6px 10px; font-size:0.8rem;" oninput="onCustomTipChange(this.value)" />
+            </div>
+          </div>
+
+          <!-- Payment Methods -->
+          <div class="form-group" style="margin-bottom:14px;">
+            <label class="form-label">Payment <span class="req">*</span></label>
+            <div class="payment-grid" id="coPaymentGrid">
+              <div class="pay-card selected" data-method="esewa" onclick="selectPaymentMethod('esewa')">
+                <div class="pay-card-top">
+                  <span>eSewa</span>
+                  <img src="assets/payments/esewa.webp" alt="eSewa" class="pay-logo" />
+                </div>
+              </div>
+              <div class="pay-card" data-method="khalti" onclick="selectPaymentMethod('khalti')">
+                <div class="pay-card-top">
+                  <span>Khalti</span>
+                  <img src="assets/payments/khalti.webp" alt="Khalti" class="pay-logo" />
+                </div>
+              </div>
+              <div class="pay-card" data-method="mobile_bank" onclick="selectPaymentMethod('mobile_bank')">
+                <div class="pay-card-top">
+                  <span>Fonepay</span>
+                  <img src="assets/payments/fonepay.png" alt="Fonepay" class="pay-logo" />
+                </div>
+              </div>
+              <div class="pay-card" data-method="cod" onclick="selectPaymentMethod('cod')">
+                <div class="pay-card-top">
+                  <span>Cash</span>
+                  <i class="fa-solid fa-money-bill-wave" style="color:var(--crimson); font-size:1.1rem;"></i>
+                </div>
+              </div>
+            </div>
+
+            <div id="coPaymentExtra" class="pay-extra"></div>
+          </div>
+
+          <button type="submit" id="coSubmitBtn" class="btn btn-primary btn-block">
+            Place Order
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL: SUPPORT
+       ====================================================================== -->
+  <div id="supportModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('supportModal')">
+    <div class="modal-sheet" style="max-width:430px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 class="modal-title"><i class="fa-solid fa-headset"></i> SUPPORT</h3>
+        <button class="close-btn" onclick="closeModal('supportModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p class="panel-sub" style="margin-bottom:12px;">Problem with an order, payment or delivery? Reach us any time between 9:00 PM and 4:00 AM Nepal Time.</p>
+      <div class="contact-list">
+        <a class="contact-row" href="https://wa.me/9779804364438" target="_blank" rel="noopener">
+          <span class="contact-ic wa"><i class="fa-brands fa-whatsapp"></i></span>
+          <span class="contact-txt"><strong>WhatsApp Support</strong><small>9804364438</small></span>
+          <i class="fa-solid fa-chevron-right contact-go"></i>
+        </a>
+        <a class="contact-row" href="tel:9822551213">
+          <span class="contact-ic"><i class="fa-solid fa-phone"></i></span>
+          <span class="contact-txt"><strong>Call Us</strong><small>9822551213</small></span>
+          <i class="fa-solid fa-chevron-right contact-go"></i>
+        </a>
+        <a class="contact-row" href="tel:9849073408">
+          <span class="contact-ic"><i class="fa-solid fa-phone"></i></span>
+          <span class="contact-txt"><strong>Call Us</strong><small>9849073408</small></span>
+          <i class="fa-solid fa-chevron-right contact-go"></i>
+        </a>
+        <button type="button" class="contact-row" onclick="closeModal('supportModal'); switchCustomerView('track');">
+          <span class="contact-ic"><i class="fa-solid fa-location-crosshairs"></i></span>
+          <span class="contact-txt"><strong>Track My Order</strong><small>Check live order status</small></span>
+          <i class="fa-solid fa-chevron-right contact-go"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL: REWARD MILESTONE & SPECIAL OFFERS CELEBRATION POPUP
+       ====================================================================== -->
+  <div id="kpCelebrateModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('kpCelebrateModal')">
+    <div class="modal-sheet celebrate-sheet" style="max-width:440px;">
+      <div class="sheet-handle"></div>
+      <div id="kpCelebrateBody"></div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL 2: SIGN IN / SIGN UP (Email & Password, Email OTP, Google, Guest)
+       ====================================================================== -->
+  <div id="authModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('authModal')">
+    <div class="modal-sheet" style="max-width:430px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 class="modal-title" id="authModalTitle"><i class="fa-regular fa-user"></i> Sign In</h3>
+        <button class="close-btn" onclick="closeModal('authModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="seg-tabs" id="authModeTabs">
+        <button type="button" id="tabAuthSignIn" class="seg-tab active" onclick="setAuthTabMode('signin')">Sign In</button>
+        <button type="button" id="tabAuthSignUp" class="seg-tab" onclick="setAuthTabMode('signup')">Sign Up</button>
+      </div>
+
+      <button type="button" class="btn-google" onclick="signInWithRealGoogle()">
+        <i class="fa-brands fa-google" style="color:#ea4335; font-size:1.05rem;"></i>
+        <span id="googleAuthBtnText">Sign in with Google</span>
+      </button>
+
+      <div class="auth-divider">or continue with email</div>
+
+      <!-- Primary Instant Email & Password Form (Zero Email Rate Limits) -->
+      <form id="emailPasswordForm" onsubmit="submitEmailPasswordAuth(event)" class="form-grid">
+        <div id="authNameFieldGroup" class="form-group hidden">
+          <label class="form-label">Full Name <span class="req">*</span></label>
+          <input type="text" id="authFullName" class="form-input" placeholder="Enter your full name" />
+        </div>
+        <div id="authPhoneFieldGroup" class="form-group hidden">
+          <label class="form-label">Phone Number (Optional)</label>
+          <input type="tel" id="authPhoneSignup" class="form-input" placeholder="98XXXXXXXX" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email Address <span class="req">*</span></label>
+          <input type="email" id="authEmailInput" class="form-input" placeholder="name@gmail.com" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password <span class="req">*</span></label>
+          <div class="pw-input-wrap">
+            <input type="password" id="authPasswordInput" class="form-input" placeholder="Minimum 6 characters" minlength="6" required />
+            <button type="button" class="pw-eye-btn" onmousedown="event.preventDefault()" onclick="kpTogglePasswordVisibility('authPasswordInput', this)" title="Show password" aria-label="Show password" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
+        </div>
+        <div id="authHoldNotice" class="auth-hold-notice hidden" role="alert"></div>
+        <button type="submit" id="authPassSubmitBtn" class="btn btn-primary btn-block">
+          <i class="fa-solid fa-right-to-bracket"></i> Sign In
+        </button>
+        <button type="button" id="authForgotPassBtn" class="toggle-link" style="justify-content:center;" onclick="openForgotPasswordModal(document.getElementById('authEmailInput').value)">
+          <i class="fa-solid fa-circle-question"></i> Forgot password?
+        </button>
+        <button type="button" class="toggle-link" style="justify-content:center;" onclick="toggleCustomerOtpMode(true)">
+          <i class="fa-solid fa-envelope-open-text"></i> Use Email OTP instead
+        </button>
+      </form>
+
+      <!-- Optional Email OTP Flow -->
+      <form id="emailOtpRequestForm" onsubmit="sendRealEmailOtp(event)" class="form-grid hidden">
+        <div class="form-group">
+          <label class="form-label">Email Address <span class="req">*</span></label>
+          <input type="email" id="authOtpEmailInput" class="form-input" placeholder="name@gmail.com" required />
+        </div>
+        <button type="submit" id="sendOtpBtn" class="btn btn-primary btn-block">
+          <i class="fa-solid fa-paper-plane"></i> Send OTP
+        </button>
+        <button type="button" class="toggle-link" style="justify-content:center;" onclick="toggleCustomerOtpMode(false)">
+          <i class="fa-solid fa-key"></i> Back to Email &amp; Password
+        </button>
+      </form>
+
+      <form id="emailOtpVerifyForm" onsubmit="verifyRealEmailOtp(event)" class="form-grid hidden" style="margin-top:12px;">
+        <div class="note-box">
+          Enter the 6-digit OTP sent to <strong id="otpTargetEmail"></strong>.
+        </div>
+        <div class="form-group">
+          <label class="form-label">OTP Code <span class="req">*</span></label>
+          <input type="text" id="authOtpToken" class="form-input" placeholder="6-digit OTP" inputmode="numeric" required />
+        </div>
+        <button type="submit" id="verifyOtpBtn" class="btn btn-primary btn-block">
+          <i class="fa-solid fa-check"></i> Verify &amp; Continue
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm btn-block" onclick="resetOtpForm()">Change Email</button>
+      </form>
+
+      <div style="margin-top:14px;">
+        <button type="button" class="btn btn-ghost btn-block btn-sm" onclick="continueAsGuest()">
+          <i class="fa-solid fa-arrow-right"></i> Continue as Guest
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WINTER GROUND SNOWBANK & SNOW BLOCKS (Shown only when Owner enables Winter Theme) -->
+  <div id="kpWinterGroundSnow" class="kp-winter-ground hidden" aria-hidden="true">
+    <svg class="kp-ground-svg" viewBox="0 0 1440 54" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <!-- Back icy drift -->
+      <path class="kp-drift-back" d="M0 32C120 14 250 28 390 22C530 16 660 32 820 20C980 8 1130 28 1280 18C1360 13 1410 18 1440 22V54H0V32Z"/>
+      <!-- Stacked frosty snow blocks (Left corner igloo-style blocks) -->
+      <rect class="kp-snow-block" x="18" y="25" width="32" height="16" rx="4"/>
+      <rect class="kp-snow-block-hi" x="20" y="26.5" width="28" height="4" rx="2"/>
+      <rect class="kp-snow-block" x="54" y="28" width="28" height="14" rx="4"/>
+      <rect class="kp-snow-block-hi" x="56" y="29.5" width="24" height="3.5" rx="1.8"/>
+      <rect class="kp-snow-block" x="34" y="12" width="28" height="14" rx="4"/>
+      <rect class="kp-snow-block-hi" x="36" y="13.5" width="24" height="3.5" rx="1.8"/>
+      <!-- Cute snow-dusted pine trees on left drift -->
+      <path class="kp-pine-tree" d="M104 34L114 14L124 34H104Z"/>
+      <path class="kp-pine-cap" d="M110 22L114 14L118 22C116 23 112 23 110 22Z"/>
+      <!-- Stacked frosty snow blocks (Right side near Santa) -->
+      <rect class="kp-snow-block" x="1352" y="26" width="34" height="16" rx="4"/>
+      <rect class="kp-snow-block-hi" x="1354" y="27.5" width="30" height="4" rx="2"/>
+      <rect class="kp-snow-block" x="1390" y="23" width="32" height="18" rx="4"/>
+      <rect class="kp-snow-block-hi" x="1392" y="24.5" width="28" height="4" rx="2"/>
+      <rect class="kp-snow-block" x="1370" y="11" width="30" height="14" rx="4"/>
+      <rect class="kp-snow-block-hi" x="1372" y="12.5" width="26" height="3.5" rx="1.8"/>
+      <!-- Front pure snowbank -->
+      <path class="kp-drift-front" d="M0 40C160 28 310 42 480 34C650 26 810 42 980 34C1150 26 1310 38 1440 30V54H0V40Z"/>
+    </svg>
+  </div>
+
+  <!-- SANTA HOLDING WHATSAPP LOGO (Shown only when Owner enables Winter Theme) -->
+  <a id="kpSantaWhatsappBtn" class="kp-santa-wa-btn hidden" href="https://wa.me/9779804364438" target="_blank" rel="noopener" aria-label="Chat with Khante Pinte on WhatsApp" title="WhatsApp Khante Pinte">
+    <svg class="kp-santa-svg" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <!-- Soft base shadow -->
+      <ellipse cx="48" cy="89" rx="28" ry="5" fill="#181412" fill-opacity="0.16"/>
+      <!-- Santa Suit / Body -->
+      <path d="M22 83C22 65.5 31.5 55 46 55C60.5 55 70 65.5 70 83C70 86.5 67.5 88 64 88H28C24.5 88 22 86.5 22 83Z" fill="#C92A2A"/>
+      <!-- White Coat Center Trim -->
+      <rect x="42.5" y="57" width="7" height="31" rx="3.5" fill="#FFFFFF"/>
+      <!-- Black Belt & Gold Buckle -->
+      <path d="M23.5 74.5H68.5V80.5H23.5V74.5Z" fill="#231F20"/>
+      <rect x="40.5" y="73" width="11" height="9" rx="2" fill="#F2B84B" stroke="#C68B1C" stroke-width="1.2"/>
+      <rect x="43.5" y="75.5" width="5" height="4" rx="0.8" fill="#231F20"/>
+      <!-- Left Arm tucked cleanly -->
+      <path d="M26 62C19 64 16 70 19 76C21 79.5 25 79.5 27.5 77" stroke="#B52222" stroke-width="7.5" stroke-linecap="round"/>
+      <circle cx="24" cy="76.5" r="4.8" fill="#231F20"/>
+      <!-- Santa Hat Back & Crown -->
+      <path d="M26 30C27 16 37 8 50 9C61 10 69 18 72 28C67 24 61 23 56 26L26 30Z" fill="#D62828"/>
+      <circle cx="73" cy="28" r="5.5" fill="#FFFFFF" stroke="#E5ECF4" stroke-width="1"/>
+      <!-- Santa Face -->
+      <circle cx="46" cy="40" r="16.5" fill="#FFD9BD"/>
+      <!-- Ears -->
+      <circle cx="29.5" cy="40" r="3.4" fill="#F7C5A0"/>
+      <circle cx="62.5" cy="40" r="3.4" fill="#F7C5A0"/>
+      <!-- Hat Fluffy White Trim -->
+      <rect x="26" y="23.5" width="40" height="9" rx="4.5" fill="#FFFFFF" stroke="#E5ECF4" stroke-width="1"/>
+      <!-- Warm Eyes -->
+      <circle cx="40.5" cy="38.5" r="2.1" fill="#1E1B18"/>
+      <circle cx="51.5" cy="38.5" r="2.1" fill="#1E1B18"/>
+      <circle cx="41.2" cy="37.8" r="0.7" fill="#FFFFFF"/>
+      <circle cx="52.2" cy="37.8" r="0.7" fill="#FFFFFF"/>
+      <!-- Rosy Cheeks & Nose -->
+      <ellipse cx="36" cy="42.5" rx="3.2" ry="2" fill="#F48A8A" fill-opacity="0.55"/>
+      <ellipse cx="56" cy="42.5" rx="3.2" ry="2" fill="#F48A8A" fill-opacity="0.55"/>
+      <circle cx="46" cy="42.5" r="2.8" fill="#E87D6B"/>
+      <!-- Fluffy White Beard -->
+      <path d="M29.5 43.5C29.5 54 36.5 64 46 64C55.5 64 62.5 54 62.5 43.5C58.5 46.5 53 45.5 46 46.5C39 45.5 33.5 46.5 29.5 43.5Z" fill="#FFFFFF" stroke="#E5ECF4" stroke-width="1"/>
+      <!-- Mustache & Smile -->
+      <path d="M46 45.2C42.5 43.8 37.5 45 36 48.2C39.2 49.4 43.5 48.5 46 46.8C48.5 48.5 52.8 49.4 56 48.2C54.5 45 49.5 43.8 46 45.2Z" fill="#FFFFFF" stroke="#DCE5F0" stroke-width="0.9"/>
+      <path d="M42.8 50.2C44.5 51.8 47.5 51.8 49.2 50.2" stroke="#C92A2A" stroke-width="1.6" stroke-linecap="round"/>
+      <!-- Santa Right Arm Reaching Out Holding WhatsApp Logo -->
+      <path d="M62 63C68 62.5 72 60 75 56" stroke="#C92A2A" stroke-width="8.5" stroke-linecap="round"/>
+      <path d="M69.5 59.5L73.5 55" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="round"/>
+      <!-- Official WhatsApp Logo Held Right in Santa's Hand -->
+      <g transform="translate(56, 35)">
+        <circle cx="19" cy="19" r="16.5" fill="#25D366" stroke="#FFFFFF" stroke-width="2.6"/>
+        <path d="M9.8 30.8L11.4 25.1C10.4 23.3 9.9 21.2 9.9 19C9.9 13.9 14 9.8 19.1 9.8C24.2 9.8 28.3 13.9 28.3 19C28.3 24.1 24.2 28.2 19.1 28.2C17.2 28.2 15.4 27.6 13.9 26.7L9.8 30.8Z" fill="#25D366" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M16.2 14.7C15.9 14.1 15.6 14.1 15.2 14.1H14.5C14.2 14.1 13.7 14.2 13.4 14.6C13 15 12.1 15.8 12.1 17.5C12.1 19.2 13.4 20.9 13.6 21.1C13.8 21.4 16.1 25 19.7 26.4C22.7 27.6 23.3 27.3 24 27.2C24.6 27.1 26 26.3 26.3 25.5C26.6 24.7 26.6 24 26.5 23.8C26.4 23.7 26.1 23.6 25.7 23.4C25.3 23.2 23.5 22.3 23.2 22.2C22.9 22.1 22.6 22 22.4 22.4C22.1 22.8 21.4 23.6 21.2 23.9C21 24.1 20.8 24.2 20.4 24C20 23.8 18.7 23.4 17.2 22C16 21 15.2 19.7 15 19.3C14.8 18.9 15 18.7 15.2 18.5C15.4 18.3 15.6 18 15.8 17.8C16 17.6 16.1 17.4 16.2 17.1C16.3 16.9 16.2 16.7 16.1 16.5C16 16.3 15.4 15.2 16.2 14.7Z" fill="#FFFFFF"/>
+      </g>
+      <!-- Santa's Gloved Fingers Gripping the Bottom of the WhatsApp Logo -->
+      <ellipse cx="73.5" cy="67.5" rx="5.6" ry="4.4" transform="rotate(-14 73.5 67.5)" fill="#231F20" stroke="#FFFFFF" stroke-width="1"/>
+      <circle cx="68.5" cy="64.5" r="2.7" fill="#231F20"/>
+    </svg>
+  </a>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+  <script defer src="js/supabase-client.js"></script>
+  <script defer src="js/customer.js"></script>
+</body>
+</html>
