@@ -378,12 +378,326 @@ async function logoutOwner() {
 }
 
 /* ==========================================================================
-   PROFESSIONAL KOT & BILL PRINT ENGINE (80mm Thermal & A4 Clean Format)
+   DIRECT USB ESC/POS THERMAL PRINTER ENGINE (80mm POS80 — Zero Driver Needed!)
+   Works natively in Chrome on MacBook M4 Pro / Intel Mac / Windows
    ========================================================================== */
-function printOrderKOT(orderId) {
+const kpUsbPrinter = {
+  device: null,
+  interfaceNumber: 0,
+  endpointOut: 1,
+  name: ''
+};
+const KP_USB_COLS = 48; // Standard 80mm thermal receipt width (Font A = 48 chars)
+
+function kpUsbAscii(str) {
+  return String(str ?? '')
+    .replace(/[•·]/g, '-')
+    .replace(/[–—]/g, '-')
+    .replace(/[×]/g, 'x')
+    .replace(/[₹]/g, 'Rs.')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function kpEscPosBuilder() {
+  const chunks = [];
+  const enc = new TextEncoder();
+  const pushBytes = (...b) => chunks.push(new Uint8Array(b));
+  const pushText = (txt) => chunks.push(enc.encode(txt));
+
+  return {
+    init() { pushBytes(0x1B, 0x40); return this; },                     // ESC @
+    align(mode) { pushBytes(0x1B, 0x61, mode); return this; },          // 0=left, 1=center, 2=right
+    bold(on) { pushBytes(0x1B, 0x45, on ? 1 : 0); return this; },       // ESC E n
+    size(w, h) {                                                         // GS ! n (w,h in 1..2)
+      const val = ((Math.max(1, Math.min(2, w)) - 1) << 4) | (Math.max(1, Math.min(2, h)) - 1);
+      pushBytes(0x1D, 0x21, val);
+      return this;
+    },
+    invert(on) { pushBytes(0x1D, 0x42, on ? 1 : 0); return this; },     // GS B n (white on black badge)
+    text(s = '') { pushText(kpUsbAscii(s) + '\n'); return this; },
+    wrapText(prefix, body, cols = KP_USB_COLS) {
+      const full = kpUsbAscii(prefix ? `${prefix}${body}` : body);
+      let rem = full;
+      while (rem.length > cols) {
+        let cut = rem.lastIndexOf(' ', cols);
+        if (cut < Math.floor(cols * 0.4)) cut = cols;
+        pushText(rem.slice(0, cut).trim() + '\n');
+        rem = rem.slice(cut).trim();
+      }
+      if (rem) pushText(rem + '\n');
+      return this;
+    },
+    hr(ch = '-') { pushText(ch.repeat(KP_USB_COLS) + '\n'); return this; },
+    row2(left, right, cols = KP_USB_COLS) {
+      const l = kpUsbAscii(left);
+      const r = kpUsbAscii(right);
+      const space = Math.max(1, cols - l.length - r.length);
+      if (l.length + r.length + 1 > cols) {
+        const maxL = Math.max(8, cols - r.length - 1);
+        pushText(l.slice(0, maxL) + ' ' + r + '\n');
+      } else {
+        pushText(l + ' '.repeat(space) + r + '\n');
+      }
+      return this;
+    },
+    feed(lines = 4) { pushBytes(0x1B, 0x64, lines); return this; },     // ESC d n
+    cut() { pushBytes(0x1D, 0x56, 66, 0); return this; },               // GS V 66 0 (partial cut)
+    toUint8Array() {
+      const total = chunks.reduce((s, c) => s + c.length, 0);
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (const c of chunks) { out.set(c, off); off += c.length; }
+      return out;
+    }
+  };
+}
+
+function kpFindPrinterEndpoints(device) {
+  const cfg = device.configuration || device.configurations?.[0];
+  if (!cfg) return null;
+  // Prefer USB Printer Class (7) interface with a bulk OUT endpoint
+  for (const iface of cfg.interfaces || []) {
+    for (const alt of iface.alternates || []) {
+      if (alt.interfaceClass === 7) {
+        const ep = (alt.endpoints || []).find(e => e.direction === 'out' && e.type === 'bulk');
+        if (ep) return { interfaceNumber: iface.interfaceNumber, alternateSetting: alt.alternateSetting, endpointOut: ep.endpointNumber };
+      }
+    }
+  }
+  // Fallback: any interface with a bulk OUT endpoint (handles vendor-class POS80 firmware)
+  for (const iface of cfg.interfaces || []) {
+    for (const alt of iface.alternates || []) {
+      const ep = (alt.endpoints || []).find(e => e.direction === 'out' && e.type === 'bulk');
+      if (ep) return { interfaceNumber: iface.interfaceNumber, alternateSetting: alt.alternateSetting, endpointOut: ep.endpointNumber };
+    }
+  }
+  return null;
+}
+
+async function kpOpenUsbPrinterDevice(device) {
+  if (!device.opened) await device.open();
+  if (!device.configuration && device.configurations?.length) {
+    await device.selectConfiguration(device.configurations[0].configurationValue);
+  }
+  const epInfo = kpFindPrinterEndpoints(device);
+  if (!epInfo) throw new Error('No bulk print endpoint found on this USB device.');
+  await device.claimInterface(epInfo.interfaceNumber);
+  if (epInfo.alternateSetting) {
+    try { await device.selectAlternateInterface(epInfo.interfaceNumber, epInfo.alternateSetting); } catch {}
+  }
+  kpUsbPrinter.device = device;
+  kpUsbPrinter.interfaceNumber = epInfo.interfaceNumber;
+  kpUsbPrinter.endpointOut = epInfo.endpointOut;
+  kpUsbPrinter.name = device.productName || device.manufacturerName || 'POS80 USB Printer';
+  return kpUsbPrinter;
+}
+
+async function kpSendRawEscPos(bytes) {
+  if (!kpUsbPrinter.device) throw new Error('USB printer not connected.');
+  const dev = kpUsbPrinter.device;
+  if (!dev.opened) await kpOpenUsbPrinterDevice(dev);
+  // Send in clean 4KB chunks for rock-solid POS80 reliability
+  const CHUNK = 4096;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    const slice = bytes.subarray(i, Math.min(i + CHUNK, bytes.length));
+    const res = await dev.transferOut(kpUsbPrinter.endpointOut, slice);
+    if (res.status !== 'ok') {
+      throw new Error(`USB transfer failed (${res.status})`);
+    }
+  }
+}
+
+async function connectThermalUsbPrinter() {
+  if (!navigator.usb) {
+    return showToast('Direct USB printing requires Google Chrome or Edge on desktop.', 'error');
+  }
+  try {
+    const device = await navigator.usb.requestDevice({ filters: [] });
+    await kpOpenUsbPrinterDevice(device);
+    renderOwnerPortal();
+    showToast(`Connected to ${kpUsbPrinter.name}! Print KOT & Bill now print directly with auto-cut.`, 'success', 'Thermal Printer Ready');
+  } catch (err) {
+    if (err?.name === 'NotFoundError') return; // User cancelled picker
+    const msg = String(err?.message || '');
+    if (/claim|busy|access|unable/i.test(msg)) {
+      showToast('Printer is busy in macOS. Remove "POS80 Printer USB" from System Settings → Printers & Scanners, turn printer OFF & ON, then click Connect again.', 'error', 'Release macOS Print Queue');
+    } else {
+      showToast(msg || 'Could not connect to USB printer.', 'error');
+    }
+  }
+}
+
+async function disconnectThermalUsbPrinter() {
+  try {
+    if (kpUsbPrinter.device) {
+      try { await kpUsbPrinter.device.releaseInterface(kpUsbPrinter.interfaceNumber); } catch {}
+      try { await kpUsbPrinter.device.close(); } catch {}
+    }
+  } catch {}
+  kpUsbPrinter.device = null;
+  kpUsbPrinter.name = '';
+  renderOwnerPortal();
+  showToast('USB thermal printer disconnected.', 'info');
+}
+
+async function testThermalUsbPrinter() {
+  if (!kpUsbPrinter.device) return connectThermalUsbPrinter();
+  try {
+    const b = kpEscPosBuilder()
+      .init()
+      .align(1).bold(true).size(2, 2).text('KHANTE PINTE')
+      .size(1, 1).bold(false).text('Biratnagar - 80mm POS Thermal Test')
+      .hr('=')
+      .align(0)
+      .row2('Printer:', kpUsbPrinter.name)
+      .row2('Status:', 'CONNECTED OK')
+      .row2('Time:', new Date().toLocaleTimeString())
+      .hr('-')
+      .align(1).bold(true).text('READY FOR KOT & BILL PRINTING!')
+      .bold(false)
+      .feed(4)
+      .cut();
+    await kpSendRawEscPos(b.toUint8Array());
+    showToast('Test slip printed!', 'success');
+  } catch (err) {
+    showToast(err?.message || 'Test print failed. Check USB cable & power.', 'error');
+  }
+}
+
+async function kpAutoReconnectUsbPrinter() {
+  if (!navigator.usb) return;
+  try {
+    const devs = await navigator.usb.getDevices();
+    for (const d of devs) {
+      try {
+        await kpOpenUsbPrinterDevice(d);
+        if (ownerStatus?.isOwner) renderOwnerPortal();
+        break;
+      } catch {}
+    }
+  } catch {}
+}
+
+if (typeof navigator !== 'undefined' && navigator.usb) {
+  navigator.usb.addEventListener('disconnect', (ev) => {
+    if (kpUsbPrinter.device && ev.device === kpUsbPrinter.device) {
+      kpUsbPrinter.device = null;
+      kpUsbPrinter.name = '';
+      if (ownerStatus?.isOwner) renderOwnerPortal();
+    }
+  });
+  navigator.usb.addEventListener('connect', () => {
+    if (!kpUsbPrinter.device) kpAutoReconnectUsbPrinter();
+  });
+  setTimeout(kpAutoReconnectUsbPrinter, 800);
+}
+
+function kpBuildEscPosKOT(o, rider) {
+  const b = kpEscPosBuilder()
+    .init()
+    .align(1)
+    .bold(true).size(2, 2).text('KHANTE PINTE')
+    .size(1, 1).text('*** KITCHEN ORDER TICKET (KOT) ***')
+    .hr('-')
+    .size(2, 2).text(o.order_code || '')
+    .size(1, 1).bold(false).text(new Date(o.created_at).toLocaleString())
+    .hr('-')
+    .align(0)
+    .wrapText('Type: ', `${o.placed_by_label || 'Delivery'} (${o.delivery_ride_type === 'short' ? 'Short Ride' : 'Long Ride'})`)
+    .wrapText('Customer: ', o.customer_name || 'Guest');
+  if (rider) b.wrapText('Rider: ', rider.full_name || '');
+  b.hr('=')
+    .bold(true).text('QTY   ITEM').bold(false)
+    .hr('-');
+
+  for (const it of (o.items || [])) {
+    b.bold(true).size(1, 2).wrapText(`${it.qty}x  `, it.name || '', 48).size(1, 1).bold(false);
+  }
+
+  if (o.landmark || o.location_note) {
+    b.hr('-')
+      .bold(true)
+      .wrapText('NOTE: ', `${o.landmark || ''} ${o.location_note || ''}`)
+      .bold(false);
+  }
+  b.hr('=')
+    .align(1).bold(true).text('PREPARE FRESH & PACK HOT').bold(false)
+    .feed(4)
+    .cut();
+  return b.toUint8Array();
+}
+
+function kpBuildEscPosBill(o, rider) {
+  const b = kpEscPosBuilder()
+    .init()
+    .align(1)
+    .bold(true).size(2, 2).text('KHANTE PINTE')
+    .size(1, 1).bold(false)
+    .text('Biratnagar, Morang - 9:00 PM to 4:00 AM')
+    .text('Tel: 9822551213 / 9849073408')
+    .hr('-')
+    .align(0)
+    .row2(`Bill: ${o.order_code || ''}`, new Date(o.created_at).toLocaleDateString())
+    .row2(`Name: ${o.customer_name || ''}`, new Date(o.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
+    .wrapText('Phone: ', o.customer_phone || '')
+    .wrapText('Addr: ', o.location_address || '');
+  if (o.landmark) b.wrapText('Landmark: ', o.landmark);
+  if (rider) b.wrapText('Rider: ', `${rider.full_name} (${rider.phone})`);
+
+  b.hr('=')
+    .bold(true).row2('ITEM (QTY x RATE)', 'AMOUNT').bold(false)
+    .hr('-');
+
+  for (const it of (o.items || [])) {
+    const amt = Number(it.price || 0) * Number(it.qty || 1);
+    b.row2(`${it.name} (${it.qty}x${it.price})`, `Rs.${amt}`);
+  }
+
+  b.hr('-')
+    .row2('Subtotal', `Rs. ${o.subtotal}`);
+  if (Number(o.discount || 0) > 0) {
+    b.row2(`Discount${o.voucher_code ? ' (' + o.voucher_code + ')' : ''}`, `-Rs. ${o.discount}`);
+  }
+  b.row2(`Delivery (${o.delivery_ride_type === 'short' ? 'Short' : 'Long'})`, `Rs. ${o.delivery_fee}`);
+  if (Number(o.rider_tip || 0) > 0) {
+    b.row2('Rider Tip', `Rs. ${o.rider_tip}`);
+  }
+  b.hr('=')
+    .bold(true).size(1, 2).row2('GRAND TOTAL', `Rs. ${o.total}`).size(1, 1).bold(false)
+    .hr('=')
+    .align(1)
+    .wrapText('Payment: ', o.payment_detail || '')
+    .bold(true).invert(true).text(o.payment_paid ? '   PAID   ' : '  COLLECT CASH ON DELIVERY  ').invert(false).bold(false)
+    .hr('-')
+    .text('Thank you for ordering from Khante Pinte!')
+    .feed(4)
+    .cut();
+  return b.toUint8Array();
+}
+
+/* ==========================================================================
+   PROFESSIONAL KOT & BILL PRINT ENGINE (Direct USB ESC/POS + Browser Fallback)
+   ========================================================================== */
+async function printOrderKOT(orderId) {
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
   const rider = riders.find(r => r.id === o.rider_id);
+
+  // 1. Direct USB ESC/POS Thermal Print (Instant 1-click, zero drivers, auto-cut!)
+  if (kpUsbPrinter.device) {
+    try {
+      await kpSendRawEscPos(kpBuildEscPosKOT(o, rider));
+      showToast(`KOT ${o.order_code} printed directly on ${kpUsbPrinter.name}!`, 'success');
+      return;
+    } catch (err) {
+      showToast(`USB print error: ${err?.message || 'Check printer power/cable'}. Reconnect USB Printer at top.`, 'error');
+      return;
+    }
+  }
+
+  // 2. Fallback: Clean Browser Print Popup (for A4 / PDF / driver-installed printers)
   const w = window.open('', '_blank', 'width=380,height=640');
   if (!w) return showToast('Allow popups to print KOT.', 'error');
 
@@ -429,10 +743,24 @@ function printOrderKOT(orderId) {
   w.document.close();
 }
 
-function printOrderBill(orderId) {
+async function printOrderBill(orderId) {
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
   const rider = riders.find(r => r.id === o.rider_id);
+
+  // 1. Direct USB ESC/POS Thermal Print (Instant 1-click, zero drivers, auto-cut!)
+  if (kpUsbPrinter.device) {
+    try {
+      await kpSendRawEscPos(kpBuildEscPosBill(o, rider));
+      showToast(`Bill ${o.order_code} printed directly on ${kpUsbPrinter.name}!`, 'success');
+      return;
+    } catch (err) {
+      showToast(`USB print error: ${err?.message || 'Check printer power/cable'}. Reconnect USB Printer at top.`, 'error');
+      return;
+    }
+  }
+
+  // 2. Fallback: Clean Browser Print Popup
   const w = window.open('', '_blank', 'width=420,height=720');
   if (!w) return showToast('Allow popups to print Bill.', 'error');
 
@@ -607,6 +935,18 @@ function renderOwnerPortal() {
           <button class="btn btn-outline btn-sm" onclick="testLoudAlarmSound()" title="Enable & Test Loud Order Alarm">
             <i class="fa-solid fa-volume-high" style="color:var(--crimson);"></i> Order Alarm
           </button>
+          ${kpUsbPrinter.device ? `
+            <button class="owner-usb-btn connected" onclick="testThermalUsbPrinter()" title="Click to Test Print on ${escapeHtml(kpUsbPrinter.name)}">
+              <i class="fa-solid fa-print"></i> USB Ready · Test
+            </button>
+            <button class="btn btn-ghost btn-sm" onclick="disconnectThermalUsbPrinter()" title="Disconnect USB Printer" style="padding:6px 8px;">
+              <i class="fa-solid fa-plug-circle-xmark"></i>
+            </button>
+          ` : `
+            <button class="owner-usb-btn" onclick="connectThermalUsbPrinter()" title="Connect 80mm POS USB Thermal Printer directly (no Mac driver needed)">
+              <i class="fa-solid fa-print"></i> Connect USB Printer
+            </button>
+          `}
           <button class="owner-winter-btn ${storeSettings.christmas_theme_enabled ? 'active' : ''}" onclick="changeChristmasTheme(${!storeSettings.christmas_theme_enabled})" title="Toggle Christmas Winter Theme in Customer UI">
             <i class="fa-regular fa-snowflake"></i> Winter Theme: ${storeSettings.christmas_theme_enabled ? 'ON' : 'OFF'}
           </button>

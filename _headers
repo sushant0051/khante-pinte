@@ -1,5 +1,5 @@
 /*
-  Permissions-Policy: geolocation=(self)
+  Permissions-Policy: geolocation=(self), usb=(self)
   X-Content-Type-Options: nosniff
 
 /assets/*
