@@ -12,6 +12,8 @@ let riderPayouts = [];
 let menuItems = [];
 let riderTab = 'parcels';
 let riderSelfCart = {};
+let riderSelfSearch = '';
+let riderSelfCategory = 'all';
 let riderAuthMode = 'password'; // 'password' | 'otp'
 let pendingRiderOtpEmail = '';
 
@@ -408,6 +410,8 @@ function renderRiderTabBody(assignedActive, assignedDone) {
     `).join('');
   } else if (riderTab === 'self_order') {
     const subtotal = calcRiderSelfTotal();
+    const selCount = Object.values(riderSelfCart).reduce((s, q) => s + Number(q || 0), 0);
+    const selfCats = getRiderSelfCategories();
     body.innerHTML = `
       <form onsubmit="submitRiderSelfOrder(event)" class="form-grid">
         <div class="note-box">
@@ -415,25 +419,25 @@ function renderRiderTabBody(assignedActive, assignedDone) {
         </div>
 
         <div>
-          <label class="form-label" style="margin-bottom:8px;">Select Items (Total: <strong id="riderSelfTotalLabel" style="color:var(--crimson);">${formatRs(subtotal)}</strong>)</label>
-          <div class="mini-menu-grid">
-            ${menuItems.map(m => {
-              const q = riderSelfCart[m.id] || 0;
-              const eff = getEffectivePrice(m);
-              return `
-                <div class="mini-item">
-                  <div style="font-size:0.82rem;">
-                    <strong>${escapeHtml(m.name)}</strong>
-                    <div style="font-size:0.74rem; color:var(--amber);">${formatRs(eff)}${eff < m.price ? ` <span class="price-old">${formatRs(m.price)}</span>` : ''}</div>
-                  </div>
-                  <div class="qty-control">
-                    <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${m.id}', -1)"><i class="fa-solid fa-minus"></i></button>
-                    <span class="qty-val" id="riderSelfQty_${m.id}">${q}</span>
-                    <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${m.id}', 1)"><i class="fa-solid fa-plus"></i></button>
-                  </div>
-                </div>
-              `;
-            }).join('')}
+          <div class="self-order-head">
+            <label class="form-label" style="margin:0;">Select Items (<span id="riderSelfCountLabel">${selCount}</span> selected · Total: <strong id="riderSelfTotalLabel" style="color:var(--crimson);">${formatRs(subtotal)}</strong>)</label>
+          </div>
+          <div class="self-order-toolbar">
+            <div class="self-search-wrap">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" id="riderSelfSearchInput" class="form-input" placeholder="Search momo, biryani, drinks..." value="${escapeHtml(riderSelfSearch)}" oninput="onRiderSelfSearch(this.value)" />
+              <button type="button" id="riderSelfSearchClear" class="v2-search-clear ${riderSelfSearch ? '' : 'hidden'}" onclick="clearRiderSelfSearch()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="self-cat-row" id="riderSelfCatRow">
+              ${selfCats.map(c => `
+                <button type="button" class="self-cat-pill ${riderSelfCategory === c.id ? 'active' : ''}" data-self-cat="${escapeHtml(c.id)}" onclick="setRiderSelfCategory('${escapeHtml(c.id)}')">
+                  ${escapeHtml(c.label)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="mini-menu-grid" id="riderSelfMenuGrid">
+            ${renderRiderSelfMenuCardsHtml()}
           </div>
         </div>
 
@@ -566,6 +570,89 @@ async function riderUpdateStatus(orderId, newStatus) {
   showToast(`Parcel updated to ${newStatus.replace(/_/g, ' ')}`, 'success');
 }
 
+const KP_RIDER_CAT_META = [
+  { id: 'all', label: 'All' },
+  { id: 'momo', label: 'Momo' },
+  { id: 'khaja', label: 'Khaja' },
+  { id: 'starter', label: 'Starter' },
+  { id: 'shitan', label: 'Shitan' },
+  { id: 'bhojan', label: 'Bhojan' },
+  { id: 'curry', label: 'Curry & Gravy' },
+  { id: 'pizza', label: 'Pizza' },
+  { id: 'burger', label: 'Burger' },
+  { id: 'salad', label: 'Salad' },
+  { id: 'liquors', label: 'Liquors' },
+  { id: 'beverages', label: 'Beverages' },
+  { id: 'sweets', label: 'Cakes & Sweets' },
+  { id: 'party', label: 'Party' },
+  { id: 'cigarettes', label: 'Cigarettes' }
+];
+
+function getRiderSelfCategories() {
+  const present = new Set(menuItems.map(m => String(m.category || '').toLowerCase()).filter(Boolean));
+  const list = KP_RIDER_CAT_META.filter(c => c.id === 'all' || present.has(c.id));
+  for (const cat of present) {
+    if (!list.some(c => c.id === cat)) {
+      list.push({ id: cat, label: cat.charAt(0).toUpperCase() + cat.slice(1) });
+    }
+  }
+  return list;
+}
+
+function renderRiderSelfMenuCardsHtml() {
+  const q = (riderSelfSearch || '').trim().toLowerCase();
+  const filtered = menuItems.filter(m => {
+    if (riderSelfCategory !== 'all' && String(m.category || '').toLowerCase() !== riderSelfCategory) return false;
+    if (!q) return true;
+    return `${m.name || ''} ${m.category || ''} ${m.description || ''}`.toLowerCase().includes(q);
+  });
+  if (filtered.length === 0) {
+    return `<div class="empty-state" style="grid-column:1/-1; padding:18px;">No matching items found.</div>`;
+  }
+  return filtered.map(m => {
+    const qty = riderSelfCart[m.id] || 0;
+    const eff = getEffectivePrice(m);
+    const catLabel = KP_RIDER_CAT_META.find(c => c.id === String(m.category || '').toLowerCase())?.label || m.category || '';
+    return `
+      <div class="mini-item ${qty > 0 ? 'is-selected' : ''}" id="riderSelfCard_${m.id}">
+        <div style="font-size:0.82rem; min-width:0;">
+          <strong>${escapeHtml(m.name)}</strong>
+          <div style="font-size:0.72rem; color:var(--amber); font-weight:700;">${formatRs(eff)}${eff < m.price ? ` <span class="price-old">${formatRs(m.price)}</span>` : ''}${catLabel ? ` <span style="color:var(--text-muted); font-weight:500;">· ${escapeHtml(catLabel)}</span>` : ''}</div>
+        </div>
+        <div class="qty-control">
+          <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${m.id}', -1)"><i class="fa-solid fa-minus"></i></button>
+          <span class="qty-val" id="riderSelfQty_${m.id}">${qty}</span>
+          <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${m.id}', 1)"><i class="fa-solid fa-plus"></i></button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function onRiderSelfSearch(val) {
+  riderSelfSearch = String(val || '');
+  const clearBtn = document.getElementById('riderSelfSearchClear');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !riderSelfSearch.trim());
+  const grid = document.getElementById('riderSelfMenuGrid');
+  if (grid) grid.innerHTML = renderRiderSelfMenuCardsHtml();
+}
+
+function clearRiderSelfSearch() {
+  riderSelfSearch = '';
+  const inp = document.getElementById('riderSelfSearchInput');
+  if (inp) { inp.value = ''; inp.focus(); }
+  onRiderSelfSearch('');
+}
+
+function setRiderSelfCategory(cat) {
+  riderSelfCategory = cat || 'all';
+  document.querySelectorAll('#riderSelfCatRow .self-cat-pill').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.selfCat === riderSelfCategory);
+  });
+  const grid = document.getElementById('riderSelfMenuGrid');
+  if (grid) grid.innerHTML = renderRiderSelfMenuCardsHtml();
+}
+
 function calcRiderSelfTotal() {
   return Object.entries(riderSelfCart).reduce((s, [id, qty]) => {
     const m = menuItems.find(x => x.id === id);
@@ -580,7 +667,12 @@ function updateRiderSelfCart(itemId, delta) {
 
   const qEl = document.getElementById(`riderSelfQty_${itemId}`);
   if (qEl) qEl.textContent = next;
+  const cardEl = document.getElementById(`riderSelfCard_${itemId}`);
+  if (cardEl) cardEl.classList.toggle('is-selected', next > 0);
   const total = calcRiderSelfTotal();
+  const selCount = Object.values(riderSelfCart).reduce((s, q) => s + Number(q || 0), 0);
+  const cEl = document.getElementById('riderSelfCountLabel');
+  if (cEl) cEl.textContent = selCount;
   const lEl = document.getElementById('riderSelfTotalLabel');
   if (lEl) lEl.textContent = formatRs(total);
   const bEl = document.getElementById('riderSelfSubmitBtn');

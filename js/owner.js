@@ -42,6 +42,8 @@ let ownerInvSubTab = 'stock';
 let ownerInvCatFilter = 'core';
 let ownerInvSearch = '';
 let ownerSelfCart = {};
+let ownerSelfSearch = '';
+let ownerSelfCategory = 'all';
 let ownerAuthMode = 'password';
 let pendingOwnerOtpEmail = '';
 let lastRiderOtpNote = '';
@@ -2284,26 +2286,31 @@ function renderOwnerTabBody() {
   // 6. OWNER SELF ORDER
   else if (ownerTab === 'self_order') {
     const subtotal = calcOwnerSelfTotal();
+    const selCount = Object.values(ownerSelfCart).reduce((s, q) => s + Number(q || 0), 0);
+    const selfCats = getOwnerSelfCategories();
     body.innerHTML = `
       <form onsubmit="submitOwnerSelfOrder(event)" class="form-grid">
         <div class="note-box"><strong>Owner Self Order / Walk-in / Phone Dispatch:</strong> Create an order and print KOT/Bill right away.</div>
         <div>
-          <label class="form-label" style="margin-bottom:8px;">Select Items (Total: <strong id="ownerSelfTotalLabel" style="color:var(--crimson);">${formatRs(subtotal)}</strong>)</label>
-          <div class="mini-menu-grid">
-            ${menuItems.map(m => {
-              const q = ownerSelfCart[m.id] || 0;
-              const eff = getEffectivePrice(m);
-              return `
-                <div class="mini-item">
-                  <div style="font-size:0.82rem;"><strong>${escapeHtml(m.name)}</strong><div style="font-size:0.74rem; color:var(--crimson);">${formatRs(eff)}</div></div>
-                  <div class="qty-control">
-                    <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${m.id}', -1)"><i class="fa-solid fa-minus"></i></button>
-                    <span class="qty-val" id="ownerSelfQty_${m.id}">${q}</span>
-                    <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${m.id}', 1)"><i class="fa-solid fa-plus"></i></button>
-                  </div>
-                </div>
-              `;
-            }).join('')}
+          <div class="self-order-head">
+            <label class="form-label" style="margin:0;">Select Items (<span id="ownerSelfCountLabel">${selCount}</span> selected · Total: <strong id="ownerSelfTotalLabel" style="color:var(--crimson);">${formatRs(subtotal)}</strong>)</label>
+          </div>
+          <div class="self-order-toolbar">
+            <div class="self-search-wrap">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" id="ownerSelfSearchInput" class="form-input" placeholder="Search momo, biryani, whisky, coke..." value="${escapeHtml(ownerSelfSearch)}" oninput="onOwnerSelfSearch(this.value)" />
+              <button type="button" id="ownerSelfSearchClear" class="v2-search-clear ${ownerSelfSearch ? '' : 'hidden'}" onclick="clearOwnerSelfSearch()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="self-cat-row" id="ownerSelfCatRow">
+              ${selfCats.map(c => `
+                <button type="button" class="self-cat-pill ${ownerSelfCategory === c.id ? 'active' : ''}" data-self-cat="${escapeHtml(c.id)}" onclick="setOwnerSelfCategory('${escapeHtml(c.id)}')">
+                  ${escapeHtml(c.label)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="mini-menu-grid" id="ownerSelfMenuGrid">
+            ${renderOwnerSelfMenuCardsHtml()}
           </div>
         </div>
         <div class="form-grid two-col">
@@ -3172,6 +3179,89 @@ async function ownerDeleteVoucher(id) {
   showToast('Voucher deleted.', 'info');
 }
 
+const KP_SELF_ORDER_CAT_META = [
+  { id: 'all', label: 'All' },
+  { id: 'momo', label: 'Momo' },
+  { id: 'khaja', label: 'Khaja' },
+  { id: 'starter', label: 'Starter' },
+  { id: 'shitan', label: 'Shitan' },
+  { id: 'bhojan', label: 'Bhojan' },
+  { id: 'curry', label: 'Curry & Gravy' },
+  { id: 'pizza', label: 'Pizza' },
+  { id: 'burger', label: 'Burger' },
+  { id: 'salad', label: 'Salad' },
+  { id: 'liquors', label: 'Liquors' },
+  { id: 'beverages', label: 'Beverages' },
+  { id: 'sweets', label: 'Cakes & Sweets' },
+  { id: 'party', label: 'Party' },
+  { id: 'cigarettes', label: 'Cigarettes' }
+];
+
+function getOwnerSelfCategories() {
+  const present = new Set(menuItems.map(m => String(m.category || '').toLowerCase()).filter(Boolean));
+  const list = KP_SELF_ORDER_CAT_META.filter(c => c.id === 'all' || present.has(c.id));
+  for (const cat of present) {
+    if (!list.some(c => c.id === cat)) {
+      list.push({ id: cat, label: cat.charAt(0).toUpperCase() + cat.slice(1) });
+    }
+  }
+  return list;
+}
+
+function renderOwnerSelfMenuCardsHtml() {
+  const q = (ownerSelfSearch || '').trim().toLowerCase();
+  const filtered = menuItems.filter(m => {
+    if (ownerSelfCategory !== 'all' && String(m.category || '').toLowerCase() !== ownerSelfCategory) return false;
+    if (!q) return true;
+    return `${m.name || ''} ${m.category || ''} ${m.description || ''}`.toLowerCase().includes(q);
+  });
+  if (filtered.length === 0) {
+    return `<div class="empty-state" style="grid-column:1/-1; padding:18px;">No matching items found.</div>`;
+  }
+  return filtered.map(m => {
+    const qty = ownerSelfCart[m.id] || 0;
+    const eff = getEffectivePrice(m);
+    const catLabel = KP_SELF_ORDER_CAT_META.find(c => c.id === String(m.category || '').toLowerCase())?.label || m.category || '';
+    return `
+      <div class="mini-item ${qty > 0 ? 'is-selected' : ''}" id="ownerSelfCard_${m.id}">
+        <div style="font-size:0.82rem; min-width:0;">
+          <strong>${escapeHtml(m.name)}</strong>
+          <div style="font-size:0.72rem; color:var(--crimson); font-weight:700;">${formatRs(eff)}${eff < m.price ? ` <span class="price-old">${formatRs(m.price)}</span>` : ''}${catLabel ? ` <span style="color:var(--text-muted); font-weight:500;">· ${escapeHtml(catLabel)}</span>` : ''}</div>
+        </div>
+        <div class="qty-control">
+          <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${m.id}', -1)"><i class="fa-solid fa-minus"></i></button>
+          <span class="qty-val" id="ownerSelfQty_${m.id}">${qty}</span>
+          <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${m.id}', 1)"><i class="fa-solid fa-plus"></i></button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function onOwnerSelfSearch(val) {
+  ownerSelfSearch = String(val || '');
+  const clearBtn = document.getElementById('ownerSelfSearchClear');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !ownerSelfSearch.trim());
+  const grid = document.getElementById('ownerSelfMenuGrid');
+  if (grid) grid.innerHTML = renderOwnerSelfMenuCardsHtml();
+}
+
+function clearOwnerSelfSearch() {
+  ownerSelfSearch = '';
+  const inp = document.getElementById('ownerSelfSearchInput');
+  if (inp) { inp.value = ''; inp.focus(); }
+  onOwnerSelfSearch('');
+}
+
+function setOwnerSelfCategory(cat) {
+  ownerSelfCategory = cat || 'all';
+  document.querySelectorAll('#ownerSelfCatRow .self-cat-pill').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.selfCat === ownerSelfCategory);
+  });
+  const grid = document.getElementById('ownerSelfMenuGrid');
+  if (grid) grid.innerHTML = renderOwnerSelfMenuCardsHtml();
+}
+
 function calcOwnerSelfTotal() {
   return Object.entries(ownerSelfCart).reduce((s, [id, qty]) => {
     const m = menuItems.find(x => x.id === id);
@@ -3185,7 +3275,12 @@ function updateOwnerSelfCart(itemId, delta) {
   else ownerSelfCart[itemId] = next;
   const qEl = document.getElementById(`ownerSelfQty_${itemId}`);
   if (qEl) qEl.textContent = next;
+  const cardEl = document.getElementById(`ownerSelfCard_${itemId}`);
+  if (cardEl) cardEl.classList.toggle('is-selected', next > 0);
   const total = calcOwnerSelfTotal();
+  const selCount = Object.values(ownerSelfCart).reduce((s, q) => s + Number(q || 0), 0);
+  const cEl = document.getElementById('ownerSelfCountLabel');
+  if (cEl) cEl.textContent = selCount;
   const lEl = document.getElementById('ownerSelfTotalLabel');
   if (lEl) lEl.textContent = formatRs(total);
   const bEl = document.getElementById('ownerSelfSubmitBtn');

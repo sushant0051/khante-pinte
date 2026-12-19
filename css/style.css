@@ -8151,6 +8151,92 @@ body.has-floating-cart .kp-santa-wa-btn {
   color: var(--open-text);
 }
 
+/* Owner & Rider Self Order Search Bar + Category Filter Pills */
+.self-order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.self-order-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.self-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.self-search-wrap > i {
+  position: absolute;
+  left: 12px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.self-search-wrap input {
+  padding-left: 36px;
+  padding-right: 34px;
+}
+
+.self-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.self-cat-row::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .self-cat-row {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+.self-cat-pill {
+  padding: 6px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.14s, border-color 0.14s, color 0.14s;
+}
+
+.self-cat-pill:hover {
+  border-color: var(--crimson);
+  color: var(--crimson);
+}
+
+.self-cat-pill.active {
+  background-color: var(--crimson);
+  border-color: var(--crimson);
+  color: #ffffff;
+}
+
+.mini-item.is-selected {
+  border-color: var(--crimson);
+  background-color: var(--crimson-soft);
+}
+
 .hm-mode-tag {
   margin-left: auto;
   margin-right: 4px;
