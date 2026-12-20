@@ -2342,25 +2342,17 @@ function renderTrackedOrderResult() {
 
       ${order.status === 'delivered' ? renderInlineOrderReviewCard(order) : ''}
 
-      <!-- REAL PINNED LOCATION MAP -->
-      <div>
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
-          <strong style="font-size:0.78rem; text-transform:uppercase; color:var(--text-muted);">
-            <i class="fa-solid fa-map-location-dot"></i> Delivery Location — ${escapeHtml(order.location_address)}
+      <!-- DELIVERY LOCATION SUMMARY (Map hidden after order is placed) -->
+      ${canEditLocation ? `
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--bg);">
+          <strong style="font-size:0.8rem; color:var(--cream);">
+            <i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> ${escapeHtml(order.location_address)}
           </strong>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <a href="${gmapsUrl}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">
-              <i class="fa-solid fa-arrow-up-right-from-square"></i> Google Maps
-            </a>
-            ${canEditLocation ? `
-              <button type="button" class="btn btn-outline btn-sm" onclick="toggleTrackLocationEditor()">
-                <i class="fa-solid fa-location-crosshairs"></i> Update Location
-              </button>
-            ` : ''}
-          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleTrackLocationEditor()">
+            <i class="fa-solid fa-location-crosshairs"></i> Update Location
+          </button>
         </div>
-        <div id="trackLeafletMap" class="leaflet-map-container track-map"></div>
-      </div>
+      ` : ''}
 
       <!-- LOCATION UPDATE DRAWER -->
       <div id="trackEditLocationBox" class="location-box hidden">
@@ -2440,8 +2432,10 @@ function renderTrackedOrderResult() {
     </div>
   `;
 
-  // Mount real Leaflet map showing the order's actual coordinates
-  setTimeout(() => mountTrackedOrderMap(order.lat, order.lng, order.location_address), 60);
+  if (trackMap) {
+    trackMap.remove();
+    trackMap = null;
+  }
 }
 
 function mountTrackedOrderMap(lat, lng, label) {
