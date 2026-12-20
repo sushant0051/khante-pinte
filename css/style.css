@@ -9321,3 +9321,953 @@ body.has-floating-cart .kp-santa-wa-btn {
     max-width: 1120px;
   }
 }
+
+/* ==========================================================================
+   RIDER BUSINESS APP — CLEAN FLAT MOBILE-FIRST UI (ANDROID & iPHONE + DESKTOP)
+   Zero blur, zero AI vibes, tabular numerals, thumb-friendly 44px+ touch targets
+   ========================================================================== */
+body.rider-app-body {
+  background-color: var(--bg);
+  padding-bottom: calc(var(--bottom-nav-h) + var(--safe-bottom) + 18px);
+}
+
+@media (min-width: 960px) {
+  body.rider-app-body {
+    padding-bottom: 24px;
+  }
+}
+
+.rp-site-header {
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.rp-header-inner {
+  height: 56px;
+}
+
+.rp-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rp-duty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 99px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border: 1px solid var(--closed-border);
+  background-color: var(--closed-bg);
+  color: var(--closed-text);
+  transition: background-color 0.16s, border-color 0.16s, color 0.16s;
+  white-space: nowrap;
+}
+
+.rp-duty-pill.is-online {
+  border-color: var(--open-border);
+  background-color: var(--open-bg);
+  color: var(--open-text);
+}
+
+.rp-duty-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--closed);
+  flex-shrink: 0;
+}
+
+.rp-duty-pill.is-online .rp-duty-dot {
+  background-color: var(--open);
+  box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.22);
+}
+
+.rp-main-wrap {
+  padding-top: 12px;
+  padding-bottom: 16px;
+}
+
+/* Mobile Bottom Nav (Android & iPhone safe-area optimized) */
+.rp-bottom-nav {
+  grid-template-columns: repeat(5, 1fr);
+  height: calc(62px + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
+  box-shadow: 0 -2px 12px rgba(24, 20, 18, 0.05);
+}
+
+@media (min-width: 960px) {
+  .rp-bottom-nav {
+    display: none !important;
+  }
+}
+
+.rp-bottom-nav .bnav-btn {
+  gap: 3px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding-top: 3px;
+}
+
+.rp-bottom-nav .bnav-btn i {
+  font-size: 1.08rem;
+}
+
+.rp-bnav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+}
+
+.rp-bnav-badge {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background-color: var(--crimson);
+  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  border: 2px solid var(--surface);
+}
+
+.rp-bnav-badge.warn {
+  background-color: #d97706;
+}
+
+/* Prevent iOS Safari zoom on inputs & selects inside Rider App */
+@media (max-width: 767px) {
+  body.rider-app-body .form-input,
+  body.rider-app-body .form-select,
+  body.rider-app-body textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  body.rider-app-body .owner-full-container {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+}
+
+/* Rider App Login Gate */
+.rp-login-wrap {
+  max-width: 420px;
+  margin: 18px auto 24px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 24px 20px;
+  box-shadow: 0 4px 18px rgba(24, 20, 18, 0.04);
+}
+
+.rp-login-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.rp-login-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+  background-color: var(--surface-2);
+}
+
+.rp-login-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rp-login-title {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--cream);
+  letter-spacing: -0.01em;
+}
+
+.rp-login-sub {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+/* Business Shell (Single-column mobile, Sidebar + Content on Desktop >= 960px) */
+.rp-shell {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .rp-shell {
+    grid-template-columns: 256px minmax(0, 1fr);
+    gap: 18px;
+    max-width: 1320px;
+    margin: 0 auto;
+  }
+}
+
+.rp-sidebar {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .rp-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: sticky;
+    top: 70px;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px 12px;
+    box-shadow: 0 2px 10px rgba(24, 20, 18, 0.03);
+  }
+}
+
+.rp-side-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rp-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background-color: var(--crimson-soft);
+  color: var(--crimson);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.96rem;
+  flex-shrink: 0;
+}
+
+.rp-side-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rp-side-meta strong {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rp-side-meta span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rp-content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Rider Business Earnings & Duty Hero Card */
+.rp-hero-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 2px 10px rgba(24, 20, 18, 0.03);
+}
+
+.rp-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rp-hero-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rp-hero-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rp-hero-name {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--cream);
+  line-height: 1.2;
+}
+
+.rp-hero-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Prominent Payable Business Banner inside Hero */
+.rp-payable-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 13px;
+  background-color: var(--crimson-soft);
+  border: 1px solid var(--crimson);
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+
+.rp-payable-strip:active {
+  transform: scale(0.99);
+}
+
+.rp-payable-lbl {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--crimson);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rp-payable-sub {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.rp-payable-val {
+  font-family: var(--font-display);
+  font-size: 1.38rem;
+  font-weight: 800;
+  color: var(--crimson);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rp-payable-arrow {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--crimson);
+  margin-top: 3px;
+  text-align: right;
+}
+
+/* Compact 3-Stat Business Strip */
+.rp-stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.rp-stat-tile {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rp-stat-tile span {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rp-stat-tile strong {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--cream);
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-stat-tile.green strong {
+  color: var(--open-text);
+}
+
+.rp-stat-tile.amber strong {
+  color: #b45309;
+}
+
+/* Section Header & Segmented Switch */
+.rp-sec-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 2px 2px 0;
+}
+
+.rp-sec-title {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--cream);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.rp-sec-title i {
+  color: var(--crimson);
+  font-size: 0.92rem;
+}
+
+.rp-count-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.rp-seg-switch {
+  display: inline-flex;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.rp-seg-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  transition: background-color 0.14s, color 0.14s;
+}
+
+.rp-seg-btn.active {
+  background-color: var(--surface);
+  color: var(--crimson);
+  box-shadow: 0 1px 3px rgba(24, 20, 18, 0.08);
+}
+
+/* Business Parcel Cards (Thumb-Friendly Android & iPhone) */
+.rp-list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.rp-parcel-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  box-shadow: 0 2px 8px rgba(24, 20, 18, 0.03);
+}
+
+.rp-parcel-card.is-out {
+  border-left: 4px solid #2563eb;
+}
+
+.rp-parcel-card.is-assigned {
+  border-left: 4px solid var(--crimson);
+}
+
+.rp-parcel-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rp-parcel-code-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rp-parcel-code {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--crimson);
+  letter-spacing: 0.01em;
+}
+
+.rp-pay-callout {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rp-pay-callout.cod {
+  background-color: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+html[data-theme="dark"] .rp-pay-callout.cod {
+  background-color: #2c200d;
+  color: #fbbf24;
+  border-color: #6b4710;
+}
+
+.rp-pay-callout.paid {
+  background-color: var(--open-bg);
+  color: var(--open-text);
+  border: 1px solid var(--open-border);
+}
+
+.rp-parcel-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.rp-info-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.83rem;
+  color: var(--cream);
+  line-height: 1.38;
+}
+
+.rp-info-row i {
+  color: var(--crimson);
+  width: 15px;
+  text-align: center;
+  margin-top: 3px;
+  flex-shrink: 0;
+  font-size: 0.82rem;
+}
+
+.rp-info-muted {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.rp-parcel-items {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  padding: 7px 10px;
+  border-radius: 9px;
+  background-color: var(--surface-2);
+  line-height: 1.45;
+}
+
+.rp-parcel-items strong {
+  color: var(--cream);
+}
+
+.rp-parcel-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.rp-primary-cta {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 11px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.rp-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.rp-quick-actions.three-col {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.rp-quick-btn {
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface);
+  color: var(--cream);
+  transition: background-color 0.14s, border-color 0.14s;
+}
+
+.rp-quick-btn:hover {
+  background-color: var(--surface-2);
+}
+
+.rp-quick-btn.call {
+  color: var(--open-text);
+  border-color: var(--open-border);
+  background-color: var(--open-bg);
+}
+
+.rp-quick-btn.gps {
+  color: var(--bank-text);
+  border-color: var(--border-strong);
+  background-color: var(--bank-bg);
+}
+
+.rp-quick-btn.credit {
+  color: #b45309;
+  border-color: #f59e0b;
+  background-color: #fffbeb;
+}
+
+html[data-theme="dark"] .rp-quick-btn.credit {
+  color: #fbbf24;
+  border-color: #784c12;
+  background-color: #291d0e;
+}
+
+/* Self Order Workspace (Mobile & Desktop) */
+.rp-card-box {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 2px 8px rgba(24, 20, 18, 0.03);
+}
+
+@media (min-width: 768px) {
+  .rp-card-box {
+    padding: 16px 18px;
+  }
+}
+
+.rp-self-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.rp-self-banner strong {
+  color: var(--cream);
+}
+
+.rp-fee-chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.rp-fee-chip {
+  min-height: 40px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.rp-fee-chip.active {
+  border-color: var(--crimson);
+  background-color: var(--crimson-soft);
+  color: var(--crimson);
+}
+
+.rp-fee-chip small {
+  font-size: 0.66rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.rp-submit-bar {
+  position: sticky;
+  bottom: calc(var(--bottom-nav-h) + var(--safe-bottom) + 8px);
+  z-index: 20;
+  padding-top: 6px;
+}
+
+@media (min-width: 960px) {
+  .rp-submit-bar {
+    position: static;
+    padding-top: 4px;
+  }
+}
+
+.rp-submit-btn {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 13px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(119, 39, 40, 0.22);
+}
+
+/* Rider Cycle & Breakdown Card */
+.rp-cycle-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  box-shadow: 0 2px 8px rgba(24, 20, 18, 0.03);
+}
+
+.rp-progress-track {
+  height: 9px;
+  background-color: var(--surface-2);
+  border-radius: 99px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.rp-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.3s ease;
+}
+
+.rp-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .rp-breakdown-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.rp-breakdown-item {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rp-breakdown-item span {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.rp-breakdown-item strong {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--cream);
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-breakdown-item.highlight {
+  background-color: var(--crimson-soft);
+  border-color: var(--crimson);
+}
+
+.rp-breakdown-item.highlight span,
+.rp-breakdown-item.highlight strong {
+  color: var(--crimson);
+}
+
+/* Rider Profile Business Card */
+.rp-profile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rp-profile-id {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rp-profile-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background-color: var(--crimson);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rp-profile-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.rp-profile-actions .btn {
+  min-height: 42px;
+  justify-content: center;
+}
+
+/* Compact Self Order Menu Grid inside Rider App */
+body.rider-app-body .mini-menu-grid {
+  max-height: 360px;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 680px) {
+  body.rider-app-body .mini-menu-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+body.rider-app-body .mini-item {
+  padding: 10px 11px;
+  border-radius: 11px;
+}
+
+body.rider-app-body .mini-item .qty-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+body.rider-app-body .mini-item .qty-val {
+  min-width: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Compact Self Order Footer Row */
+.rp-form-section-title {
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--cream);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 2px;
+}
+
+.rp-form-section-title i {
+  color: var(--crimson);
+}
+

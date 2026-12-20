@@ -23,56 +23,72 @@
   </script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
-<body>
+<body class="rider-app-body">
 
-  <header class="site-header">
-    <div class="container owner-full-container header-inner">
+  <header class="site-header rp-site-header">
+    <div class="container owner-full-container header-inner rp-header-inner">
       <div class="brand">
         <div class="brand-logo" aria-label="Khante Pinte Logo">
           <img src="assets/logo.jpg" alt="Khante Pinte" />
         </div>
         <div class="brand-meta">
           <span class="brand-title">Khante <span>Pinte</span></span>
-          <span class="brand-sub">Rider Delivery App</span>
+          <span class="brand-sub">Rider Business App</span>
         </div>
       </div>
 
-      <div class="header-right">
+      <div class="header-right rp-header-right">
+        <button id="riderHeaderDutyBtn" class="rp-duty-pill hidden" onclick="toggleMyOnline()" aria-label="Toggle Duty Status">
+          <span class="rp-duty-dot"></span>
+          <span id="riderHeaderDutyText">Offline</span>
+        </button>
         <button id="themeToggleBtn" class="theme-toggle-btn" onclick="toggleThemeMode()" title="Switch Dark / Light Mode" aria-label="Switch Dark / Light Mode">
           <i id="themeToggleIcon" class="fa-solid fa-moon"></i>
         </button>
-        <span class="promo-pill header-role-pill"><i class="fa-solid fa-motorcycle"></i> <span class="role-pill-text">Rider App</span></span>
+        <span id="riderHeaderRolePill" class="promo-pill header-role-pill"><i class="fa-solid fa-motorcycle"></i> <span class="role-pill-text">Rider</span></span>
       </div>
     </div>
   </header>
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <main class="container owner-full-container" style="padding-top: 14px; padding-bottom: 28px;">
+  <main class="container owner-full-container rp-main-wrap">
     <div id="riderPortalContainer">
-      <div class="empty-state"><i class="fa-solid fa-spinner fa-spin"></i>Connecting to Supabase...</div>
+      <div class="empty-state"><i class="fa-solid fa-spinner fa-spin"></i>Connecting to Khante Pinte...</div>
     </div>
   </main>
 
-  <nav id="riderBottomNav" class="mobile-bottom-nav hidden" style="grid-template-columns: repeat(5, 1fr);" aria-label="Rider Navigation">
+  <nav id="riderBottomNav" class="mobile-bottom-nav rp-bottom-nav hidden" aria-label="Rider Navigation">
     <button class="bnav-btn active" data-rtab="parcels" onclick="setRiderTab('parcels')">
-      <i class="fa-solid fa-box-open"></i>
+      <span class="rp-bnav-icon-wrap">
+        <i class="fa-solid fa-box-open"></i>
+        <span id="rpBnavParcelsBadge" class="rp-bnav-badge hidden">0</span>
+      </span>
       <span>Parcels</span>
     </button>
+    <button class="bnav-btn" data-rtab="self_order" onclick="setRiderTab('self_order')">
+      <span class="rp-bnav-icon-wrap">
+        <i class="fa-solid fa-bag-shopping"></i>
+      </span>
+      <span>Order</span>
+    </button>
     <button class="bnav-btn" data-rtab="credits" onclick="setRiderTab('credits')">
-      <i class="fa-solid fa-hand-holding-dollar"></i>
+      <span class="rp-bnav-icon-wrap">
+        <i class="fa-solid fa-hand-holding-dollar"></i>
+        <span id="rpBnavCreditsBadge" class="rp-bnav-badge warn hidden">0</span>
+      </span>
       <span>Credits</span>
     </button>
-    <button class="bnav-btn" data-rtab="self_order" onclick="setRiderTab('self_order')">
-      <i class="fa-solid fa-utensils"></i>
-      <span>Self Order</span>
-    </button>
     <button class="bnav-btn" data-rtab="payouts" onclick="setRiderTab('payouts')">
-      <i class="fa-solid fa-wallet"></i>
-      <span>Payouts</span>
+      <span class="rp-bnav-icon-wrap">
+        <i class="fa-solid fa-wallet"></i>
+      </span>
+      <span>Earnings</span>
     </button>
     <button class="bnav-btn" data-rtab="profile" onclick="setRiderTab('profile')">
-      <i class="fa-regular fa-user"></i>
+      <span class="rp-bnav-icon-wrap">
+        <i class="fa-regular fa-user"></i>
+      </span>
       <span>Profile</span>
     </button>
   </nav>
