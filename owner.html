@@ -23,10 +23,10 @@
   </script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
-<body>
+<body class="owner-app-body">
 
-  <header class="site-header">
-    <div class="container owner-full-container header-inner">
+  <header class="site-header rp-site-header">
+    <div class="container owner-full-container header-inner rp-header-inner">
       <div class="brand">
         <div class="brand-logo" aria-label="Khante Pinte Logo">
           <img src="assets/logo.jpg" alt="Khante Pinte" />
@@ -37,11 +37,14 @@
         </div>
       </div>
 
-      <div class="header-right">
+      <div class="header-right rp-header-right">
+        <button id="ownerRefreshBtn" class="theme-toggle-btn hidden" onclick="manualRefreshOwnerData()" title="Sync latest orders &amp; data" aria-label="Refresh Data">
+          <i class="fa-solid fa-rotate"></i>
+        </button>
         <button id="themeToggleBtn" class="theme-toggle-btn" onclick="toggleThemeMode()" title="Switch Dark / Light Mode" aria-label="Switch Dark / Light Mode">
           <i id="themeToggleIcon" class="fa-solid fa-moon"></i>
         </button>
-        <button id="ownerHeaderProfileBtn" type="button" class="kb-user-pill hidden" onclick="setOwnerTab('profile')" title="Owner Profile & Settings">
+        <button id="ownerHeaderProfileBtn" type="button" class="kb-user-pill hidden" onclick="setOwnerTab('profile')" title="Owner Profile &amp; Settings">
           <span id="ownerHeaderInitial" class="kb-user-av">O</span>
           <span id="ownerHeaderName" class="kb-user-name">Owner</span>
         </button>
@@ -53,30 +56,42 @@
 
   <main class="container owner-full-container owner-workspace-container" style="padding-top: 14px; padding-bottom: 28px;">
     <div id="ownerPortalContainer">
-      <div class="empty-state"><i class="fa-solid fa-spinner fa-spin"></i>Connecting to Supabase...</div>
+      <div class="empty-state"><i class="fa-solid fa-spinner fa-spin"></i>Connecting to Khante Pinte...</div>
     </div>
   </main>
 
-  <nav id="ownerBottomNav" class="mobile-bottom-nav hidden" style="grid-template-columns: repeat(5, 1fr);" aria-label="Owner Navigation">
+  <nav id="ownerBottomNav" class="mobile-bottom-nav rp-bottom-nav hidden" aria-label="Owner Navigation">
     <button class="bnav-btn active" data-otab="orders" onclick="setOwnerTab('orders')">
-      <i class="fa-solid fa-box"></i>
+      <span class="rp-bnav-icon-wrap">
+        <i class="fa-solid fa-box"></i>
+        <span id="owBnavOrdersBadge" class="rp-bnav-badge hidden">0</span>
+      </span>
       <span>Orders</span>
     </button>
+    <button class="bnav-btn" data-otab="self_order" onclick="setOwnerTab('self_order')">
+      <span class="rp-bnav-icon-wrap">
+        <i class="fa-solid fa-file-invoice"></i>
+      </span>
+      <span>New Bill</span>
+    </button>
     <button class="bnav-btn" data-otab="credits" onclick="setOwnerTab('credits')">
-      <i class="fa-solid fa-hand-holding-dollar"></i>
+      <span class="rp-bnav-icon-wrap">
+        <i class="fa-solid fa-hand-holding-dollar"></i>
+        <span id="owBnavCreditsBadge" class="rp-bnav-badge warn hidden">0</span>
+      </span>
       <span>Credits</span>
     </button>
-    <button class="bnav-btn" data-otab="analytics" onclick="setOwnerTab('analytics')">
-      <i class="fa-solid fa-chart-line"></i>
-      <span>Analytics</span>
-    </button>
     <button class="bnav-btn" data-otab="riders" onclick="setOwnerTab('riders')">
-      <i class="fa-solid fa-motorcycle"></i>
+      <span class="rp-bnav-icon-wrap">
+        <i class="fa-solid fa-motorcycle"></i>
+      </span>
       <span>Riders</span>
     </button>
-    <button class="bnav-btn" data-otab="profile" onclick="setOwnerTab('profile')">
-      <i class="fa-regular fa-user"></i>
-      <span>Profile</span>
+    <button class="bnav-btn" data-otab="analytics" onclick="setOwnerTab('analytics')">
+      <span class="rp-bnav-icon-wrap">
+        <i class="fa-solid fa-chart-line"></i>
+      </span>
+      <span>Reports</span>
     </button>
   </nav>
 

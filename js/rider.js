@@ -13,6 +13,7 @@ let riderPayouts = [];
 let menuItems = [];
 let riderCreditDueDays = 90;
 let riderTab = 'parcels';
+let riderParcelFilter = 'all';
 let riderSelfCart = {};
 let riderSelfSearch = '';
 let riderSelfCategory = 'all';
@@ -30,10 +31,12 @@ function syncRiderHeaderUI(activeCount = 0, creditsCount = 0) {
   const dutyBtn = document.getElementById('riderHeaderDutyBtn');
   const dutyText = document.getElementById('riderHeaderDutyText');
   const rolePill = document.getElementById('riderHeaderRolePill');
+  const refreshBtn = document.getElementById('riderRefreshBtn');
   const parcelsBadge = document.getElementById('rpBnavParcelsBadge');
   const creditsBadge = document.getElementById('rpBnavCreditsBadge');
 
   if (riderProfile && currentUser) {
+    if (refreshBtn) refreshBtn.classList.remove('hidden');
     if (dutyBtn) {
       dutyBtn.classList.remove('hidden');
       dutyBtn.classList.toggle('is-online', Boolean(riderProfile.is_online));
@@ -41,6 +44,7 @@ function syncRiderHeaderUI(activeCount = 0, creditsCount = 0) {
     if (dutyText) dutyText.textContent = riderProfile.is_online ? 'Online' : 'Offline';
     if (rolePill) rolePill.classList.add('hidden');
   } else {
+    if (refreshBtn) refreshBtn.classList.add('hidden');
     if (dutyBtn) dutyBtn.classList.add('hidden');
     if (rolePill) rolePill.classList.remove('hidden');
   }
@@ -52,6 +56,20 @@ function syncRiderHeaderUI(activeCount = 0, creditsCount = 0) {
   if (creditsBadge) {
     creditsBadge.textContent = creditsCount > 99 ? '99+' : String(creditsCount);
     creditsBadge.classList.toggle('hidden', creditsCount <= 0);
+  }
+}
+
+async function manualRefreshRiderData() {
+  const btn = document.getElementById('riderRefreshBtn');
+  if (btn) btn.classList.add('is-spinning');
+  try {
+    await loadRiderData();
+    renderRiderPortal();
+    showToast('Parcels and earnings synced.', 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not refresh right now.', 'error');
+  } finally {
+    if (btn) btn.classList.remove('is-spinning');
   }
 }
 
@@ -252,6 +270,12 @@ function renderRiderCycleCardHtml(pay, payLabel) {
           <span>Tips (100%)</span>
           <strong style="color:var(--open-text);">${formatRs(pay.tipsTotal)}</strong>
         </div>
+        ${pay.payableAdjustment !== 0 ? `
+          <div class="rp-breakdown-item">
+            <span>Owner Adjustment</span>
+            <strong style="color:${pay.payableAdjustment > 0 ? 'var(--open-text)' : 'var(--closed)'};">${pay.payableAdjustment > 0 ? '+' : ''}${formatRs(pay.payableAdjustment)}</strong>
+          </div>
+        ` : ''}
         ${pay.activeRiderCreditsCount > 0 ? `
           <div class="rp-breakdown-item">
             <span>Active Credits (${pay.activeRiderCreditsCount})</span>
@@ -265,10 +289,16 @@ function renderRiderCycleCardHtml(pay, payLabel) {
           </div>
         ` : ''}
         <div class="rp-breakdown-item highlight">
-          <span>Total Money To Get Paid</span>
+          <span>Total Money To Get Paid ${pay.hasCustomPayable ? '· Adjusted' : ''}</span>
           <strong>${formatRs(pay.totalPayout)}</strong>
         </div>
       </div>
+
+      ${pay.payableNote ? `
+        <div class="note-box" style="margin:0; font-size:0.76rem;">
+          <i class="fa-solid fa-note-sticky" style="color:var(--crimson);"></i> <strong>Owner Note:</strong> ${escapeHtml(pay.payableNote)}
+        </div>
+      ` : ''}
 
       <div style="font-size:0.73rem; color:var(--text-muted); display:flex; align-items:flex-start; gap:6px;">
         <i class="fa-solid fa-circle-info" style="margin-top:2px; color:var(--text-muted);"></i>
@@ -454,12 +484,12 @@ function renderRiderPortal() {
 
             <div class="rp-payable-strip" onclick="setRiderTab('payouts')" role="button" tabindex="0">
               <div>
-                <div class="rp-payable-lbl"><i class="fa-solid fa-wallet"></i> Total Money To Get Paid</div>
-                <div class="rp-payable-sub">Cycle ${pay.cycleDays}d · ${pay.monthlyDeliveries} eligible drops${pay.overdueCreditDeduction > 0 ? ` · -${formatRs(pay.overdueCreditDeduction)} overdue` : ''}</div>
+                <div class="rp-payable-lbl"><i class="fa-solid fa-wallet"></i> Total Money To Get Paid ${pay.hasCustomPayable ? '· Adjusted' : ''}</div>
+                <div class="rp-payable-sub">Cycle ${pay.cycleDays}d · ${pay.monthlyDeliveries} eligible drops${pay.payableNote ? ` · ${escapeHtml(pay.payableNote)}` : (pay.overdueCreditDeduction > 0 ? ` · -${formatRs(pay.overdueCreditDeduction)} overdue` : '')}</div>
               </div>
               <div>
                 <div class="rp-payable-val">${formatRs(pay.totalPayout)}</div>
-                <div class="rp-payable-arrow">Breakdown <i class="fa-solid fa-chevron-right"></i></div>
+                <div class="rp-payable-arrow">Details <i class="fa-solid fa-chevron-right"></i></div>
               </div>
             </div>
 
@@ -499,11 +529,22 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
   if (!body) return;
 
   if (riderTab === 'parcels') {
+    const pickupList = assignedActive.filter(o => o.status !== 'out_for_delivery');
+    const onwayList = assignedActive.filter(o => o.status === 'out_for_delivery');
+    const visibleParcels = riderParcelFilter === 'pickup' ? pickupList : riderParcelFilter === 'onway' ? onwayList : assignedActive;
+
     const headerHtml = `
-      <div class="rp-sec-bar" style="margin-bottom:10px;">
+      <div class="rp-sec-bar" style="margin-bottom:8px;">
         <h3 class="rp-sec-title"><i class="fa-solid fa-box-open"></i> Assigned Parcels <span class="rp-count-chip">${assignedActive.length}</span></h3>
-        <button type="button" class="btn btn-outline btn-sm" onclick="setRiderTab('self_order')"><i class="fa-solid fa-plus"></i> New Self Order</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="setRiderTab('self_order')"><i class="fa-solid fa-plus"></i> New Order</button>
       </div>
+      ${assignedActive.length > 0 ? `
+        <div class="chip-row" style="margin-bottom:10px;">
+          <button class="chip ${riderParcelFilter === 'all' ? 'active' : ''}" onclick="riderParcelFilter='all'; renderRiderPortal()">All (${assignedActive.length})</button>
+          <button class="chip ${riderParcelFilter === 'pickup' ? 'active' : ''}" onclick="riderParcelFilter='pickup'; renderRiderPortal()">To Pick Up (${pickupList.length})</button>
+          <button class="chip ${riderParcelFilter === 'onway' ? 'active' : ''}" onclick="riderParcelFilter='onway'; renderRiderPortal()">On the Way (${onwayList.length})</button>
+        </div>
+      ` : ''}
     `;
 
     if (assignedActive.length === 0) {
@@ -524,10 +565,21 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
       return;
     }
 
+    if (visibleParcels.length === 0) {
+      body.innerHTML = `
+        ${headerHtml}
+        <div class="rp-card-box" style="text-align:center; padding:22px 16px;">
+          <div style="font-weight:700; font-size:0.88rem; color:var(--cream);">No parcels in this filter</div>
+          <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px;" onclick="riderParcelFilter='all'; renderRiderPortal()">Show All Assigned</button>
+        </div>
+      `;
+      return;
+    }
+
     body.innerHTML = `
       ${headerHtml}
       <div class="rp-list-stack">
-        ${assignedActive.map(o => {
+        ${visibleParcels.map(o => {
           const canCredit = !o.payment_paid && String(o.credit_type || 'none') === 'none';
           const isOut = o.status === 'out_for_delivery';
           const itemsSummary = (o.items || []).map(i => `${i.qty}× ${escapeHtml(i.name)}`).join(', ');
@@ -681,9 +733,12 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
         <div class="rp-card-box">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
             <span class="rp-form-section-title" style="padding:0;"><i class="fa-solid fa-utensils"></i> 1. Select Items</span>
-            <span style="font-size:0.78rem; font-weight:700; color:var(--text-secondary);">
-              <span id="riderSelfCountLabel">${selCount}</span> selected · <strong id="riderSelfTotalLabel" style="color:var(--crimson); font-variant-numeric:tabular-nums;">${formatRs(grandTotal)}</strong>
-            </span>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:0.78rem; font-weight:700; color:var(--text-secondary);">
+                <span id="riderSelfCountLabel">${selCount}</span> selected · <strong id="riderSelfTotalLabel" style="color:var(--crimson); font-variant-numeric:tabular-nums;">${formatRs(grandTotal)}</strong>
+              </span>
+              ${selCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px; font-size:0.72rem;" onclick="riderSelfCart={}; renderRiderPortal()">Clear</button>` : ''}
+            </div>
           </div>
 
           <div class="self-order-toolbar">

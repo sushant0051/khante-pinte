@@ -10271,3 +10271,176 @@ body.rider-app-body .mini-item .qty-val {
   color: var(--crimson);
 }
 
+/* ==========================================================================
+   HUMAN-CRAFTED OWNER & RIDER REFINEMENTS (SMOOTH, CALM, CLEAN WORKFLOWS)
+   ========================================================================== */
+@keyframes kpSpin360 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.is-spinning i {
+  animation: kpSpin360 0.7s linear infinite;
+}
+
+body.owner-app-body {
+  background-color: var(--bg);
+  padding-bottom: calc(var(--bottom-nav-h) + var(--safe-bottom) + 18px);
+}
+
+@media (min-width: 960px) {
+  body.owner-app-body {
+    padding-bottom: 24px;
+  }
+}
+
+@media (max-width: 767px) {
+  body.owner-app-body .form-input,
+  body.owner-app-body .form-select,
+  body.owner-app-body textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  body.owner-app-body .owner-full-container {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+}
+
+.ow-orders-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 11px;
+}
+
+.ow-search-box {
+  flex: 1;
+  min-width: 210px;
+}
+
+.ow-order-card {
+  border-radius: 14px;
+  padding: 14px 15px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ow-order-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 4px 14px rgba(24, 20, 18, 0.04);
+}
+
+.ow-order-card.is-new {
+  border-left: 4px solid var(--crimson);
+}
+
+.ow-order-card.is-done {
+  border-left: 4px solid var(--open);
+}
+
+.ow-order-code {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--crimson);
+  letter-spacing: 0.01em;
+}
+
+.ow-order-total {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--cream);
+  font-variant-numeric: tabular-nums;
+  margin-right: 2px;
+}
+
+.ow-order-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  align-items: center;
+}
+
+.ow-ctrl-sel {
+  flex: 1;
+  min-width: 160px;
+  padding: 8px 10px;
+  font-size: 0.84rem;
+}
+
+.ow-next-step-btn {
+  min-height: 38px;
+  padding: 0 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .ow-next-step-btn {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+}
+
+.ow-riders-top {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .ow-riders-top .kb-fin-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  .ow-riders-top > button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.ow-rider-card {
+  border-radius: 15px;
+  padding: 15px;
+}
+
+/* Softer, calmer human-made card elevation & crisp spacing on both portals */
+body.owner-app-body .kb-topbar,
+body.owner-app-body .kb-kpi-card,
+body.owner-app-body .kb-body,
+body.owner-app-body .kb-sidebar,
+body.rider-app-body .rp-hero-card,
+body.rider-app-body .rp-parcel-card,
+body.rider-app-body .rp-cycle-card,
+body.rider-app-body .rp-card-box,
+body.rider-app-body .rp-sidebar {
+  border-color: var(--border);
+  box-shadow: 0 1px 3px rgba(24, 20, 18, 0.03), 0 4px 12px rgba(24, 20, 18, 0.02);
+}
+
+body.owner-app-body .kb-kpi-val,
+body.owner-app-body .kb-fin-val,
+body.rider-app-body .kb-fin-val {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+
+body.rider-app-body .rp-parcel-card:hover {
+  border-color: var(--border-strong);
+}
+
+body.rider-app-body .rp-payable-strip:hover {
+  background-color: var(--crimson-soft);
+  box-shadow: 0 3px 12px rgba(119, 39, 40, 0.09);
+}
+
+

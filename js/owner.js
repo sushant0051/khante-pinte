@@ -39,6 +39,8 @@ let storeSettings = {
 
 let ownerTab = 'orders';
 let ownerOrderFilter = 'all';
+let ownerOrderSearch = '';
+let ownerShowAddRiderForm = false;
 let ownerCreditFilter = 'all';
 let ownerCreditRiderFilter = 'all';
 let ownerCreditSearch = '';
@@ -844,15 +846,21 @@ async function printOrderBill(orderId) {
 function renderOwnerPortal() {
   const wrap = document.getElementById('ownerPortalContainer');
   const bnav = document.getElementById('ownerBottomNav');
+  const refreshBtn = document.getElementById('ownerRefreshBtn');
   if (!wrap) return;
 
   if (!currentUser) {
     if (bnav) bnav.classList.add('hidden');
+    if (refreshBtn) refreshBtn.classList.add('hidden');
     wrap.innerHTML = `
-      <div class="panel gate-card">
-        <i class="fa-solid fa-crown" style="font-size:2.2rem; color:var(--crimson); margin-bottom:10px;"></i>
-        <h2 class="panel-title" style="justify-content:center; margin-bottom:6px;">OWNER SIGN IN</h2>
-        <p class="panel-sub" style="margin-bottom:16px;">Sign in to access the Khante Pinte Admin &amp; POS Dashboard.</p>
+      <div class="rp-login-wrap">
+        <div class="rp-login-brand">
+          <div class="rp-login-logo">
+            <img src="assets/logo.jpg" alt="Khante Pinte" />
+          </div>
+          <h2 class="rp-login-title">Owner Business Portal</h2>
+          <p class="rp-login-sub">Sign in to manage Khante Pinte POS, orders, credits &amp; payroll</p>
+        </div>
 
         <div class="seg-tabs">
           <button type="button" class="seg-tab ${ownerAuthMode === 'password' ? 'active' : ''}" onclick="ownerAuthMode='password'; renderOwnerPortal()">Email &amp; Password</button>
@@ -863,17 +871,17 @@ function renderOwnerPortal() {
           <form onsubmit="ownerPasswordSignIn(event)" class="form-grid" style="text-align:left;">
             <div class="form-group">
               <label class="form-label">Admin Email <span class="req">*</span></label>
-              <input type="email" id="ownerPassEmail" class="form-input" placeholder="admin@gmail.com" required />
+              <input type="email" id="ownerPassEmail" class="form-input" placeholder="admin@gmail.com" autocomplete="email" required />
             </div>
             <div class="form-group">
               <label class="form-label">Password <span class="req">*</span></label>
               <div class="pw-input-wrap">
-                <input type="password" id="ownerPassWord" class="form-input" placeholder="Enter password" required />
+                <input type="password" id="ownerPassWord" class="form-input" placeholder="Enter password" autocomplete="current-password" required />
                 <button type="button" class="pw-eye-btn" onmousedown="event.preventDefault()" onclick="kpTogglePasswordVisibility('ownerPassWord', this)" title="Show password" aria-label="Show password" aria-pressed="false">${KP_EYE_SHOW_SVG}</button>
               </div>
             </div>
             <div id="ownerHoldNotice" class="auth-hold-notice hidden" role="alert"></div>
-            <button type="submit" id="ownerPassSubmitBtn" class="btn btn-primary btn-block">
+            <button type="submit" id="ownerPassSubmitBtn" class="btn btn-primary btn-block" style="min-height:46px; font-weight:700;">
               <i class="fa-solid fa-right-to-bracket"></i> Sign In
             </button>
             <button type="button" class="toggle-link" style="justify-content:center;" onclick="openForgotPasswordModal(document.getElementById('ownerPassEmail').value)">
@@ -884,19 +892,22 @@ function renderOwnerPortal() {
           <form onsubmit="ownerVerifyEmailOtp(event)" class="form-grid" style="text-align:left;">
             <div class="note-box">Enter the 6-digit OTP sent to <strong>${escapeHtml(pendingOwnerOtpEmail)}</strong>.</div>
             <input type="text" id="ownerOtpIn" class="form-input" placeholder="6-digit OTP" inputmode="numeric" required />
-            <button type="submit" class="btn btn-primary btn-block">Verify &amp; Sign In</button>
+            <button type="submit" class="btn btn-primary btn-block" style="min-height:46px;">Verify &amp; Sign In</button>
             <button type="button" class="btn btn-ghost btn-sm btn-block" onclick="pendingOwnerOtpEmail=''; renderOwnerPortal()">Change Email</button>
           </form>
         ` : `
           <form onsubmit="ownerSendEmailOtp(event)" class="form-grid" style="text-align:left;">
-            <input type="email" id="ownerEmailIn" class="form-input" placeholder="admin@gmail.com" required />
-            <button type="submit" id="ownerSendOtpBtn" class="btn btn-primary btn-block">Send OTP</button>
+            <div class="form-group">
+              <label class="form-label">Admin Email <span class="req">*</span></label>
+              <input type="email" id="ownerEmailIn" class="form-input" placeholder="admin@gmail.com" autocomplete="email" required />
+            </div>
+            <button type="submit" id="ownerSendOtpBtn" class="btn btn-primary btn-block" style="min-height:46px;">Send OTP</button>
           </form>
         `)}
 
         <div class="auth-divider">or</div>
-        <button type="button" class="btn-google" onclick="ownerGoogleSignIn()">
-          <i class="fa-brands fa-google" style="color:#ea4335;"></i> Sign in with Google
+        <button type="button" class="btn-google" style="min-height:44px;" onclick="ownerGoogleSignIn()">
+          <i class="fa-brands fa-google" style="color:#ea4335;"></i> Continue with Google
         </button>
       </div>
     `;
@@ -908,28 +919,26 @@ function renderOwnerPortal() {
 
   if (!ownerStatus.isOwner) {
     if (bnav) bnav.classList.add('hidden');
+    if (refreshBtn) refreshBtn.classList.add('hidden');
     wrap.innerHTML = `
-      <div class="panel gate-card">
+      <div class="rp-login-wrap" style="text-align:center;">
         <i class="fa-solid fa-user-lock" style="font-size:2.2rem; color:var(--crimson); margin-bottom:10px;"></i>
-        <h2 class="panel-title" style="justify-content:center; margin-bottom:6px;">
-          ${ownerStatus.hasAnyOwner ? 'ACCESS DENIED' : 'INITIAL OWNER SETUP'}
+        <h2 class="rp-login-title">
+          ${ownerStatus.hasAnyOwner ? 'Access Denied' : 'Initial Owner Setup'}
         </h2>
-        <p class="panel-sub" style="margin-bottom:16px;">
+        <p class="rp-login-sub" style="margin-bottom:16px;">
           Signed in as <strong>${escapeHtml(currentUser.email || '')}</strong>.
         </p>
         <div style="display:flex; flex-direction:column; gap:8px;">
-          ${!ownerStatus.hasAnyOwner ? `<button class="btn btn-primary btn-block" onclick="claimInitialOwnerAccount()"><i class="fa-solid fa-crown"></i> Claim Owner Admin Account</button>` : ''}
-          <button class="btn btn-ghost btn-block" onclick="logoutOwner()">Sign Out</button>
+          ${!ownerStatus.hasAnyOwner ? `<button class="btn btn-primary btn-block" style="min-height:44px;" onclick="claimInitialOwnerAccount()"><i class="fa-solid fa-crown"></i> Claim Owner Admin Account</button>` : ''}
+          <button class="btn btn-ghost btn-block" style="min-height:44px;" onclick="logoutOwner()">Sign Out</button>
         </div>
       </div>
     `;
     return;
   }
 
-  if (bnav) {
-    bnav.classList.remove('hidden');
-    bnav.querySelectorAll('.bnav-btn').forEach(b => b.classList.toggle('active', b.dataset.otab === ownerTab));
-  }
+  if (refreshBtn) refreshBtn.classList.remove('hidden');
 
   const ownerDisplayName = storeSettings.owner_display_name || currentUser?.user_metadata?.full_name || 'Owner';
   const hdrBtn = document.getElementById('ownerHeaderProfileBtn');
@@ -945,6 +954,15 @@ function renderOwnerPortal() {
   const pendingCreditCount = orders.filter(o => getOrderCreditBalance(o) > 0).length;
   const activeCount = orders.filter(o => !['delivered', 'cancelled'].includes(o.status)).length;
   const onlineRiders = riders.filter(r => r.is_online).length;
+
+  if (bnav) {
+    bnav.classList.remove('hidden');
+    bnav.querySelectorAll('.bnav-btn').forEach(b => b.classList.toggle('active', b.dataset.otab === ownerTab));
+    const ob = document.getElementById('owBnavOrdersBadge');
+    const cb = document.getElementById('owBnavCreditsBadge');
+    if (ob) { ob.textContent = activeCount > 99 ? '99+' : String(activeCount); ob.classList.toggle('hidden', activeCount <= 0); }
+    if (cb) { cb.textContent = pendingCreditCount > 99 ? '99+' : String(pendingCreditCount); cb.classList.toggle('hidden', pendingCreditCount <= 0); }
+  }
 
   const pageTitles = {
     orders: { title: 'Orders & KOT', sub: 'Live parcels, printing, rider & owner self delivery' },
@@ -1106,6 +1124,40 @@ function renderOwnerPortal() {
 function setOwnerTab(tab) {
   ownerTab = tab;
   renderOwnerPortal();
+  try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
+}
+
+async function manualRefreshOwnerData() {
+  const btn = document.getElementById('ownerRefreshBtn');
+  if (btn) btn.classList.add('is-spinning');
+  try {
+    await loadAllOwnerData();
+    renderOwnerPortal();
+    showToast('Dashboard synced with latest live data.', 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not sync data.', 'error');
+  } finally {
+    if (btn) btn.classList.remove('is-spinning');
+  }
+}
+
+function getNextOrderStepMeta(status) {
+  if (status === 'placed') return { next: 'confirmed', label: 'Accept Order', icon: 'fa-check', cls: 'btn-primary' };
+  if (status === 'confirmed') return { next: 'preparing', label: 'Start Preparing', icon: 'fa-fire-burner', cls: 'btn-primary' };
+  if (status === 'preparing' || status === 'assigned') return { next: 'out_for_delivery', label: 'Out for Delivery', icon: 'fa-route', cls: 'btn-primary' };
+  if (status === 'out_for_delivery') return { next: 'delivered', label: 'Mark Delivered', icon: 'fa-circle-check', cls: 'btn-success' };
+  return null;
+}
+
+function onOwnerOrderSearchInput(val) {
+  ownerOrderSearch = String(val || '');
+  renderOwnerTabBody();
+  const inp = document.getElementById('ownerOrderSearchInput');
+  if (inp) {
+    inp.focus();
+    const len = inp.value.length;
+    try { inp.setSelectionRange(len, len); } catch (_) {}
+  }
 }
 
 /* ==========================================================================
@@ -1171,22 +1223,38 @@ function renderOwnerTabBody() {
   const body = document.getElementById('ownerTabBody');
   if (!body) return;
 
-  // 1. ORDERS + KOT & BILL PRINT (With Owner Self Delivery & Credit Conversion)
+  // 1. ORDERS + KOT & BILL PRINT (With Owner Self Delivery, 1-Tap Flow, Search & Edit Sale)
   if (ownerTab === 'orders') {
     const ownerDisplayName = storeSettings.owner_display_name || currentUser?.user_metadata?.full_name || 'Owner';
+    const qOrd = (ownerOrderSearch || '').trim().toLowerCase();
     const filtered = orders.filter(o => {
-      if (ownerOrderFilter === 'all') return true;
-      if (ownerOrderFilter === 'active') return !['delivered', 'cancelled'].includes(o.status);
-      if (ownerOrderFilter === 'owner_delivery') return Boolean(o.delivered_by_owner);
-      if (ownerOrderFilter === 'credit') return String(o.credit_type || 'none') !== 'none';
-      return o.status === ownerOrderFilter;
+      let okFilter = true;
+      if (ownerOrderFilter === 'active') okFilter = !['delivered', 'cancelled'].includes(o.status);
+      else if (ownerOrderFilter === 'owner_delivery') okFilter = Boolean(o.delivered_by_owner);
+      else if (ownerOrderFilter === 'credit') okFilter = String(o.credit_type || 'none') !== 'none';
+      else if (ownerOrderFilter !== 'all') okFilter = o.status === ownerOrderFilter;
+      if (!okFilter) return false;
+      if (!qOrd) return true;
+      const itemTxt = (o.items || []).map(i => i.name).join(' ');
+      return `${o.order_code || ''} ${o.customer_name || ''} ${o.customer_phone || ''} ${o.location_address || ''} ${itemTxt}`.toLowerCase().includes(qOrd);
     });
 
     body.innerHTML = `
+      <div class="ow-orders-toolbar">
+        <div class="self-search-wrap ow-search-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" id="ownerOrderSearchInput" class="form-input" placeholder="Search order ID, customer, phone, area..." value="${escapeHtml(ownerOrderSearch)}" oninput="onOwnerOrderSearchInput(this.value)" />
+          ${ownerOrderSearch ? `<button type="button" class="v2-search-clear" onclick="ownerOrderSearch=''; renderOwnerTabBody()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>` : ''}
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" style="min-height:40px; white-space:nowrap;" onclick="setOwnerTab('self_order')">
+          <i class="fa-solid fa-plus"></i> New Bill / Order
+        </button>
+      </div>
+
       <div class="chip-row" style="margin-bottom:12px;">
         <button class="chip ${ownerOrderFilter === 'all' ? 'active' : ''}" onclick="ownerOrderFilter='all'; renderOwnerTabBody()">All (${orders.length})</button>
-        <button class="chip ${ownerOrderFilter === 'active' ? 'active' : ''}" onclick="ownerOrderFilter='active'; renderOwnerTabBody()">Active</button>
-        <button class="chip ${ownerOrderFilter === 'placed' ? 'active' : ''}" onclick="ownerOrderFilter='placed'; renderOwnerTabBody()">New</button>
+        <button class="chip ${ownerOrderFilter === 'active' ? 'active' : ''}" onclick="ownerOrderFilter='active'; renderOwnerTabBody()">Active (${orders.filter(x => !['delivered','cancelled'].includes(x.status)).length})</button>
+        <button class="chip ${ownerOrderFilter === 'placed' ? 'active' : ''}" onclick="ownerOrderFilter='placed'; renderOwnerTabBody()">New (${orders.filter(x => x.status === 'placed').length})</button>
         <button class="chip ${ownerOrderFilter === 'delivered' ? 'active' : ''}" onclick="ownerOrderFilter='delivered'; renderOwnerTabBody()">Delivered</button>
         <button class="chip ${ownerOrderFilter === 'owner_delivery' ? 'active' : ''}" onclick="ownerOrderFilter='owner_delivery'; renderOwnerTabBody()"><i class="fa-solid fa-crown"></i> Owner Delivery</button>
         <button class="chip ${ownerOrderFilter === 'credit' ? 'active' : ''}" onclick="ownerOrderFilter='credit'; renderOwnerTabBody()"><i class="fa-solid fa-hand-holding-dollar"></i> Credit</button>
@@ -1198,11 +1266,12 @@ function renderOwnerTabBody() {
             const cBal = getOrderCreditBalance(o);
             const isOverdue = isCreditOverdue(o);
             const assignedRiderObj = riders.find(r => r.id === o.rider_id);
+            const nextStep = getNextOrderStepMeta(o.status);
             return `
-            <div class="order-card">
+            <div class="order-card ow-order-card ${o.status === 'placed' ? 'is-new' : o.status === 'delivered' ? 'is-done' : ''}">
               <div class="order-head">
                 <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-                  <strong style="color:var(--crimson); font-size:0.98rem;">${escapeHtml(o.order_code)}</strong>
+                  <strong class="ow-order-code">${escapeHtml(o.order_code)}</strong>
                   <span class="status-pill status-${o.status}">${o.status.replace(/_/g, ' ')}</span>
                   ${o.delivered_by_owner
                     ? `<span class="kb-badge-owner"><i class="fa-solid fa-crown"></i> Owner: ${escapeHtml(o.delivered_by_name || ownerDisplayName)}</span>`
@@ -1213,21 +1282,25 @@ function renderOwnerTabBody() {
                     : cType === 'rider_credit'
                       ? `<span class="pay-verify-pill ${o.credit_status === 'paid' ? 'verified' : 'unpaid'}"><i class="fa-solid fa-motorcycle"></i> Rider Credit${assignedRiderObj ? ` (${escapeHtml(assignedRiderObj.full_name)})` : ''} · ${o.credit_status === 'paid' ? 'Paid (Excl. Sales)' : o.credit_status === 'deducted_from_salary' ? 'Deducted from Salary' : `Due ${formatRs(cBal)} (${formatCreditDueCountdown(o)})`}</span>`
                       : o.payment_paid
-                        ? `<span class="pay-verify-pill verified"><i class="fa-solid fa-circle-check"></i> Confirmed Paid${o.payment_ref_id ? ` • #${escapeHtml(o.payment_ref_id)}` : ''}</span>`
+                        ? `<span class="pay-verify-pill verified"><i class="fa-solid fa-circle-check"></i> Paid${o.payment_ref_id ? ` • #${escapeHtml(o.payment_ref_id)}` : ''}</span>`
                         : o.payment_method === 'cod'
                           ? `<span class="pay-verify-pill pending"><i class="fa-solid fa-money-bill-wave"></i> COD (${formatRs(o.total)})</span>`
                           : o.payment_status === 'pending_verification'
-                            ? `<span class="pay-verify-pill pending"><i class="fa-solid fa-hourglass-half"></i> Verify QR Payment</span>`
-                            : `<span class="pay-verify-pill unpaid"><i class="fa-solid fa-circle-exclamation"></i> Unpaid Online</span>`
+                            ? `<span class="pay-verify-pill pending"><i class="fa-solid fa-hourglass-half"></i> Verify QR</span>`
+                            : `<span class="pay-verify-pill unpaid"><i class="fa-solid fa-circle-exclamation"></i> Unpaid</span>`
                   }
                   ${o.rider_tip > 0 ? `<span class="verify-badge ok"><i class="fa-solid fa-hand-holding-heart"></i> Tip ${formatRs(o.rider_tip)}</span>` : ''}
                 </div>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                  <strong style="font-size:0.92rem; margin-right:4px;">${formatRs(o.total)}</strong>
+                  <strong class="ow-order-total">${formatRs(o.total)}</strong>
+                  ${o.status !== 'cancelled'
+                    ? `<button class="btn btn-ghost btn-sm" onclick="openEditOrderSaleModal('${o.id}')" title="Edit Sale Total / Delivery / Discount"><i class="fa-solid fa-pen"></i> Edit Sale</button>`
+                    : ''
+                  }
                   ${cType !== 'none' && cBal > 0
-                    ? `<button class="btn-confirm-paid" onclick="openRecordCreditPayModal('${o.id}')"><i class="fa-solid fa-money-bill-trend-up"></i> Collect Credit</button>`
+                    ? `<button class="btn-confirm-paid" onclick="openRecordCreditPayModal('${o.id}')"><i class="fa-solid fa-money-bill-trend-up"></i> Collect</button>`
                     : (!o.payment_paid && o.status !== 'cancelled'
-                        ? `<button class="btn-confirm-paid" onclick="ownerConfirmOrderPaid('${o.id}', '${escapeHtml(o.order_code)}')"><i class="fa-solid fa-circle-check"></i> Confirm Paid</button>
+                        ? `<button class="btn-confirm-paid" onclick="ownerConfirmOrderPaid('${o.id}', '${escapeHtml(o.order_code)}')"><i class="fa-solid fa-circle-check"></i> Paid</button>
                            <button class="btn btn-outline btn-sm" onclick="openConvertToCreditModal('${o.id}')" title="Move order to Credit (Udharo)"><i class="fa-solid fa-hand-holding-dollar"></i> Credit</button>`
                         : '')
                   }
@@ -1239,17 +1312,18 @@ function renderOwnerTabBody() {
               <div class="meta-grid">
                 <div>
                   <i class="fa-regular fa-user" style="color:var(--crimson);"></i> <strong>${escapeHtml(o.customer_name)}</strong> •
-                  <a href="tel:${escapeHtml(o.customer_phone)}" style="color:var(--crimson);">${escapeHtml(o.customer_phone)}</a><br/>
+                  <a href="tel:${escapeHtml(o.customer_phone)}" style="color:var(--crimson); font-weight:600;">${escapeHtml(o.customer_phone)}</a><br/>
                   <i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> ${escapeHtml(o.location_address)}
-                  <a href="https://www.google.com/maps?q=${o.lat},${o.lng}" target="_blank" rel="noopener" style="margin-left:6px; color:var(--bank-text); font-weight:600;">[Map Pin]</a>
+                  <a href="https://www.google.com/maps?q=${o.lat},${o.lng}" target="_blank" rel="noopener" style="margin-left:6px; color:var(--bank-text); font-weight:600;">[Map]</a>
                   ${o.landmark ? `<br/><strong>Landmark:</strong> ${escapeHtml(o.landmark)}` : ''}
                   ${o.location_note ? `<br/><strong>Note:</strong> ${escapeHtml(o.location_note)}` : ''}
                 </div>
                 <div>
-                  ${(o.items || []).map(i => `${i.qty}× ${escapeHtml(i.name)}`).join(', ')}<br/>
+                  <strong style="color:var(--cream);">${(o.items || []).map(i => `${i.qty}× ${escapeHtml(i.name)}`).join(', ')}</strong><br/>
                   <span style="font-size:0.74rem; color:var(--text-muted);">
                     ${formatOrderTime(o.created_at)} • ${escapeHtml(o.payment_detail)}
-                    ${o.voucher_code ? ` • Voucher: ${escapeHtml(o.voucher_code)} (-${formatRs(o.discount)})` : ''}
+                    ${o.discount > 0 ? ` • Discount -${formatRs(o.discount)}` : ''}
+                    ${o.voucher_code ? ` (${escapeHtml(o.voucher_code)})` : ''}
                   </span>
                 </div>
               </div>
@@ -1269,17 +1343,23 @@ function renderOwnerTabBody() {
                 </div>
               ` : ''}
 
-              <div style="display:flex; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
-                <select class="form-select" style="flex:1; min-width:175px; padding:8px 10px; font-size:0.84rem;" onchange="ownerAssignRider('${o.id}', this.value)">
+              <div class="ow-order-controls">
+                <select class="form-select ow-ctrl-sel" onchange="ownerAssignRider('${o.id}', this.value)">
                   <option value="" ${!o.rider_id && !o.delivered_by_owner ? 'selected' : ''}>-- Assign Rider or Owner --</option>
                   <option value="__OWNER__" ${o.delivered_by_owner ? 'selected' : ''}>👑 Owner Self Delivery (${escapeHtml(o.delivered_by_name || ownerDisplayName)})</option>
                   ${riders.map(r => `<option value="${r.id}" ${o.rider_id === r.id && !o.delivered_by_owner ? 'selected' : ''}>${escapeHtml(r.full_name)} (${r.is_online ? 'Online' : 'Offline'})</option>`).join('')}
                 </select>
 
-                <select id="ordStatusSel_${o.id}" class="form-select" style="flex:1; min-width:150px; padding:8px 10px; font-size:0.84rem;" onchange="ownerHandleStatusSelect('${o.id}', this.value)">
+                <select id="ordStatusSel_${o.id}" class="form-select ow-ctrl-sel" onchange="ownerHandleStatusSelect('${o.id}', this.value)">
                   ${ORDER_STATUSES.map(st => `<option value="${st.key}" ${o.status === st.key ? 'selected' : ''}>${st.label}</option>`).join('')}
                   <option value="cancelled" ${o.status === 'cancelled' ? 'selected' : ''}>Cancelled</option>
                 </select>
+
+                ${nextStep ? `
+                  <button type="button" class="btn ${nextStep.cls} btn-sm ow-next-step-btn" onclick="ownerHandleStatusSelect('${o.id}', '${nextStep.next}')">
+                    <i class="fa-solid ${nextStep.icon}"></i> ${nextStep.label}
+                  </button>
+                ` : ''}
               </div>
             </div>
           `;
@@ -2218,16 +2298,46 @@ function renderOwnerTabBody() {
     `;
   }
 
-  // 3. RIDERS & PAYROLL (Salary, Commission, 3 Lakh = 2% Commission + Tips)
+  // 3. RIDERS & PAYROLL (Clean Fleet Cards + Full Salary, Commission, Sales Target & Live Payable Editor)
   else if (ownerTab === 'riders') {
+    const showAddForm = ownerShowAddRiderForm || riders.length === 0;
+    const totalPayableAll = riders.reduce((s, r) => s + computeRiderMonthlyPayroll(r, orders).totalPayout, 0);
+    const totalOnline = riders.filter(r => r.is_online).length;
+
     body.innerHTML = `
-      <div class="form-grid two-col">
-        <div class="order-card" style="margin:0;">
-          <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-user-plus"></i> Create Rider Profile &amp; Payroll</h3>
+      <div class="ow-riders-top">
+        <div class="kb-fin-grid" style="grid-template-columns:repeat(3, 1fr); margin-bottom:0; flex:1;">
+          <div class="kb-fin-card">
+            <span class="kb-fin-lbl">Total Riders</span>
+            <strong class="kb-fin-val">${riders.length} <small style="font-weight:600; color:var(--open-text);">(${totalOnline} online)</small></strong>
+          </div>
+          <div class="kb-fin-card green">
+            <span class="kb-fin-lbl">Total Payable Now</span>
+            <strong class="kb-fin-val">${formatRs(totalPayableAll)}</strong>
+          </div>
+          <div class="kb-fin-card amber">
+            <span class="kb-fin-lbl">Credit Limit Window</span>
+            <strong class="kb-fin-val">${storeSettings.rider_credit_due_days || 90}d</strong>
+          </div>
+        </div>
+        <button type="button" class="btn ${showAddForm ? 'btn-outline' : 'btn-primary'} btn-sm" style="min-height:42px; white-space:nowrap;" onclick="ownerShowAddRiderForm = !ownerShowAddRiderForm; renderOwnerTabBody()">
+          <i class="fa-solid ${showAddForm ? 'fa-chevron-up' : 'fa-user-plus'}"></i> ${showAddForm ? 'Hide Add Rider' : 'Add New Rider'}
+        </button>
+      </div>
+
+      ${showAddForm ? `
+        <div class="order-card" style="margin:12px 0 16px;">
+          <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:4px;"><i class="fa-solid fa-user-plus"></i> Create Rider Profile &amp; Payroll</h3>
           <form onsubmit="ownerCreateRider(event)" class="form-grid">
-            <div class="form-group">
-              <label class="form-label">Rider Full Name <span class="req">*</span></label>
-              <input type="text" id="newRiderName" class="form-input" placeholder="e.g. Dipesh Gurung" required />
+            <div class="form-grid two-col">
+              <div class="form-group">
+                <label class="form-label">Rider Full Name <span class="req">*</span></label>
+                <input type="text" id="newRiderName" class="form-input" placeholder="e.g. Dipesh Gurung" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Vehicle &amp; Plate <span class="req">*</span></label>
+                <input type="text" id="newRiderVehicle" class="form-input" placeholder="Pulsar 150 • Ba 92 Pa 4412" required />
+              </div>
             </div>
             <div class="form-grid two-col">
               <div class="form-group">
@@ -2248,17 +2358,13 @@ function renderOwnerTabBody() {
                 </div>
               </div>
               <div class="form-group">
-                <label class="form-label">Vehicle &amp; Plate <span class="req">*</span></label>
-                <input type="text" id="newRiderVehicle" class="form-input" placeholder="Pulsar 150 • Ba 92 Pa 4412" required />
+                <label class="form-label">Pay Model</label>
+                <select id="newRiderPayType" class="form-select">
+                  <option value="salary_commission">Salary + Monthly Target Commission</option>
+                  <option value="salary">Salary Based Only</option>
+                  <option value="commission">Commission Based (Per Drop + Target Bonus)</option>
+                </select>
               </div>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Pay Model</label>
-              <select id="newRiderPayType" class="form-select">
-                <option value="salary_commission">Salary + 2% Monthly Target Commission (3 Lakh)</option>
-                <option value="salary">Salary Based Only</option>
-                <option value="commission">Commission Based (Per Delivery + 2% Bonus)</option>
-              </select>
             </div>
             <div class="form-grid two-col">
               <div class="form-group">
@@ -2266,13 +2372,13 @@ function renderOwnerTabBody() {
                 <input type="number" id="newRiderSalary" class="form-input" value="15000" min="0" />
               </div>
               <div class="form-group">
-                <label class="form-label">Per-Drop Rate (Commission Mode)</label>
+                <label class="form-label">Per-Drop Commission (Rs.)</label>
                 <input type="number" id="newRiderDropRate" class="form-input" value="50" min="0" />
               </div>
             </div>
             <div class="form-grid two-col">
               <div class="form-group">
-                <label class="form-label">Monthly Sales Target (Rs.)</label>
+                <label class="form-label">Sales Target (Rs.)</label>
                 <input type="number" id="newRiderTarget" class="form-input" value="300000" min="0" />
               </div>
               <div class="form-group">
@@ -2287,113 +2393,101 @@ function renderOwnerTabBody() {
           </form>
           ${lastRiderOtpNote ? `<div class="note-box">${escapeHtml(lastRiderOtpNote)}</div>` : ''}
         </div>
+      ` : ''}
 
-        <div>
-          <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-motorcycle"></i> Fleet, Salary &amp; Commission Payroll (${riders.length})</h3>
-          ${riders.length === 0
-            ? `<div class="empty-state"><i class="fa-solid fa-motorcycle"></i>No riders created yet.</div>`
-            : riders.map(r => {
-                const pay = computeRiderMonthlyPayroll(r, orders);
-                const payLabels = { salary: 'Salary Based', commission: 'Commission Based', salary_commission: 'Salary + Commission' };
-                const rHistory = riderPayouts.filter(p => p.rider_id === r.id);
-                return `
-                  <div class="order-card" style="margin-bottom:12px;">
-                    <div class="order-head">
-                      <div>
-                        <strong>${escapeHtml(r.full_name)}</strong>
-                        ${r.rating ? `<span class="rider-rating-badge"><i class="fa-solid fa-star"></i> ${Number(r.rating).toFixed(1)}</span>` : ''}
-                        <span class="pay-type-pill" style="margin-left:5px;">${payLabels[pay.payType] || pay.payType}</span>
-                        <span class="verify-badge ${r.is_online ? 'ok' : 'pending'}" style="margin-left:4px;">${r.is_online ? 'Online' : 'Offline'}</span>
-                      </div>
-                      <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                        <button type="button" class="btn btn-success btn-sm" onclick="openMarkRiderPaidModal('${r.id}')">
-                          <i class="fa-solid fa-money-check-dollar"></i> Mark Paid
-                        </button>
-                        <button class="btn btn-ghost btn-sm" onclick="ownerToggleRiderOnline('${r.id}', ${!r.is_online})">${r.is_online ? 'Set Offline' : 'Set Online'}</button>
-                        <button class="btn btn-danger btn-sm" onclick="ownerDeleteRider('${r.id}')"><i class="fa-solid fa-trash"></i></button>
+      <div style="margin-top:12px;">
+        ${riders.length === 0
+          ? `<div class="empty-state"><i class="fa-solid fa-motorcycle"></i>No riders created yet.</div>`
+          : riders.map(r => {
+              const pay = computeRiderMonthlyPayroll(r, orders);
+              const payLabels = { salary: 'Salary Only', commission: 'Commission Based', salary_commission: 'Salary + Commission' };
+              const rHistory = riderPayouts.filter(p => p.rider_id === r.id);
+              const initials = String(r.full_name || 'R').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+              return `
+                <div class="order-card ow-rider-card" style="margin-bottom:14px;">
+                  <div class="order-head">
+                    <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                      <div class="rp-avatar">${escapeHtml(initials)}</div>
+                      <div style="min-width:0;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                          <strong style="font-family:var(--font-display); font-size:0.98rem;">${escapeHtml(r.full_name)}</strong>
+                          ${r.rating ? `<span class="rider-rating-badge"><i class="fa-solid fa-star"></i> ${Number(r.rating).toFixed(1)}</span>` : ''}
+                          <span class="pay-type-pill">${payLabels[pay.payType] || pay.payType}</span>
+                          <span class="verify-badge ${r.is_online ? 'ok' : 'pending'}">${r.is_online ? 'Online' : 'Offline'}</span>
+                        </div>
+                        <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;">
+                          ${escapeHtml(r.email)} · ${escapeHtml(r.phone)} · ${escapeHtml(r.vehicle)}
+                        </div>
                       </div>
                     </div>
-                    <div style="font-size:0.78rem; color:var(--text-muted);">
-                      ${escapeHtml(r.email)} • ${escapeHtml(r.phone)} • ${escapeHtml(r.vehicle)}
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-outline btn-sm" onclick="openEditRiderPayrollModal('${r.id}')">
+                        <i class="fa-solid fa-sliders"></i> Edit Salary &amp; Payable
+                      </button>
+                      <button type="button" class="btn btn-success btn-sm" onclick="openMarkRiderPaidModal('${r.id}')">
+                        <i class="fa-solid fa-money-check-dollar"></i> Mark Paid
+                      </button>
+                      <button class="btn btn-ghost btn-sm" onclick="ownerToggleRiderOnline('${r.id}', ${!r.is_online})">${r.is_online ? 'Set Offline' : 'Set Online'}</button>
+                      <button class="btn btn-danger btn-sm" onclick="ownerDeleteRider('${r.id}')" aria-label="Delete rider"><i class="fa-solid fa-trash"></i></button>
                     </div>
-
-                    <!-- Unpaid Running Payroll Cycle (Continues counting until marked Paid) -->
-                    <div class="payroll-cycle-box">
-                      <div class="payroll-cycle-head">
-                        <span class="payroll-cycle-tag">
-                          <i class="fa-regular fa-clock"></i> Current Unpaid Cycle: Since <strong>${formatShortDate(pay.cycleStartIso)}</strong> (${pay.cycleDays}d)
-                        </span>
-                        <span class="payroll-last-paid">
-                          ${pay.lastPaidAt ? `Last Paid: ${formatShortDate(pay.lastPaidAt)} (${formatRs(pay.lastPaidAmount)})` : 'Not paid yet — counting all deliveries'}
-                        </span>
-                      </div>
-
-                      <div style="display:flex; justify-content:space-between; font-size:0.78rem; margin:8px 0 4px; gap:8px; flex-wrap:wrap;">
-                        <span><strong>Unpaid Sales (${pay.deliveriesCount} drops):</strong> ${formatRs(pay.cycleSales)} / ${formatRs(pay.target)}</span>
-                        <span style="font-weight:700; color:${pay.unlockedBonus ? 'var(--open-text)' : 'var(--crimson)'};">
-                          ${pay.unlockedBonus ? `${pay.commRate}% Bonus Unlocked (+${formatRs(pay.commissionBonus)})` : `${pay.progressPct}% of Target`}
-                        </span>
-                      </div>
-                      <div class="bar-track" style="margin-bottom:10px;"><div class="bar-fill" style="width:${pay.progressPct}%; background:${pay.unlockedBonus ? 'var(--open)' : 'var(--crimson)'};"></div></div>
-
-                      <div class="payroll-breakdown-grid">
-                        ${pay.baseSalary > 0 ? `<div class="payroll-metric"><span>Monthly Salary</span><strong>${formatRs(pay.baseSalary)}</strong></div>` : ''}
-                        ${pay.payType === 'commission' ? `<div class="payroll-metric"><span>Drop Pay (${pay.deliveriesCount}×${pay.perDeliveryRate})</span><strong>${formatRs(pay.perDropPay)}</strong></div>` : ''}
-                        <div class="payroll-metric"><span>Target Bonus (${pay.commRate}%)</span><strong>${formatRs(pay.commissionBonus)}</strong></div>
-                        <div class="payroll-metric"><span>Customer Tips</span><strong style="color:var(--open-text);">${formatRs(pay.monthlyTips)}</strong></div>
-                        ${pay.activeRiderCreditsCount > 0 ? `<div class="payroll-metric"><span>Active Rider Credits (${pay.activeRiderCreditsCount})</span><strong style="color:#b45309;">${formatRs(pay.activeCreditTotal)}</strong></div>` : ''}
-                        ${pay.overdueCreditDeduction > 0 ? `<div class="payroll-metric" style="border-color:var(--closed);"><span>Overdue Credit Deduction</span><strong style="color:var(--closed);">- ${formatRs(pay.overdueCreditDeduction)}</strong></div>` : ''}
-                        <div class="payroll-metric highlight"><span>Net Payable Now</span><strong>${formatRs(pay.totalPayout)}</strong></div>
-                      </div>
-                    </div>
-
-                    <!-- Quick Payroll Settings Update -->
-                    <div class="payroll-edit-row">
-                      <div class="owner-field-mini" style="flex:1; min-width:130px;">
-                        <label>Pay Model</label>
-                        <select id="rpType_${r.id}" class="form-select" style="padding:6px 8px; font-size:0.78rem;">
-                          <option value="salary_commission" ${r.pay_type === 'salary_commission' ? 'selected' : ''}>Salary + Commission</option>
-                          <option value="salary" ${r.pay_type === 'salary' ? 'selected' : ''}>Salary Only</option>
-                          <option value="commission" ${r.pay_type === 'commission' ? 'selected' : ''}>Commission Only</option>
-                        </select>
-                      </div>
-                      <div class="owner-field-mini" style="width:98px;">
-                        <label>Salary (Rs.)</label>
-                        <input type="number" id="rpSal_${r.id}" class="form-input" style="padding:6px 8px; font-size:0.78rem;" value="${r.monthly_salary ?? 15000}" min="0" />
-                      </div>
-                      <div class="owner-field-mini" style="width:84px;">
-                        <label>Per-Drop</label>
-                        <input type="number" id="rpDrop_${r.id}" class="form-input" style="padding:6px 8px; font-size:0.78rem;" value="${r.per_delivery_rate ?? 50}" min="0" />
-                      </div>
-                      <div class="owner-field-mini" style="width:74px;">
-                        <label>Bonus %</label>
-                        <input type="number" id="rpRate_${r.id}" class="form-input" style="padding:6px 8px; font-size:0.78rem;" value="${r.commission_rate ?? 2}" step="0.5" min="0" />
-                      </div>
-                      <button class="btn btn-outline btn-sm" style="min-height:34px;" onclick="ownerSaveRiderPayroll('${r.id}')">Save Pay</button>
-                    </div>
-
-                    <!-- Rider Settlement History -->
-                    ${rHistory.length > 0 ? `
-                      <div class="payout-history-box">
-                        <div class="payout-history-title"><i class="fa-solid fa-clock-rotate-left"></i> Paid Settlement History (${rHistory.length})</div>
-                        ${rHistory.slice(0, 4).map(p => `
-                          <div class="payout-history-row">
-                            <div>
-                              <span class="pay-verify-pill verified" style="padding:2px 7px; font-size:0.66rem;"><i class="fa-solid fa-check"></i> PAID</span>
-                              <strong style="margin-left:5px;">${formatRs(p.total_paid)}</strong>
-                              <span style="font-size:0.72rem; color:var(--text-muted); margin-left:4px;">(${p.deliveries_count} drops • ${formatShortDate(p.period_start)} – ${formatShortDate(p.period_end)})</span>
-                              ${p.note ? `<div style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px;">Note: ${escapeHtml(p.note)}</div>` : ''}
-                            </div>
-                            <span style="font-size:0.71rem; color:var(--text-muted); white-space:nowrap;">${formatShortDate(p.paid_at)}</span>
-                          </div>
-                        `).join('')}
-                      </div>
-                    ` : ''}
                   </div>
-                `;
-              }).join('')
-          }
-        </div>
+
+                  <!-- Running Unpaid Payroll Cycle -->
+                  <div class="payroll-cycle-box">
+                    <div class="payroll-cycle-head">
+                      <span class="payroll-cycle-tag">
+                        <i class="fa-regular fa-clock"></i> Cycle Since <strong>${formatShortDate(pay.cycleStartIso)}</strong> (${pay.cycleDays}d)
+                      </span>
+                      <span class="payroll-last-paid">
+                        ${pay.lastPaidAt ? `Last Paid: ${formatShortDate(pay.lastPaidAt)} (${formatRs(pay.lastPaidAmount)})` : 'First unpaid cycle'}
+                      </span>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; font-size:0.78rem; margin:8px 0 4px; gap:8px; flex-wrap:wrap;">
+                      <span><strong>Cycle Sales (${pay.deliveriesCount} drops):</strong> ${formatRs(pay.cycleSales)} / ${formatRs(pay.target)}</span>
+                      <span style="font-weight:700; color:${pay.unlockedBonus ? 'var(--open-text)' : 'var(--crimson)'};">
+                        ${pay.unlockedBonus ? `${pay.commRate}% Bonus Unlocked (+${formatRs(pay.commissionBonus)})` : `${pay.progressPct}% of Target`}
+                      </span>
+                    </div>
+                    <div class="bar-track" style="margin-bottom:10px;"><div class="bar-fill" style="width:${pay.progressPct}%; background:${pay.unlockedBonus ? 'var(--open)' : 'var(--crimson)'};"></div></div>
+
+                    <div class="payroll-breakdown-grid">
+                      ${pay.baseSalary > 0 ? `<div class="payroll-metric"><span>Monthly Salary</span><strong>${formatRs(pay.baseSalary)}</strong></div>` : ''}
+                      ${pay.payType === 'commission' ? `<div class="payroll-metric"><span>Drop Pay (${pay.deliveriesCount} × Rs. ${pay.perDeliveryRate})</span><strong>${formatRs(pay.perDropPay)}</strong></div>` : ''}
+                      <div class="payroll-metric"><span>Sales Bonus (${pay.commRate}%)</span><strong>${formatRs(pay.commissionBonus)}</strong></div>
+                      <div class="payroll-metric"><span>Tips (100%)</span><strong style="color:var(--open-text);">${formatRs(pay.monthlyTips)}</strong></div>
+                      ${pay.payableAdjustment !== 0 ? `<div class="payroll-metric"><span>Owner Adjustment</span><strong style="color:${pay.payableAdjustment > 0 ? 'var(--open-text)' : 'var(--closed)'};">${pay.payableAdjustment > 0 ? '+' : ''}${formatRs(pay.payableAdjustment)}</strong></div>` : ''}
+                      ${pay.activeRiderCreditsCount > 0 ? `<div class="payroll-metric"><span>Active Credits (${pay.activeRiderCreditsCount})</span><strong style="color:#b45309;">${formatRs(pay.activeCreditTotal)}</strong></div>` : ''}
+                      ${pay.overdueCreditDeduction > 0 ? `<div class="payroll-metric" style="border-color:var(--closed);"><span>Overdue Deduction</span><strong style="color:var(--closed);">- ${formatRs(pay.overdueCreditDeduction)}</strong></div>` : ''}
+                      <div class="payroll-metric highlight" style="cursor:pointer;" onclick="openEditRiderPayrollModal('${r.id}')" title="Click to edit salary, commission, target, or payable amount">
+                        <span>Net Payable Now ${pay.hasCustomPayable ? '· Edited' : ''}</span>
+                        <strong>${formatRs(pay.totalPayout)}</strong>
+                      </div>
+                    </div>
+                    ${pay.payableNote ? `<div style="font-size:0.74rem; color:var(--text-secondary); margin-top:7px;"><i class="fa-solid fa-note-sticky" style="color:var(--crimson);"></i> <strong>Payable Note:</strong> ${escapeHtml(pay.payableNote)}</div>` : ''}
+                  </div>
+
+                  <!-- Rider Settlement History -->
+                  ${rHistory.length > 0 ? `
+                    <div class="payout-history-box">
+                      <div class="payout-history-title"><i class="fa-solid fa-clock-rotate-left"></i> Paid Settlement History (${rHistory.length})</div>
+                      ${rHistory.slice(0, 4).map(p => `
+                        <div class="payout-history-row">
+                          <div>
+                            <span class="pay-verify-pill verified" style="padding:2px 7px; font-size:0.66rem;"><i class="fa-solid fa-check"></i> PAID</span>
+                            <strong style="margin-left:5px;">${formatRs(p.total_paid)}</strong>
+                            <span style="font-size:0.72rem; color:var(--text-muted); margin-left:4px;">(${p.deliveries_count} drops • ${formatShortDate(p.period_start)} – ${formatShortDate(p.period_end)})</span>
+                            ${p.note ? `<div style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px;">Note: ${escapeHtml(p.note)}</div>` : ''}
+                          </div>
+                          <span style="font-size:0.71rem; color:var(--text-muted); white-space:nowrap;">${formatShortDate(p.paid_at)}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')
+        }
       </div>
     `;
   }
@@ -3512,22 +3606,267 @@ async function ownerCreateRider(e) {
   }
 }
 
+function ensureEditRiderPayrollModal() {
+  let m = document.getElementById('ownerEditRiderPayrollModal');
+  if (m) return m;
+  m = document.createElement('div');
+  m.id = 'ownerEditRiderPayrollModal';
+  m.className = 'modal-backdrop';
+  m.style.zIndex = '116';
+  m.setAttribute('onclick', "if(event.target===this) closeModal('ownerEditRiderPayrollModal')");
+  m.innerHTML = `
+    <div class="modal-sheet" style="max-width:480px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 class="modal-title"><i class="fa-solid fa-sliders" style="color:var(--crimson);"></i> Edit Salary, Commission &amp; Payable</h3>
+        <button type="button" class="close-btn" onclick="closeModal('ownerEditRiderPayrollModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="ownerEditRiderPayrollBody"></div>
+    </div>
+  `;
+  document.body.appendChild(m);
+  return m;
+}
+
+function openEditRiderPayrollModal(riderId) {
+  const r = riders.find(x => x.id === riderId);
+  if (!r) return;
+  ensureEditRiderPayrollModal();
+  const pay = computeRiderMonthlyPayroll(r, orders);
+  const body = document.getElementById('ownerEditRiderPayrollBody');
+  if (!body) return;
+
+  body.innerHTML = `
+    <form onsubmit="submitEditRiderPayroll(event, '${r.id}')" class="form-grid">
+      <div class="note-box" style="margin:0; font-size:0.78rem;">
+        <strong>${escapeHtml(r.full_name)}</strong> · Current cycle: <strong>${pay.deliveriesCount} drops</strong> · Sales: <strong>${formatRs(pay.cycleSales)}</strong> · Auto calculated payable: <strong id="epAutoPreview">${formatRs(pay.calculatedPayout)}</strong>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Pay Model</label>
+        <select id="epPayType" class="form-select" onchange="previewEditRiderPayroll('${r.id}')">
+          <option value="salary_commission" ${(r.pay_type || 'salary_commission') === 'salary_commission' ? 'selected' : ''}>Salary + Sales Target Commission</option>
+          <option value="salary" ${r.pay_type === 'salary' ? 'selected' : ''}>Salary Only</option>
+          <option value="commission" ${r.pay_type === 'commission' ? 'selected' : ''}>Commission Only (Per-Drop + Bonus)</option>
+        </select>
+      </div>
+
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Monthly Salary (Rs.)</label>
+          <input type="number" id="epSalary" class="form-input" value="${r.monthly_salary ?? 15000}" min="0" oninput="previewEditRiderPayroll('${r.id}')" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Per-Drop Commission (Rs.)</label>
+          <input type="number" id="epDropRate" class="form-input" value="${r.per_delivery_rate ?? 50}" min="0" oninput="previewEditRiderPayroll('${r.id}')" />
+        </div>
+      </div>
+
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Sales Target (Rs.)</label>
+          <input type="number" id="epSalesTarget" class="form-input" value="${r.monthly_sales_target ?? 300000}" min="0" oninput="previewEditRiderPayroll('${r.id}')" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Target Commission (%)</label>
+          <input type="number" id="epCommRate" class="form-input" value="${r.commission_rate ?? 2}" step="0.5" min="0" oninput="previewEditRiderPayroll('${r.id}')" />
+        </div>
+      </div>
+
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Bonus / Advance Adj. (± Rs.)</label>
+          <input type="number" id="epAdjustment" class="form-input" value="${r.payable_adjustment ?? 0}" placeholder="e.g. 500 or -1000" oninput="previewEditRiderPayroll('${r.id}')" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Custom Payable Override (Rs.)</label>
+          <div style="display:flex; gap:6px;">
+            <input type="number" id="epCustomPayable" class="form-input" value="${r.custom_payable_amount !== null && r.custom_payable_amount !== undefined ? r.custom_payable_amount : ''}" min="0" placeholder="Auto" oninput="previewEditRiderPayroll('${r.id}')" />
+            <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('epCustomPayable').value=''; previewEditRiderPayroll('${r.id}')" title="Use auto calculation">Auto</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Payable Note (Visible to Rider)</label>
+        <input type="text" id="epPayableNote" class="form-input" maxlength="200" value="${escapeHtml(r.payable_note || '')}" placeholder="e.g. Includes festival bonus / Advance deducted" />
+      </div>
+
+      <div class="payroll-metric highlight" style="flex-direction:row; align-items:center; justify-content:space-between; padding:11px 13px;">
+        <span style="font-size:0.8rem;">Live Net Payable Shown to Rider</span>
+        <strong id="epFinalPreview" style="font-size:1.08rem;">${formatRs(pay.totalPayout)}</strong>
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-ghost btn-block" onclick="closeModal('ownerEditRiderPayrollModal')">Cancel</button>
+        <button type="submit" id="epSaveBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save Changes</button>
+      </div>
+    </form>
+  `;
+  openModal('ownerEditRiderPayrollModal');
+}
+
+function previewEditRiderPayroll(riderId) {
+  const r = riders.find(x => x.id === riderId);
+  if (!r) return;
+  const customRaw = (document.getElementById('epCustomPayable')?.value ?? '').trim();
+  const simulated = {
+    ...r,
+    pay_type: document.getElementById('epPayType')?.value || r.pay_type,
+    monthly_salary: Math.max(0, Number(document.getElementById('epSalary')?.value || 0)),
+    per_delivery_rate: Math.max(0, Number(document.getElementById('epDropRate')?.value || 0)),
+    monthly_sales_target: Math.max(0, Number(document.getElementById('epSalesTarget')?.value || 0)),
+    commission_rate: Math.max(0, Number(document.getElementById('epCommRate')?.value || 0)),
+    payable_adjustment: Math.round(Number(document.getElementById('epAdjustment')?.value || 0)),
+    custom_payable_amount: customRaw === '' ? null : Math.max(0, Math.round(Number(customRaw) || 0))
+  };
+  const nextPay = computeRiderMonthlyPayroll(simulated, orders);
+  const autoEl = document.getElementById('epAutoPreview');
+  const finEl = document.getElementById('epFinalPreview');
+  if (autoEl) autoEl.textContent = formatRs(nextPay.calculatedPayout);
+  if (finEl) finEl.textContent = formatRs(nextPay.totalPayout);
+}
+
+async function submitEditRiderPayroll(e, riderId) {
+  e.preventDefault();
+  const btn = document.getElementById('epSaveBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+  try {
+    const customRaw = (document.getElementById('epCustomPayable')?.value ?? '').trim();
+    const patch = {
+      pay_type: document.getElementById('epPayType').value,
+      monthly_salary: Math.max(0, Math.round(Number(document.getElementById('epSalary').value || 0))),
+      per_delivery_rate: Math.max(0, Math.round(Number(document.getElementById('epDropRate').value || 0))),
+      monthly_sales_target: Math.max(0, Math.round(Number(document.getElementById('epSalesTarget').value || 0))),
+      commission_rate: Math.max(0, Number(document.getElementById('epCommRate').value || 0)),
+      payable_adjustment: Math.round(Number(document.getElementById('epAdjustment').value || 0)),
+      custom_payable_amount: customRaw === '' ? null : Math.max(0, Math.round(Number(customRaw) || 0)),
+      payable_note: (document.getElementById('epPayableNote')?.value || '').trim().slice(0, 200),
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await sb.from('riders').update(patch).eq('id', riderId);
+    if (error) throw error;
+    closeModal('ownerEditRiderPayrollModal');
+    await loadAllOwnerData();
+    renderOwnerPortal();
+    showToast('Rider salary, commission & payable amount updated.', 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not update rider payroll.', 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check"></i> Save Changes'; }
+  }
+}
+
+function ensureEditOrderSaleModal() {
+  let m = document.getElementById('ownerEditSaleModal');
+  if (m) return m;
+  m = document.createElement('div');
+  m.id = 'ownerEditSaleModal';
+  m.className = 'modal-backdrop';
+  m.style.zIndex = '116';
+  m.setAttribute('onclick', "if(event.target===this) closeModal('ownerEditSaleModal')");
+  m.innerHTML = `
+    <div class="modal-sheet" style="max-width:440px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 class="modal-title"><i class="fa-solid fa-pen-to-square" style="color:var(--crimson);"></i> Edit Sale Amount</h3>
+        <button type="button" class="close-btn" onclick="closeModal('ownerEditSaleModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="ownerEditSaleBody"></div>
+    </div>
+  `;
+  document.body.appendChild(m);
+  return m;
+}
+
+function openEditOrderSaleModal(orderId) {
+  const o = orders.find(x => x.id === orderId);
+  if (!o) return;
+  ensureEditOrderSaleModal();
+  const body = document.getElementById('ownerEditSaleBody');
+  if (!body) return;
+
+  body.innerHTML = `
+    <form onsubmit="submitEditOrderSale(event, '${o.id}')" class="form-grid">
+      <div class="note-box" style="margin:0; font-size:0.78rem;">
+        <strong>${escapeHtml(o.order_code)}</strong> · ${escapeHtml(o.customer_name)} · ${(o.items || []).map(i => `${i.qty}× ${escapeHtml(i.name)}`).join(', ')}
+      </div>
+
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Items Subtotal (Rs.)</label>
+          <input type="number" id="esSubtotal" class="form-input" value="${Number(o.subtotal || 0)}" min="0" oninput="recalcEditSaleTotal()" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Delivery Fee (Rs.)</label>
+          <input type="number" id="esDelivery" class="form-input" value="${Number(o.delivery_fee || 0)}" min="0" oninput="recalcEditSaleTotal()" required />
+        </div>
+      </div>
+
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Discount (Rs.)</label>
+          <input type="number" id="esDiscount" class="form-input" value="${Number(o.discount || 0)}" min="0" oninput="recalcEditSaleTotal()" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Rider Tip (Rs.)</label>
+          <input type="number" id="esTip" class="form-input" value="${Number(o.rider_tip || 0)}" min="0" oninput="recalcEditSaleTotal()" required />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Final Sale Total (Rs.) <span class="req">*</span></label>
+        <input type="number" id="esTotal" class="form-input" value="${Number(o.total || 0)}" min="0" required />
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-ghost btn-block" onclick="closeModal('ownerEditSaleModal')">Cancel</button>
+        <button type="submit" id="esSaveBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save Sale</button>
+      </div>
+    </form>
+  `;
+  openModal('ownerEditSaleModal');
+}
+
+function recalcEditSaleTotal() {
+  const sub = Math.max(0, Number(document.getElementById('esSubtotal')?.value || 0));
+  const del = Math.max(0, Number(document.getElementById('esDelivery')?.value || 0));
+  const disc = Math.max(0, Number(document.getElementById('esDiscount')?.value || 0));
+  const tip = Math.max(0, Number(document.getElementById('esTip')?.value || 0));
+  const totEl = document.getElementById('esTotal');
+  if (totEl) totEl.value = String(Math.max(0, Math.round(sub + del - disc + tip)));
+}
+
+async function submitEditOrderSale(e, orderId) {
+  e.preventDefault();
+  const btn = document.getElementById('esSaveBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+  try {
+    const subtotal = Math.max(0, Math.round(Number(document.getElementById('esSubtotal').value || 0)));
+    const delivery_fee = Math.max(0, Math.round(Number(document.getElementById('esDelivery').value || 0)));
+    const discount = Math.max(0, Math.round(Number(document.getElementById('esDiscount').value || 0)));
+    const rider_tip = Math.max(0, Math.round(Number(document.getElementById('esTip').value || 0)));
+    const total = Math.max(0, Math.round(Number(document.getElementById('esTotal').value || 0)));
+    const { error } = await sb.from('orders').update({
+      subtotal,
+      delivery_fee,
+      discount,
+      rider_tip,
+      total,
+      updated_at: new Date().toISOString()
+    }).eq('id', orderId);
+    if (error) throw error;
+    closeModal('ownerEditSaleModal');
+    await loadAllOwnerData();
+    renderOwnerPortal();
+    showToast(`Sale updated to ${formatRs(total)}.`, 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not update sale.', 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check"></i> Save Sale'; }
+  }
+}
+
 async function ownerSaveRiderPayroll(riderId) {
-  const pay_type = document.getElementById(`rpType_${riderId}`).value;
-  const monthly_salary = Math.max(0, Number(document.getElementById(`rpSal_${riderId}`).value || 0));
-  const per_delivery_rate = Math.max(0, Number(document.getElementById(`rpDrop_${riderId}`)?.value || 50));
-  const commission_rate = Math.max(0, Number(document.getElementById(`rpRate_${riderId}`).value || 2));
-  const { error } = await sb.from('riders').update({
-    pay_type,
-    monthly_salary,
-    per_delivery_rate,
-    commission_rate,
-    updated_at: new Date().toISOString()
-  }).eq('id', riderId);
-  if (error) return showToast(error.message, 'error');
-  await loadAllOwnerData();
-  renderOwnerTabBody();
-  showToast('Rider payroll model saved.', 'success');
+  openEditRiderPayrollModal(riderId);
 }
 
 function ensureRiderPayModal() {
@@ -3576,8 +3915,9 @@ function openMarkRiderPaidModal(riderId) {
         ${pay.payType === 'commission' ? `<div class="sum-row"><span>Per-Drop Pay (${pay.deliveriesCount} × Rs. ${pay.perDeliveryRate})</span><span>${formatRs(pay.perDropPay)}</span></div>` : ''}
         <div class="sum-row"><span>Target Commission Bonus (${pay.commRate}%)</span><span>${formatRs(pay.commissionBonus)}</span></div>
         <div class="sum-row"><span>Customer Tips (100% to Rider)</span><span>${formatRs(pay.monthlyTips)}</span></div>
+        ${pay.payableAdjustment !== 0 ? `<div class="sum-row"><span>Owner Adjustment</span><span style="color:${pay.payableAdjustment > 0 ? 'var(--open-text)' : 'var(--closed)'};">${pay.payableAdjustment > 0 ? '+' : ''}${formatRs(pay.payableAdjustment)}</span></div>` : ''}
         ${pay.overdueCreditDeduction > 0 ? `<div class="sum-row" style="color:var(--closed); font-weight:700;"><span>Overdue Rider Credit Deduction (${pay.overdueRiderCreditsCount} orders)</span><span>- ${formatRs(pay.overdueCreditDeduction)}</span></div>` : ''}
-        <div class="sum-row total"><span>Net Payable</span><span>${formatRs(pay.totalPayout)}</span></div>
+        <div class="sum-row total"><span>Net Payable ${pay.hasCustomPayable ? '(Owner Edited)' : ''}</span><span>${formatRs(pay.totalPayout)}</span></div>
       </div>
 
       <div class="form-group">
@@ -3587,7 +3927,7 @@ function openMarkRiderPaidModal(riderId) {
 
       <div class="form-group">
         <label class="form-label">Optional Payout Note</label>
-        <input type="text" id="riderPayNoteIn" class="form-input" maxlength="250" placeholder="e.g. Paid via eSewa / Cash handed over / Full settlement" />
+        <input type="text" id="riderPayNoteIn" class="form-input" maxlength="250" value="${escapeHtml(pay.payableNote || '')}" placeholder="e.g. Paid via eSewa / Cash handed over / Full settlement" />
       </div>
 
       <div class="note-box" style="border-left-color:var(--open); font-size:0.76rem;">

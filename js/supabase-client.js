@@ -840,7 +840,12 @@ function computeRiderMonthlyPayroll(rider, allOrders) {
   const progressPct = target > 0 ? Math.min(100, Math.round((cycleSales / target) * 100)) : 100;
   const remainingToTarget = Math.max(0, target - cycleSales);
   const grossPayout = Math.max(0, Math.round(baseSalary + perDropPay + commissionBonus + cycleTips));
-  const totalPayout = Math.max(0, Math.round(grossPayout - overdueCreditDeduction));
+  const payableAdjustment = Math.round(Number(rider.payable_adjustment || 0));
+  const calculatedPayout = Math.max(0, Math.round(grossPayout + payableAdjustment - overdueCreditDeduction));
+  const hasCustomPayable = rider.custom_payable_amount !== null && rider.custom_payable_amount !== undefined && String(rider.custom_payable_amount).trim() !== '';
+  const customPayableAmount = hasCustomPayable ? Math.max(0, Math.round(Number(rider.custom_payable_amount) || 0)) : null;
+  const totalPayout = hasCustomPayable ? customPayableAmount : calculatedPayout;
+  const payableNote = String(rider.payable_note || '').trim();
 
   return {
     payType,
@@ -870,7 +875,12 @@ function computeRiderMonthlyPayroll(rider, allOrders) {
     activeCreditTotal,
     overdueRiderCreditsCount: overdueRiderCredits.length,
     overdueCreditDeduction,
+    payableAdjustment,
+    hasCustomPayable,
+    customPayableAmount,
+    payableNote,
     grossPayout,
+    calculatedPayout,
     totalPayout,
     lastPaidAt: rider.last_paid_at || null,
     lastPaidAmount: Number(rider.last_paid_amount || 0)
