@@ -218,9 +218,15 @@ async function initOwnerAuth(session) {
   }
 
   try {
-    ownerStatus = await callKhanteApi({ action: 'check_owner_status' });
+    // Fast-path direct RLS role check (~40ms) before falling back to Edge Function
+    const fastProf = await sb.from('profiles').select('role, email').eq('id', currentUser.id).maybeSingle();
+    if (fastProf?.data?.role === 'owner') {
+      ownerStatus = { isOwner: true, hasAnyOwner: true, email: fastProf.data.email || currentUser.email || '' };
+    } else {
+      ownerStatus = await callKhanteApi({ action: 'check_owner_status' });
+    }
     if (ownerStatus.isOwner) {
-      await loadAllOwnerData();
+      await loadAllOwnerData(false, false);
       setupOwnerRealtime();
     }
   } catch (err) {
@@ -229,20 +235,90 @@ async function initOwnerAuth(session) {
   renderOwnerPortal();
 }
 
-async function loadAllOwnerData(detectNew = false) {
-  const [ordRes, ridRes, menuRes, cfgRes, vRes, vendRes, purRes, zoneRes, payRes, txRes, gwRes] = await Promise.all([
-    sb.from('orders').select('*').order('created_at', { ascending: false }).limit(500),
+let ownerGatewaysLoaded = false;
+let ownerRtTimers = {};
+
+function patchLocalOrder(orderId, patchOrFull) {
+  const idx = orders.findIndex(o => o.id === orderId);
+  if (idx >= 0) {
+    orders[idx] = { ...orders[idx], ...patchOrFull };
+  } else if (patchOrFull && patchOrFull.id) {
+    orders.unshift(patchOrFull);
+    knownOrderIds.add(patchOrFull.id);
+  }
+}
+
+function patchLocalRider(riderId, patchOrFull) {
+  const idx = riders.findIndex(r => r.id === riderId);
+  if (idx >= 0) riders[idx] = { ...riders[idx], ...patchOrFull };
+}
+
+async function ensureOwnerGatewaysLoaded() {
+  if (ownerGatewaysLoaded) return;
+  try {
+    const gwRes = await callKhanteApi({ action: 'owner_get_payment_gateways' });
+    if (gwRes && Array.isArray(gwRes.gateways)) {
+      paymentGateways = gwRes.gateways;
+      ownerGatewaysLoaded = true;
+    }
+  } catch (_) {}
+}
+
+async function refreshOwnerOrdersOnly(detectNew = false) {
+  const { data } = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(350);
+  if (data) {
+    if (ordersInitialized && detectNew) {
+      const brandNew = data.find(o => !knownOrderIds.has(o.id) && o.status === 'placed');
+      if (brandNew) triggerNewOrderAlarm(brandNew);
+    }
+    orders = data;
+    knownOrderIds = new Set(orders.map(o => o.id));
+    ordersInitialized = true;
+  }
+}
+
+async function refreshOwnerRidersOnly() {
+  const [ridRes, payRes] = await Promise.all([
+    sb.from('riders').select('*').order('created_at', { ascending: false }),
+    sb.from('rider_payouts').select('*').order('paid_at', { ascending: false }).limit(120)
+  ]);
+  if (ridRes.data) riders = ridRes.data;
+  if (payRes.data) riderPayouts = payRes.data;
+}
+
+async function refreshOwnerZonesOnly() {
+  const { data } = await sb.from('delivery_zones').select('*').order('charge', { ascending: true }).order('name', { ascending: true });
+  if (data) deliveryZones = data;
+}
+
+async function refreshOwnerFinanceOnly() {
+  const { data } = await sb.from('business_transactions').select('*').order('tx_date', { ascending: false }).order('created_at', { ascending: false }).limit(300);
+  if (data) businessTransactions = data;
+}
+
+function scheduleOwnerDebounced(key, fn, delayMs = 280) {
+  if (ownerRtTimers[key]) clearTimeout(ownerRtTimers[key]);
+  ownerRtTimers[key] = setTimeout(() => {
+    delete ownerRtTimers[key];
+    fn();
+  }, delayMs);
+}
+
+async function loadAllOwnerData(detectNew = false, includeGateways = false) {
+  const tasks = [
+    sb.from('orders').select('*').order('created_at', { ascending: false }).limit(350),
     sb.from('riders').select('*').order('created_at', { ascending: false }),
     sb.from('menu_items').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
     sb.from('store_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('vouchers').select('*').order('created_at', { ascending: false }),
     sb.from('vendors').select('*').order('created_at', { ascending: false }),
-    sb.from('vendor_purchases').select('*').order('purchased_at', { ascending: false }).limit(200),
+    sb.from('vendor_purchases').select('*').order('purchased_at', { ascending: false }).limit(150),
     sb.from('delivery_zones').select('*').order('charge', { ascending: true }).order('name', { ascending: true }),
-    sb.from('rider_payouts').select('*').order('paid_at', { ascending: false }).limit(200),
-    sb.from('business_transactions').select('*').order('tx_date', { ascending: false }).order('created_at', { ascending: false }).limit(300),
-    callKhanteApi({ action: 'owner_get_payment_gateways' }).catch(() => ({ gateways: [] }))
-  ]);
+    sb.from('rider_payouts').select('*').order('paid_at', { ascending: false }).limit(120),
+    sb.from('business_transactions').select('*').order('tx_date', { ascending: false }).order('created_at', { ascending: false }).limit(250)
+  ];
+
+  const [ordRes, ridRes, menuRes, cfgRes, vRes, vendRes, purRes, zoneRes, payRes, txRes] = await Promise.all(tasks);
 
   if (ordRes.data) {
     if (ordersInitialized && detectNew) {
@@ -262,7 +338,12 @@ async function loadAllOwnerData(detectNew = false) {
   if (zoneRes.data) deliveryZones = zoneRes.data;
   if (payRes.data) riderPayouts = payRes.data;
   if (txRes.data) businessTransactions = txRes.data;
-  if (gwRes && Array.isArray(gwRes.gateways)) paymentGateways = gwRes.gateways;
+
+  if (includeGateways && !ownerGatewaysLoaded) {
+    ensureOwnerGatewaysLoaded().then(() => {
+      if (ownerTab === 'payments') renderOwnerTabBody();
+    });
+  }
 }
 
 let ownerRealtimeSubscribed = false;
@@ -270,28 +351,45 @@ function setupOwnerRealtime() {
   if (ownerRealtimeSubscribed) return;
   ownerRealtimeSubscribed = true;
   sb.channel('kp_owner_realtime')
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, async (payload) => {
-      await loadAllOwnerData(false);
-      if (payload.new && payload.new.status === 'placed') {
-        triggerNewOrderAlarm(payload.new);
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (payload) => {
+      if (payload.new && payload.new.id) {
+        patchLocalOrder(payload.new.id, payload.new);
+        if (payload.new.status === 'placed') triggerNewOrderAlarm(payload.new);
+        renderOwnerPortal();
       }
-      renderOwnerPortal();
+      scheduleOwnerDebounced('orders', async () => {
+        await refreshOwnerOrdersOnly(false);
+        renderOwnerPortal();
+      }, 350);
     })
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, async () => {
-      await loadAllOwnerData(false);
-      renderOwnerPortal();
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, (payload) => {
+      if (payload.new && payload.new.id) {
+        patchLocalOrder(payload.new.id, payload.new);
+        renderOwnerPortal();
+        return;
+      }
+      scheduleOwnerDebounced('orders', async () => {
+        await refreshOwnerOrdersOnly(false);
+        renderOwnerPortal();
+      }, 350);
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'riders' }, async () => {
-      await loadAllOwnerData(false);
-      renderOwnerPortal();
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'riders' }, () => {
+      scheduleOwnerDebounced('riders', async () => {
+        await refreshOwnerRidersOnly();
+        renderOwnerPortal();
+      }, 300);
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'rider_payouts' }, async () => {
-      await loadAllOwnerData(false);
-      if (ownerTab === 'riders') renderOwnerTabBody();
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'rider_payouts' }, () => {
+      scheduleOwnerDebounced('riders', async () => {
+        await refreshOwnerRidersOnly();
+        if (ownerTab === 'riders') renderOwnerTabBody();
+      }, 300);
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_zones' }, async () => {
-      await loadAllOwnerData(false);
-      if (ownerTab === 'menu') renderOwnerTabBody();
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_zones' }, () => {
+      scheduleOwnerDebounced('zones', async () => {
+        await refreshOwnerZonesOnly();
+        if (ownerTab === 'menu') renderOwnerTabBody();
+      }, 300);
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'store_settings' }, (payload) => {
       if (payload?.new) {
@@ -301,14 +399,17 @@ function setupOwnerRealtime() {
     })
     .subscribe();
 
-  // Safety 10-second polling backup so a new order alarm is NEVER missed
+  // Lightweight 15-second order-only poll (1 fast indexed query instead of 11!)
   if (!ownerPollId) {
     ownerPollId = setInterval(async () => {
-      if (!ownerStatus.isOwner) return;
+      if (!ownerStatus.isOwner || document.hidden) return;
+      const prevTopId = orders[0]?.id || '';
       const prevCount = orders.length;
-      await loadAllOwnerData(true);
-      if (orders.length !== prevCount && ownerTab === 'orders') renderOwnerTabBody();
-    }, 10000);
+      await refreshOwnerOrdersOnly(true);
+      if ((orders.length !== prevCount || (orders[0]?.id || '') !== prevTopId) && (ownerTab === 'orders' || ownerTab === 'credits')) {
+        renderOwnerPortal();
+      }
+    }, 15000);
   }
 }
 
@@ -1123,6 +1224,11 @@ function renderOwnerPortal() {
 
 function setOwnerTab(tab) {
   ownerTab = tab;
+  if (tab === 'payments' && !ownerGatewaysLoaded) {
+    ensureOwnerGatewaysLoaded().then(() => {
+      if (ownerTab === 'payments') renderOwnerTabBody();
+    });
+  }
   renderOwnerPortal();
   try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
 }
@@ -1153,6 +1259,17 @@ function onOwnerOrderSearchInput(val) {
   ownerOrderSearch = String(val || '');
   renderOwnerTabBody();
   const inp = document.getElementById('ownerOrderSearchInput');
+  if (inp) {
+    inp.focus();
+    const len = inp.value.length;
+    try { inp.setSelectionRange(len, len); } catch (_) {}
+  }
+}
+
+function onOwnerCreditSearchInput(val) {
+  ownerCreditSearch = String(val || '');
+  renderOwnerTabBody();
+  const inp = document.getElementById('ownerCreditSearchInput');
   if (inp) {
     inp.focus();
     const len = inp.value.length;
@@ -1298,7 +1415,8 @@ function renderOwnerTabBody() {
                     : ''
                   }
                   ${cType !== 'none' && cBal > 0
-                    ? `<button class="btn-confirm-paid" onclick="openRecordCreditPayModal('${o.id}')"><i class="fa-solid fa-money-bill-trend-up"></i> Collect</button>`
+                    ? `<button class="btn-confirm-paid" onclick="ownerQuickMarkCreditDone('${o.id}')" title="Mark Credit Paid &amp; Completed"><i class="fa-solid fa-circle-check"></i> Mark Paid</button>
+                       <button class="btn btn-outline btn-sm" onclick="openRecordCreditPayModal('${o.id}')" title="Record partial or custom credit payment"><i class="fa-solid fa-money-bill-trend-up"></i> Partial</button>`
                     : (!o.payment_paid && o.status !== 'cancelled'
                         ? `<button class="btn-confirm-paid" onclick="ownerConfirmOrderPaid('${o.id}', '${escapeHtml(o.order_code)}')"><i class="fa-solid fa-circle-check"></i> Paid</button>
                            <button class="btn btn-outline btn-sm" onclick="openConvertToCreditModal('${o.id}')" title="Move order to Credit (Udharo)"><i class="fa-solid fa-hand-holding-dollar"></i> Credit</button>`
@@ -2084,7 +2202,7 @@ function renderOwnerTabBody() {
         </div>
         <div class="self-search-wrap" style="min-width:220px; flex:1; max-width:300px;">
           <i class="fa-solid fa-magnifying-glass"></i>
-          <input type="text" class="form-input" style="padding-top:7px; padding-bottom:7px; font-size:0.82rem;" placeholder="Search party, phone, rider..." value="${escapeHtml(ownerCreditSearch)}" oninput="ownerCreditSearch=this.value; renderOwnerTabBody()" />
+          <input type="text" id="ownerCreditSearchInput" class="form-input" style="padding-top:7px; padding-bottom:7px; font-size:0.82rem;" placeholder="Search party, phone, rider..." value="${escapeHtml(ownerCreditSearch)}" oninput="onOwnerCreditSearchInput(this.value)" />
         </div>
       </div>
 
@@ -2116,13 +2234,18 @@ function renderOwnerTabBody() {
                   </div>
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                     ${bal > 0 ? `
-                      <button type="button" class="btn-confirm-paid" onclick="openRecordCreditPayModal('${o.id}')">
-                        <i class="fa-solid fa-money-bill-trend-up"></i> Payment In
+                      <button type="button" class="btn-confirm-paid" onclick="ownerQuickMarkCreditDone('${o.id}')" title="Mark full credit paid &amp; completed">
+                        <i class="fa-solid fa-circle-check"></i> Mark Paid (Done)
                       </button>
-                      <button type="button" class="btn btn-outline btn-sm" onclick="openEditCreditDueModal('${o.id}')">
-                        <i class="fa-regular fa-calendar"></i> Change Due
+                      <button type="button" class="btn btn-outline btn-sm" onclick="openRecordCreditPayModal('${o.id}')">
+                        <i class="fa-solid fa-money-bill-trend-up"></i> Partial Pay
                       </button>
-                    ` : ''}
+                      <button type="button" class="btn btn-ghost btn-sm" onclick="openEditCreditDueModal('${o.id}')">
+                        <i class="fa-regular fa-calendar"></i> Due
+                      </button>
+                    ` : `
+                      <span class="status-pill status-delivered"><i class="fa-solid fa-circle-check"></i> ${o.credit_status === 'deducted_from_salary' ? 'Deducted' : 'Done &amp; Paid'}</span>
+                    `}
                   </div>
                 </div>
                 <div class="meta-grid">
@@ -3354,10 +3477,14 @@ async function ownerAssignRider(orderId, riderId) {
     status: nextStatus,
     updated_at: new Date().toISOString()
   };
-  const { error } = await sb.from('orders').update(patch).eq('id', orderId);
-  if (error) return showToast(error.message, 'error');
-  await loadAllOwnerData();
+  patchLocalOrder(orderId, patch);
   renderOwnerPortal();
+  const { error } = await sb.from('orders').update(patch).eq('id', orderId);
+  if (error) {
+    await refreshOwnerOrdersOnly(false);
+    renderOwnerPortal();
+    return showToast(error.message, 'error');
+  }
   showToast(
     isOwnerDelivery
       ? `Assigned to Owner Self Delivery (${ownerDisplayName})!`
@@ -3479,9 +3606,9 @@ async function confirmOwnerCancelOrder() {
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-ban"></i> Confirm Cancel'; }
     return;
   }
+  patchLocalOrder(orderId, patch);
   pendingCancelOrderId = '';
   closeModal('ownerCancelModal');
-  await loadAllOwnerData();
   renderOwnerPortal();
   const ptsNote = wasAwardedPts > 0 ? ` • ${formatPoints(wasAwardedPts)} reward pts reversed` : '';
   showToast(reason ? `Order cancelled ("${reason}")${ptsNote}.` : `Order cancelled${ptsNote}.`, 'info', 'Order Cancelled');
@@ -3489,6 +3616,7 @@ async function confirmOwnerCancelOrder() {
 
 async function ownerUpdateOrderStatus(orderId, newStatus) {
   const existing = orders.find(o => o.id === orderId);
+  const isUnpaidCredit = existing && String(existing.credit_type || 'none') !== 'none' && existing.credit_status !== 'paid';
   const wasAwardedPts = (existing?.reward_points_awarded && newStatus !== 'delivered')
     ? Number(existing.reward_points_earned || 0)
     : 0;
@@ -3496,8 +3624,10 @@ async function ownerUpdateOrderStatus(orderId, newStatus) {
   if (newStatus === 'out_for_delivery') patch.eta = '10–15 mins';
   if (newStatus === 'delivered') {
     patch.eta = 'Delivered';
-    patch.payment_paid = true;
-    patch.payment_status = 'verified';
+    if (!isUnpaidCredit) {
+      patch.payment_paid = true;
+      patch.payment_status = 'verified';
+    }
   } else if (existing?.status === 'delivered') {
     patch.eta = newStatus === 'out_for_delivery' ? '10–15 mins' : '25–35 mins';
     if (existing.payment_method === 'cod') {
@@ -3505,13 +3635,18 @@ async function ownerUpdateOrderStatus(orderId, newStatus) {
       patch.payment_status = 'unpaid';
     }
   }
-  const { error } = await sb.from('orders').update(patch).eq('id', orderId);
-  if (error) return showToast(error.message, 'error');
-  if (newStatus === 'delivered') {
-    await callKhanteApi({ action: 'award_order_reward_points', order_id: orderId }).catch(() => {});
-  }
-  await loadAllOwnerData();
+  patchLocalOrder(orderId, patch);
   renderOwnerPortal();
+  const { error } = await sb.from('orders').update(patch).eq('id', orderId);
+  if (error) {
+    await refreshOwnerOrdersOnly(false);
+    renderOwnerPortal();
+    return showToast(error.message, 'error');
+  }
+  if (newStatus === 'delivered' && !isUnpaidCredit) {
+    // Non-blocking background reward points award so UI responds instantaneously
+    callKhanteApi({ action: 'award_order_reward_points', order_id: orderId }).catch(() => {});
+  }
   showToast(
     wasAwardedPts > 0
       ? `Order status updated (${formatPoints(wasAwardedPts)} reward pts reversed).`
@@ -3746,8 +3881,8 @@ async function submitEditRiderPayroll(e, riderId) {
     };
     const { error } = await sb.from('riders').update(patch).eq('id', riderId);
     if (error) throw error;
+    patchLocalRider(riderId, patch);
     closeModal('ownerEditRiderPayrollModal');
-    await loadAllOwnerData();
     renderOwnerPortal();
     showToast('Rider salary, commission & payable amount updated.', 'success');
   } catch (err) {
@@ -3846,17 +3981,18 @@ async function submitEditOrderSale(e, orderId) {
     const discount = Math.max(0, Math.round(Number(document.getElementById('esDiscount').value || 0)));
     const rider_tip = Math.max(0, Math.round(Number(document.getElementById('esTip').value || 0)));
     const total = Math.max(0, Math.round(Number(document.getElementById('esTotal').value || 0)));
-    const { error } = await sb.from('orders').update({
+    const patch = {
       subtotal,
       delivery_fee,
       discount,
       rider_tip,
       total,
       updated_at: new Date().toISOString()
-    }).eq('id', orderId);
+    };
+    const { error } = await sb.from('orders').update(patch).eq('id', orderId);
     if (error) throw error;
+    patchLocalOrder(orderId, patch);
     closeModal('ownerEditSaleModal');
-    await loadAllOwnerData();
     renderOwnerPortal();
     showToast(`Sale updated to ${formatRs(total)}.`, 'success');
   } catch (err) {
@@ -3962,7 +4098,9 @@ async function submitMarkRiderPaid(e, riderId) {
       note
     });
     closeModal('ownerRiderPayModal');
-    await loadAllOwnerData();
+    if (res?.rider) patchLocalRider(riderId, res.rider);
+    if (res?.payout) riderPayouts.unshift(res.payout);
+    await Promise.all([refreshOwnerOrdersOnly(false), refreshOwnerRidersOnly()]);
     renderOwnerPortal();
     const dedTxt = Number(res.credit_deduction || 0) > 0 ? ` (Deducted ${formatRs(res.credit_deduction)} overdue rider credit)` : '';
     showToast(`Marked PAID (${formatRs(res.payout?.total_paid ?? amt)})${dedTxt}. New cycle started!`, 'success', 'Rider Paid');
@@ -3976,10 +4114,14 @@ async function submitMarkRiderPaid(e, riderId) {
 }
 
 async function ownerToggleRiderOnline(id, online) {
-  const { error } = await sb.from('riders').update({ is_online: online }).eq('id', id);
-  if (error) return showToast(error.message, 'error');
-  await loadAllOwnerData();
+  patchLocalRider(id, { is_online: online });
   renderOwnerPortal();
+  const { error } = await sb.from('riders').update({ is_online: online }).eq('id', id);
+  if (error) {
+    await refreshOwnerRidersOnly();
+    renderOwnerPortal();
+    return showToast(error.message, 'error');
+  }
 }
 
 async function ownerDeleteRider(id) {
@@ -4346,7 +4488,10 @@ async function submitOwnerSelfOrder(e) {
   const noteVal = document.getElementById('ownerSelfNote').value.trim();
   const orderCode = await kpGenerateOrderCode();
 
-  const { error } = await sb.from('orders').insert({
+  const btn = document.getElementById('ownerSelfSubmitBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+  const isImmediateDone = isOwnerDelivery || (isOwnerCredit && !riderId);
+  const { data: insertedOrder, error } = await sb.from('orders').insert({
     order_code: orderCode,
     user_id: currentUser.id,
     source: 'owner_self',
@@ -4370,20 +4515,23 @@ async function submitOwnerSelfOrder(e) {
     credit_paid_amount: 0,
     credit_due_at: creditDueIso,
     credit_note: isOwnerCredit ? noteVal : null,
-    delivered_by_owner: isOwnerDelivery,
-    delivered_by_name: isOwnerDelivery ? ownerDisplayName : null,
+    delivered_by_owner: isOwnerDelivery || (isOwnerCredit && !riderId),
+    delivered_by_name: (isOwnerDelivery || (isOwnerCredit && !riderId)) ? ownerDisplayName : null,
     items, subtotal, delivery_fee: deliveryFee, delivery_ride_type: deliveryFee >= Number(storeSettings.long_delivery_fee ?? 150) ? 'long' : 'short', discount: 0, rider_tip: 0, total: grandTotal,
-    status: isOwnerDelivery ? 'delivered' : (riderId ? 'assigned' : 'confirmed'),
-    rider_id: riderId, eta: isOwnerDelivery ? 'Delivered' : '20 mins', is_preorder: false
-  });
-  if (error) return showToast(error.message, 'error');
+    status: isImmediateDone ? 'delivered' : (riderId ? 'assigned' : 'confirmed'),
+    rider_id: riderId, eta: isImmediateDone ? 'Delivered' : '20 mins', is_preorder: false
+  }).select('*').single();
+  if (error) {
+    if (btn) { btn.disabled = false; refreshOwnerSelfTotalUI(); }
+    return showToast(error.message, 'error');
+  }
+  if (insertedOrder) patchLocalOrder(insertedOrder.id, insertedOrder);
   ownerSelfCart = {};
   ownerTab = isOwnerCredit ? 'credits' : 'orders';
-  await loadAllOwnerData();
   renderOwnerPortal();
   showToast(
     isOwnerCredit
-      ? `Credit Invoice ${orderCode} created for ${custName} (not added to Sales until paid).`
+      ? `Owner Credit ${orderCode} saved & completed (excluded from Sales until paid).`
       : `Order ${orderCode} placed for ${custName}!`,
     'success'
   );
@@ -4471,7 +4619,7 @@ async function submitConvertToCredit(e, orderId) {
   if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
   try {
     const cType = document.getElementById('convCredType').value;
-    await callKhanteBusiness({
+    const res = await callKhanteBusiness({
       action: 'owner_manage_credit',
       sub_action: 'convert_to_credit',
       order_id: orderId,
@@ -4482,10 +4630,10 @@ async function submitConvertToCredit(e, orderId) {
       credit_due_at: `${document.getElementById('convCredDue').value}T23:59:59`,
       note: document.getElementById('convCredNote').value.trim()
     });
+    if (res?.order) patchLocalOrder(orderId, res.order);
     closeModal('ownerCreditModal');
-    await loadAllOwnerData();
     renderOwnerPortal();
-    showToast('Order moved to Credit Ledger (removed from realized sales until paid).', 'success');
+    showToast('Order moved to Credit Ledger & marked Delivered (excluded from sales until paid).', 'success');
   } catch (err) {
     showToast(err.message || 'Could not save credit.', 'error');
     if (btn) { btn.disabled = false; btn.textContent = 'Save as Credit'; }
@@ -4529,12 +4677,53 @@ function openRecordCreditPayModal(orderId) {
   openModal('ownerCreditModal');
 }
 
+async function ownerQuickMarkCreditDone(orderId) {
+  const o = orders.find(x => x.id === orderId);
+  if (!o) return;
+  const bal = getOrderCreditBalance(o);
+  if (bal <= 0) return;
+  const label = o.credit_type === 'rider_credit' ? 'Rider Credit' : 'Owner Credit';
+  if (!confirm(`Mark ${label} ${o.order_code} (${formatRs(bal)} remaining) as PAID & COMPLETED?`)) return;
+  const nowIso = new Date().toISOString();
+  patchLocalOrder(orderId, {
+    credit_paid_amount: Number(o.total || 0),
+    credit_status: 'paid',
+    credit_paid_at: nowIso,
+    payment_paid: true,
+    payment_status: 'verified',
+    payment_verified_at: nowIso,
+    status: o.status === 'cancelled' ? 'cancelled' : 'delivered',
+    eta: o.status === 'cancelled' ? 'Cancelled' : 'Delivered'
+  });
+  renderOwnerPortal();
+  try {
+    const res = await callKhanteBusiness({
+      action: 'owner_manage_credit',
+      sub_action: 'record_payment',
+      order_id: orderId,
+      amount: bal,
+      mark_full: true,
+      payment_mode: 'Cash',
+      note: 'Marked Paid & Completed'
+    });
+    if (res?.order) {
+      patchLocalOrder(orderId, res.order);
+      renderOwnerPortal();
+    }
+    showToast(`${label} ${o.order_code} marked PAID & COMPLETED!`, 'success');
+  } catch (err) {
+    await refreshOwnerOrdersOnly(false);
+    renderOwnerPortal();
+    showToast(err.message || 'Could not mark credit paid.', 'error');
+  }
+}
+
 async function submitRecordCreditPay(e, orderId) {
   e.preventDefault();
   const btn = document.getElementById('recPayBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
   try {
-    await callKhanteBusiness({
+    const res = await callKhanteBusiness({
       action: 'owner_manage_credit',
       sub_action: 'record_payment',
       order_id: orderId,
@@ -4542,10 +4731,10 @@ async function submitRecordCreditPay(e, orderId) {
       payment_mode: document.getElementById('recPayMode').value,
       note: document.getElementById('recPayNote').value.trim()
     });
+    if (res?.order) patchLocalOrder(orderId, res.order);
     closeModal('ownerCreditModal');
-    await loadAllOwnerData();
     renderOwnerPortal();
-    showToast('Credit payment recorded!', 'success');
+    showToast(res?.fully_paid ? 'Credit fully PAID & order marked COMPLETED!' : 'Partial credit payment recorded!', 'success');
   } catch (err) {
     showToast(err.message || 'Could not record payment.', 'error');
     if (btn) { btn.disabled = false; btn.textContent = 'Confirm Payment Received'; }
@@ -4578,14 +4767,14 @@ async function submitEditCreditDue(e, orderId) {
   const btn = document.getElementById('editCredDueBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Updating...'; }
   try {
-    await callKhanteBusiness({
+    const res = await callKhanteBusiness({
       action: 'owner_manage_credit',
       sub_action: 'update_due_date',
       order_id: orderId,
       credit_due_at: `${document.getElementById('editCredDueIn').value}T23:59:59`
     });
+    if (res?.order) patchLocalOrder(orderId, res.order);
     closeModal('ownerCreditModal');
-    await loadAllOwnerData();
     renderOwnerPortal();
     showToast('Credit due date updated!', 'success');
   } catch (err) {
@@ -4642,19 +4831,24 @@ async function ownerAddBusinessTx(e) {
     note: document.getElementById('txNoteIn').value.trim(),
     created_by: currentUser?.id || null
   };
-  const { error } = await sb.from('business_transactions').insert(payload);
+  const { data: insertedTx, error } = await sb.from('business_transactions').insert(payload).select('*').single();
   if (error) return showToast(error.message, 'error');
-  await loadAllOwnerData();
+  if (insertedTx) businessTransactions.unshift(insertedTx);
+  else await refreshOwnerFinanceOnly();
   renderOwnerPortal();
   showToast(payload.tx_type === 'expense' ? 'Expense recorded!' : 'Income recorded!', 'success');
 }
 
 async function ownerDeleteBusinessTx(id) {
   if (!confirm('Delete this entry?')) return;
-  const { error } = await sb.from('business_transactions').delete().eq('id', id);
-  if (error) return showToast(error.message, 'error');
-  await loadAllOwnerData();
+  businessTransactions = businessTransactions.filter(t => t.id !== id);
   renderOwnerPortal();
+  const { error } = await sb.from('business_transactions').delete().eq('id', id);
+  if (error) {
+    await refreshOwnerFinanceOnly();
+    renderOwnerPortal();
+    return showToast(error.message, 'error');
+  }
   showToast('Entry deleted.', 'info');
 }
 
@@ -4688,16 +4882,26 @@ async function ownerSaveGateway(e, provider) {
 }
 
 async function ownerConfirmOrderPaid(orderId, orderCode) {
+  const existing = orders.find(o => o.id === orderId);
+  if (existing && String(existing.credit_type || 'none') !== 'none' && getOrderCreditBalance(existing) > 0) {
+    return ownerQuickMarkCreditDone(orderId);
+  }
   if (!confirm(`Confirm that you received payment for ${orderCode}?`)) return;
-  const { error } = await sb.from('orders').update({
+  const nowIso = new Date().toISOString();
+  const patch = {
     payment_paid: true,
     payment_status: 'verified',
-    payment_verified_at: new Date().toISOString(),
-    updated_at: new Date().toISOString()
-  }).eq('id', orderId);
-  if (error) return showToast(error.message, 'error');
-  await loadAllOwnerData();
-  renderOwnerTabBody();
+    payment_verified_at: nowIso,
+    updated_at: nowIso
+  };
+  patchLocalOrder(orderId, patch);
+  renderOwnerPortal();
+  const { error } = await sb.from('orders').update(patch).eq('id', orderId);
+  if (error) {
+    await refreshOwnerOrdersOnly(false);
+    renderOwnerPortal();
+    return showToast(error.message, 'error');
+  }
   showToast(`Payment confirmed as PAID for ${orderCode}.`, 'success');
 }
 

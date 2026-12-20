@@ -18,6 +18,9 @@ let riderSelfCart = {};
 let riderSelfSearch = '';
 let riderSelfCategory = 'all';
 let riderSelfDeliveryFeeVal = 0;
+let riderSelfPayVal = 'cod';
+let riderMenuLoaded = false;
+let riderRtTimers = {};
 let riderAuthMode = 'password'; // 'password' | 'otp'
 let pendingRiderOtpEmail = '';
 
@@ -79,18 +82,28 @@ async function initRiderAuth(session) {
   riderErrorMsg = '';
 
   if (!currentUser) {
+    riderMenuLoaded = false;
+    riderRealtimeSubscribed = false;
     renderRiderPortal();
     return;
   }
 
   try {
-    const res = await callKhanteApi({ action: 'check_rider_profile' });
-    if (res.isRider && res.rider) {
-      riderProfile = res.rider;
+    // Fast-path direct RLS lookup (~40ms) before falling back to Edge Function email-linking
+    const fastRes = await sb.from('riders').select('*').eq('user_id', currentUser.id).maybeSingle();
+    if (fastRes?.data) {
+      riderProfile = fastRes.data;
       await loadRiderData();
       setupRiderRealtime();
     } else {
-      riderErrorMsg = res.error || 'No rider profile found for this email.';
+      const res = await callKhanteApi({ action: 'check_rider_profile' });
+      if (res.isRider && res.rider) {
+        riderProfile = res.rider;
+        await loadRiderData();
+        setupRiderRealtime();
+      } else {
+        riderErrorMsg = res.error || 'No rider profile found for this email.';
+      }
     }
   } catch (err) {
     riderErrorMsg = err.message || 'Could not load rider profile.';
@@ -98,42 +111,87 @@ async function initRiderAuth(session) {
   renderRiderPortal();
 }
 
-async function loadRiderData() {
+function patchLocalRiderOrder(orderId, patchOrFull) {
+  const idx = assignedOrders.findIndex(o => o.id === orderId);
+  if (idx >= 0) assignedOrders[idx] = { ...assignedOrders[idx], ...patchOrFull };
+  else if (patchOrFull && patchOrFull.id) assignedOrders.unshift(patchOrFull);
+}
+
+function scheduleRiderDebounced(key, fn, delayMs = 260) {
+  if (riderRtTimers[key]) clearTimeout(riderRtTimers[key]);
+  riderRtTimers[key] = setTimeout(() => {
+    delete riderRtTimers[key];
+    fn();
+  }, delayMs);
+}
+
+async function refreshRiderOrdersOnly() {
   if (!riderProfile) return;
-  const [ordRes, menuRes, rRes, payRes, cfgRes] = await Promise.all([
-    sb.from('orders').select('*').eq('rider_id', riderProfile.id).order('created_at', { ascending: false }).limit(200),
-    sb.from('menu_items').select('*').eq('available', true).order('sort_order', { ascending: true }),
+  const { data } = await sb
+    .from('orders')
+    .select('*')
+    .eq('rider_id', riderProfile.id)
+    .order('created_at', { ascending: false })
+    .limit(150);
+  if (data) assignedOrders = data;
+}
+
+async function loadRiderData(forceMenu = false) {
+  if (!riderProfile) return;
+  const queries = [
+    sb.from('orders').select('*').eq('rider_id', riderProfile.id).order('created_at', { ascending: false }).limit(150),
     sb.from('riders').select('*').eq('id', riderProfile.id).maybeSingle(),
     sb.from('rider_payouts').select('*').eq('rider_id', riderProfile.id).order('paid_at', { ascending: false }).limit(30),
     sb.from('store_settings').select('rider_credit_due_days').eq('id', 1).maybeSingle()
-  ]);
+  ];
+  const needMenu = forceMenu || !riderMenuLoaded;
+  if (needMenu) {
+    queries.push(sb.from('menu_items').select('id, name, category, price, offer_price, offer_percent, description, available, sort_order').eq('available', true).order('sort_order', { ascending: true }));
+  }
 
-  if (ordRes.data) assignedOrders = ordRes.data;
-  if (menuRes.data) menuItems = menuRes.data;
-  if (rRes.data) riderProfile = rRes.data;
-  if (payRes.data) riderPayouts = payRes.data;
+  const results = await Promise.all(queries);
+  const [ordRes, rRes, payRes, cfgRes, menuRes] = results;
+
+  if (ordRes?.data) assignedOrders = ordRes.data;
+  if (rRes?.data) riderProfile = rRes.data;
+  if (payRes?.data) riderPayouts = payRes.data;
   if (cfgRes?.data?.rider_credit_due_days) riderCreditDueDays = Math.max(1, Number(cfgRes.data.rider_credit_due_days));
+  if (needMenu && menuRes?.data) {
+    menuItems = menuRes.data;
+    riderMenuLoaded = true;
+  }
 }
 
 let riderRealtimeSubscribed = false;
 function setupRiderRealtime() {
   if (riderRealtimeSubscribed || !riderProfile) return;
   riderRealtimeSubscribed = true;
-  sb.channel('kp_rider_realtime')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, async () => {
-      await loadRiderData();
-      renderRiderPortal();
+  const rid = riderProfile.id;
+  sb.channel(`kp_rider_rt_${rid}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `rider_id=eq.${rid}` }, (payload) => {
+      if (payload?.new?.id) {
+        patchLocalRiderOrder(payload.new.id, payload.new);
+        renderRiderPortal();
+        return;
+      }
+      scheduleRiderDebounced('orders', async () => {
+        await refreshRiderOrdersOnly();
+        renderRiderPortal();
+      });
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'riders' }, async () => {
-      await loadRiderData();
-      renderRiderPortal();
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'riders', filter: `id=eq.${rid}` }, (payload) => {
+      if (payload?.new?.id === rid) {
+        riderProfile = { ...riderProfile, ...payload.new };
+        renderRiderPortal();
+      }
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'rider_payouts' }, async (payload) => {
-      await loadRiderData();
-      renderRiderPortal();
-      if (payload?.eventType === 'INSERT' && payload?.new?.rider_id === riderProfile?.id) {
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rider_payouts', filter: `rider_id=eq.${rid}` }, async (payload) => {
+      if (payload?.new?.id) {
+        riderPayouts = [payload.new, ...riderPayouts.filter(p => p.id !== payload.new.id)];
         showToast(`Payout of ${formatRs(payload.new.total_paid)} settled! New salary cycle started.`, 'success', 'Marked Paid');
       }
+      await loadRiderData(false);
+      renderRiderPortal();
     })
     .subscribe();
 }
@@ -679,17 +737,19 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
               const bal = getOrderCreditBalance(o);
               const overdue = isCreditOverdue(o);
               const partyPhone = o.credit_party_phone || o.customer_phone || '';
-              return `
-                <article class="rp-parcel-card" style="${overdue ? 'border-left:4px solid var(--closed);' : 'border-left:4px solid #d97706;'}">
+                  const isSettled = bal <= 0;
+                  const statusTone = isSettled ? 'border-left:4px solid var(--open);' : (overdue ? 'border-left:4px solid var(--closed);' : 'border-left:4px solid #d97706;');
+                  return `
+                <article class="rp-parcel-card" style="${statusTone}">
                   <div class="rp-parcel-top">
                     <div class="rp-parcel-code-group">
                       <span class="rp-parcel-code">${escapeHtml(o.order_code)}</span>
                       <span class="pay-verify-pill ${o.credit_status === 'paid' ? 'verified' : (overdue || o.credit_status === 'deducted_from_salary' ? 'unpaid' : 'pending')}">
-                        ${escapeHtml(formatCreditDueCountdown(o))}
+                        ${o.credit_status === 'paid' ? 'Paid · Completed' : escapeHtml(formatCreditDueCountdown(o))}
                       </span>
                     </div>
                     <strong style="font-family:var(--font-display); font-size:0.96rem; font-variant-numeric:tabular-nums; color:${bal > 0 ? 'var(--closed)' : 'var(--open-text)'};">
-                      ${bal > 0 ? `Due ${formatRs(bal)}` : (o.credit_status === 'deducted_from_salary' ? 'Deducted' : 'Paid')}
+                      ${bal > 0 ? `Due ${formatRs(bal)}` : (o.credit_status === 'deducted_from_salary' ? 'Deducted' : 'Paid &amp; Done')}
                     </strong>
                   </div>
 
@@ -796,22 +856,22 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
             </div>
           </div>
 
-          <div class="form-grid two-col">
-            <div class="form-group">
-              <label class="form-label">Payment Method <span class="req">*</span></label>
-              <select id="riderSelfPay" class="form-select">
-                <option value="cod">Cash on Delivery</option>
-                <option value="rider_credit">Credit (Rider Credit · ${riderCreditDueDays}d Limit)</option>
-                <option value="mobile_bank">Fonepay (Mobile Banking)</option>
-                <option value="esewa">eSewa</option>
-                <option value="khalti">Khalti</option>
-                <option value="rider_deduct">Rider Staff Account</option>
-              </select>
+          <div class="form-group">
+            <label class="form-label">Payment Method <span class="req">*</span></label>
+            <input type="hidden" id="riderSelfPay" value="${riderSelfPayVal}" />
+            <div class="rp-fee-chips" id="riderSelfPayChips" style="grid-template-columns: repeat(2, 1fr);">
+              <button type="button" class="rp-fee-chip ${riderSelfPayVal === 'cod' ? 'active' : ''}" data-pay="cod" onclick="setRiderSelfPay('cod')">
+                <span><i class="fa-solid fa-money-bill-wave"></i> Cash on Delivery</span><small>Collect cash on drop</small>
+              </button>
+              <button type="button" class="rp-fee-chip ${riderSelfPayVal === 'rider_credit' ? 'active' : ''}" data-pay="rider_credit" onclick="setRiderSelfPay('rider_credit')">
+                <span><i class="fa-solid fa-hand-holding-dollar"></i> Rider Credit</span><small>${riderCreditDueDays}d limit · Excl. sales</small>
+              </button>
             </div>
-            <div class="form-group">
-              <label class="form-label">Landmark / Note</label>
-              <input type="text" id="riderSelfNote" class="form-input" placeholder="Landmark or delivery note" />
-            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Landmark / Note</label>
+            <input type="text" id="riderSelfNote" class="form-input" placeholder="Landmark or delivery note" />
           </div>
         </div>
 
@@ -1036,15 +1096,15 @@ async function submitRiderGiveCredit(e, orderId) {
   const btn = document.getElementById('rcSubmitBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
   try {
-    await callKhanteBusiness({
+    const res = await callKhanteBusiness({
       action: 'rider_give_credit',
       order_id: orderId,
       party_name: document.getElementById('rcPartyName').value.trim(),
       party_phone: document.getElementById('rcPartyPhone').value.trim(),
       note: document.getElementById('rcNote').value.trim()
     });
+    if (res?.order) patchLocalRiderOrder(orderId, res.order);
     closeModal('riderCreditModal');
-    await loadRiderData();
     renderRiderPortal();
     showToast(`Delivered on Rider Credit (due within ${riderCreditDueDays} days).`, 'success');
   } catch (err) {
@@ -1056,26 +1116,44 @@ async function submitRiderGiveCredit(e, orderId) {
 async function toggleMyOnline() {
   if (!riderProfile) return;
   const next = !riderProfile.is_online;
-  const { error } = await sb.from('riders').update({ is_online: next }).eq('id', riderProfile.id);
-  if (error) return showToast(error.message, 'error');
   riderProfile.is_online = next;
   renderRiderPortal();
+  const { error } = await sb.from('riders').update({ is_online: next }).eq('id', riderProfile.id);
+  if (error) {
+    riderProfile.is_online = !next;
+    renderRiderPortal();
+    return showToast(error.message, 'error');
+  }
   showToast(next ? 'You are now Online and ready for parcels.' : 'You are now Offline.', next ? 'success' : 'info');
 }
 
 async function riderUpdateStatus(orderId, newStatus) {
+  const existing = assignedOrders.find(o => o.id === orderId);
+  const isUnpaidCredit = existing && String(existing.credit_type || 'none') !== 'none' && existing.credit_status !== 'paid';
   const patch = { status: newStatus, updated_at: new Date().toISOString() };
   if (newStatus === 'out_for_delivery') patch.eta = '10–15 mins';
-  if (newStatus === 'delivered') { patch.eta = 'Delivered'; patch.payment_paid = true; patch.payment_status = 'verified'; }
+  if (newStatus === 'delivered') {
+    patch.eta = 'Delivered';
+    if (!isUnpaidCredit) {
+      patch.payment_paid = true;
+      patch.payment_status = 'verified';
+    }
+  }
+
+  patchLocalRiderOrder(orderId, patch);
+  renderRiderPortal();
 
   const { error } = await sb.from('orders').update(patch).eq('id', orderId);
-  if (error) return showToast(error.message, 'error');
-
-  if (newStatus === 'delivered') {
-    await callKhanteApi({ action: 'award_order_reward_points', order_id: orderId }).catch(() => {});
+  if (error) {
+    await refreshRiderOrdersOnly();
+    renderRiderPortal();
+    return showToast(error.message, 'error');
   }
-  await loadRiderData();
-  renderRiderPortal();
+
+  if (newStatus === 'delivered' && !isUnpaidCredit) {
+    // Non-blocking background reward points award for instant rider UX
+    callKhanteApi({ action: 'award_order_reward_points', order_id: orderId }).catch(() => {});
+  }
   showToast(`Parcel updated to ${newStatus.replace(/_/g, ' ')}`, 'success');
 }
 
@@ -1174,6 +1252,15 @@ function setRiderSelfDeliveryFee(fee) {
   refreshRiderSelfTotalUI();
 }
 
+function setRiderSelfPay(mode) {
+  riderSelfPayVal = mode === 'rider_credit' ? 'rider_credit' : 'cod';
+  const hiddenInput = document.getElementById('riderSelfPay');
+  if (hiddenInput) hiddenInput.value = riderSelfPayVal;
+  document.querySelectorAll('#riderSelfPayChips .rp-fee-chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.pay === riderSelfPayVal);
+  });
+}
+
 function calcRiderSelfTotal() {
   return Object.entries(riderSelfCart).reduce((s, [id, qty]) => {
     const m = menuItems.find(x => x.id === id);
@@ -1239,7 +1326,8 @@ async function submitRiderSelfOrder(e) {
     const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
     const deliveryFee = getRiderSelfDeliveryFee();
     const grandTotal = subtotal + deliveryFee;
-    const payMethod = document.getElementById('riderSelfPay').value;
+    const rawPay = document.getElementById('riderSelfPay')?.value || riderSelfPayVal || 'cod';
+    const payMethod = rawPay === 'rider_credit' ? 'rider_credit' : 'cod';
     const isRiderCredit = payMethod === 'rider_credit';
     const orderCode = await kpGenerateOrderCode();
     const custName = document.getElementById('riderSelfName').value.trim();
@@ -1247,7 +1335,7 @@ async function submitRiderSelfOrder(e) {
     const noteVal = document.getElementById('riderSelfNote').value.trim();
     const dueIso = isRiderCredit ? new Date(Date.now() + riderCreditDueDays * 86400000).toISOString() : null;
 
-    const { error } = await sb.from('orders').insert({
+    const { data: insertedOrder, error } = await sb.from('orders').insert({
       order_code: orderCode,
       user_id: currentUser.id,
       source: 'rider_self',
@@ -1262,8 +1350,8 @@ async function submitRiderSelfOrder(e) {
       location_note: noteVal,
       payment_method: payMethod,
       payment_detail: isRiderCredit ? `Rider Credit (${riderProfile.full_name})` : paymentLabel(payMethod),
-      payment_paid: !isRiderCredit && payMethod !== 'cod',
-      payment_status: isRiderCredit ? 'credit_unpaid' : (payMethod === 'cod' ? 'cod' : 'verified'),
+      payment_paid: false,
+      payment_status: isRiderCredit ? 'credit_unpaid' : 'cod',
       credit_type: isRiderCredit ? 'rider_credit' : 'none',
       credit_status: isRiderCredit ? 'unpaid' : 'none',
       credit_party_name: isRiderCredit ? custName : null,
@@ -1281,13 +1369,14 @@ async function submitRiderSelfOrder(e) {
       rider_id: riderProfile.id,
       eta: isRiderCredit ? 'Delivered' : '20 mins',
       is_preorder: false
-    });
+    }).select('*').single();
 
     if (error) throw error;
+    if (insertedOrder) patchLocalRiderOrder(insertedOrder.id, insertedOrder);
     riderSelfCart = {};
     riderSelfDeliveryFeeVal = 0;
+    riderSelfPayVal = 'cod';
     riderTab = isRiderCredit ? 'credits' : 'parcels';
-    await loadRiderData();
     renderRiderPortal();
     showToast(
       isRiderCredit
