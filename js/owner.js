@@ -40,6 +40,7 @@ let storeSettings = {
 let ownerTab = 'orders';
 let ownerOrderFilter = 'all';
 let ownerCreditFilter = 'all';
+let ownerCreditRiderFilter = 'all';
 let ownerCreditSearch = '';
 let ownerFinanceFilter = 'all';
 let ownerMenuSearch = '';
@@ -967,7 +968,7 @@ function renderOwnerPortal() {
       <!-- KAROBAR-INSPIRED CLEAN LEFT SIDEBAR (Desktop/Laptop) -->
       <aside class="kb-sidebar" aria-label="Owner Navigation">
         <div class="kb-biz-card" onclick="setOwnerTab('profile')">
-          <div class="kb-biz-av">KP</div>
+          <div class="kb-biz-logo"><img src="assets/logo.jpg" alt="Khante Pinte" /></div>
           <div class="kb-biz-meta">
             <strong>Khante Pinte</strong>
             <span>${escapeHtml(ownerDisplayName)} · Biratnagar</span>
@@ -1051,7 +1052,7 @@ function renderOwnerPortal() {
               <option value="v2" ${storeSettings.customer_ui_mode === 'v2' ? 'selected' : ''}>2nd View</option>
             </select>
             <select class="form-select kb-mini-sel" onchange="changeStoreOverride(this.value)" aria-label="Store Hours">
-              <option value="auto" ${storeSettings.hours_override === 'auto' ? 'selected' : ''}>Auto Hours</option>
+              <option value="auto" ${storeSettings.hours_override === 'auto' ? 'selected' : ''}>Auto (9 PM – 4 AM NPT)</option>
               <option value="open" ${storeSettings.hours_override === 'open' ? 'selected' : ''}>Force Open</option>
               <option value="closed" ${storeSettings.hours_override === 'closed' ? 'selected' : ''}>Force Closed</option>
             </select>
@@ -1686,10 +1687,21 @@ function renderOwnerTabBody() {
     const dayMap = {};
     realizedOrders.forEach(o => {
       const dk = new Date(o.created_at).toISOString().slice(0, 10);
-      dayMap[dk] = (dayMap[dk] || 0) + getOrderRealizedSales(o);
+      if (!dayMap[dk]) dayMap[dk] = { sales: 0, count: 0 };
+      dayMap[dk].sales += getOrderRealizedSales(o);
+      dayMap[dk].count += 1;
     });
-    const dayKeys = Object.keys(dayMap).sort().slice(-12);
-    const maxDayVal = Math.max(1, ...dayKeys.map(k => dayMap[k]));
+    const dayKeys = Object.keys(dayMap).sort().slice(-14);
+    const maxDayVal = Math.max(1, ...dayKeys.map(k => dayMap[k].sales));
+    const dailyAvg = dayKeys.length ? Math.round(dayKeys.reduce((s, k) => s + dayMap[k].sales, 0) / dayKeys.length) : 0;
+    const bestDayKey = dayKeys.length ? dayKeys.reduce((best, k) => (dayMap[k].sales > dayMap[best].sales ? k : best), dayKeys[0]) : null;
+    const formatChartDay = (isoDate) => {
+      const d = new Date(`${isoDate}T12:00:00`);
+      const wd = d.toLocaleDateString('en-US', { weekday: 'short' });
+      const md = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+      return { wd, md };
+    };
+    const formatShortRs = (n) => n >= 100000 ? `${(n / 100000).toFixed(1)}L` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(Math.round(n));
 
     const rangeMap = { today: 'Today', '7d': 'Last 7 Days', '1m': 'Last 30 Days', '3m': 'Last 3 Months', all: 'All Time', custom: `${customStartDate} to ${customEndDate}` };
 
@@ -1743,17 +1755,50 @@ function renderOwnerTabBody() {
         All <strong>Rider Credits</strong> (${riderCreditExcludedCount} orders in period) are excluded from both Sales and Rider Commission (paid or unpaid).
       </div>
 
-      <div class="analytics-card">
+      <div class="analytics-card kb-trend-card">
         <div class="analytics-card-title">
           <span><i class="fa-solid fa-chart-column"></i> Daily Realized Sales Trend</span>
-          <span style="font-size:0.76rem; color:var(--text-muted);">Delivery Fees: ${formatRs(deliveryRevenue)} · Rider Tips: ${formatRs(tipsTotal)}</span>
+          <span class="kb-trend-legend">
+            <span>Delivery: <strong>${formatRs(deliveryRevenue)}</strong></span>
+            <span>Tips: <strong>${formatRs(tipsTotal)}</strong></span>
+          </span>
         </div>
-        ${dayKeys.length === 0 ? `<div class="empty-state" style="padding:18px;">No realized sales in this range yet.</div>` : `
-          <div class="daily-chart">
-            ${dayKeys.map(k => {
-              const v = dayMap[k];
-              return `<div class="daily-col"><span class="daily-val">${v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v}</span><div class="daily-bar" style="height:${Math.max(8, Math.round((v / maxDayVal) * 100))}%;"></div><span class="daily-lbl">${k.slice(5)}</span></div>`;
-            }).join('')}
+        ${dayKeys.length === 0 ? `<div class="empty-state" style="padding:20px;">No realized sales in this range yet.</div>` : `
+          <div class="kb-trend-summary">
+            <div class="kb-ts-pill"><span>Period Total</span><strong>${formatRs(periodRevenue)}</strong></div>
+            <div class="kb-ts-pill"><span>Daily Average</span><strong>${formatRs(dailyAvg)}/day</strong></div>
+            <div class="kb-ts-pill"><span>Best Day</span><strong>${bestDayKey ? `${formatChartDay(bestDayKey).md} (${formatRs(dayMap[bestDayKey].sales)})` : '-'}</strong></div>
+            <div class="kb-ts-pill"><span>Paid Orders</span><strong>${realizedOrders.length} orders</strong></div>
+          </div>
+
+          <div class="kb-chart-shell">
+            <div class="kb-chart-yaxis" aria-hidden="true">
+              <span>${formatShortRs(maxDayVal)}</span>
+              <span>${formatShortRs(Math.round(maxDayVal / 2))}</span>
+              <span>0</span>
+            </div>
+            <div class="kb-chart-plot">
+              <div class="kb-chart-gridlines" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="kb-chart-bars">
+                ${dayKeys.map(k => {
+                  const row = dayMap[k];
+                  const pct = Math.max(8, Math.round((row.sales / maxDayVal) * 100));
+                  const lbl = formatChartDay(k);
+                  const isBest = k === bestDayKey;
+                  return `
+                    <div class="kb-bar-col ${isBest ? 'is-best' : ''}" title="${lbl.wd}, ${lbl.md}: ${formatRs(row.sales)} from ${row.count} order${row.count > 1 ? 's' : ''}">
+                      <span class="kb-bar-amt">${formatRs(row.sales)}</span>
+                      <div class="kb-bar-track">
+                        <div class="kb-bar-fill" style="height:${pct}%;"></div>
+                      </div>
+                      <span class="kb-bar-ord">${row.count} ord</span>
+                      <span class="kb-bar-day">${lbl.wd}</span>
+                      <span class="kb-bar-date">${lbl.md}</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
           </div>
         `}
       </div>
@@ -1860,11 +1905,20 @@ function renderOwnerTabBody() {
     const ownerCollected = allCredits.filter(o => o.credit_type === 'owner_credit').reduce((s, o) => s + Math.min(Number(o.total || 0), Number(o.credit_paid_amount || 0)), 0);
 
     const q = (ownerCreditSearch || '').trim().toLowerCase();
+    // Rider-wise Credit Summary (shows clearly WHICH rider gave how much credit)
+    const riderCreditSummary = riders.map(r => {
+      const rCreds = allCredits.filter(o => o.credit_type === 'rider_credit' && o.rider_id === r.id);
+      const pending = rCreds.reduce((s, o) => s + getOrderCreditBalance(o), 0);
+      const overdue = rCreds.filter(o => isCreditOverdue(o)).reduce((s, o) => s + getOrderCreditBalance(o), 0);
+      return { rider: r, count: rCreds.length, pending, overdue };
+    }).filter(x => x.count > 0);
+
     const list = allCredits.filter(o => {
       if (ownerCreditFilter === 'owner' && o.credit_type !== 'owner_credit') return false;
       if (ownerCreditFilter === 'rider' && o.credit_type !== 'rider_credit') return false;
       if (ownerCreditFilter === 'overdue' && !isCreditOverdue(o)) return false;
       if (ownerCreditFilter === 'settled' && !['paid', 'deducted_from_salary'].includes(o.credit_status)) return false;
+      if (ownerCreditRiderFilter !== 'all' && o.rider_id !== ownerCreditRiderFilter) return false;
       if (q) {
         const riderObj = riders.find(r => r.id === o.rider_id);
         const hay = `${o.order_code} ${o.credit_party_name || ''} ${o.customer_name || ''} ${o.credit_party_phone || ''} ${o.customer_phone || ''} ${riderObj?.full_name || ''}`.toLowerCase();
@@ -1917,10 +1971,33 @@ function renderOwnerTabBody() {
         </div>
       </div>
 
+      ${riderCreditSummary.length > 0 ? `
+        <div class="order-card" style="margin-bottom:14px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <strong style="font-size:0.86rem; color:var(--cream);"><i class="fa-solid fa-motorcycle" style="color:var(--crimson);"></i> Rider-Wise Credit Orders (Click a rider to filter)</strong>
+            ${ownerCreditRiderFilter !== 'all' ? `<button type="button" class="btn btn-ghost btn-sm" onclick="ownerCreditRiderFilter='all'; renderOwnerTabBody()">Show All Riders</button>` : ''}
+          </div>
+          <div class="kb-rider-credit-strip">
+            ${riderCreditSummary.map(item => `
+              <button type="button" class="kb-rc-chip ${ownerCreditRiderFilter === item.rider.id ? 'active' : ''}" onclick="ownerCreditRiderFilter = ownerCreditRiderFilter === '${item.rider.id}' ? 'all' : '${item.rider.id}'; ownerCreditFilter='rider'; renderOwnerTabBody()">
+                <div class="kb-rc-top">
+                  <strong>${escapeHtml(item.rider.full_name)}</strong>
+                  <span>${item.count} order${item.count > 1 ? 's' : ''}</span>
+                </div>
+                <div class="kb-rc-sub">
+                  Pending: <strong style="color:${item.pending > 0 ? '#b45309' : 'var(--open-text)'};">${formatRs(item.pending)}</strong>
+                  ${item.overdue > 0 ? ` · <span style="color:var(--closed); font-weight:700;">Overdue: ${formatRs(item.overdue)}</span>` : ''}
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
       <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
         <div class="chip-row" style="margin:0;">
-          <button class="chip ${ownerCreditFilter === 'all' ? 'active' : ''}" onclick="ownerCreditFilter='all'; renderOwnerTabBody()">All (${allCredits.length})</button>
-          <button class="chip ${ownerCreditFilter === 'owner' ? 'active' : ''}" onclick="ownerCreditFilter='owner'; renderOwnerTabBody()">Owner Credit</button>
+          <button class="chip ${ownerCreditFilter === 'all' && ownerCreditRiderFilter === 'all' ? 'active' : ''}" onclick="ownerCreditFilter='all'; ownerCreditRiderFilter='all'; renderOwnerTabBody()">All (${allCredits.length})</button>
+          <button class="chip ${ownerCreditFilter === 'owner' ? 'active' : ''}" onclick="ownerCreditFilter='owner'; ownerCreditRiderFilter='all'; renderOwnerTabBody()">Owner Credit</button>
           <button class="chip ${ownerCreditFilter === 'rider' ? 'active' : ''}" onclick="ownerCreditFilter='rider'; renderOwnerTabBody()">Rider Credit</button>
           <button class="chip ${ownerCreditFilter === 'overdue' ? 'active' : ''}" onclick="ownerCreditFilter='overdue'; renderOwnerTabBody()">Overdue</button>
           <button class="chip ${ownerCreditFilter === 'settled' ? 'active' : ''}" onclick="ownerCreditFilter='settled'; renderOwnerTabBody()">Settled</button>
@@ -1939,6 +2016,7 @@ function renderOwnerTabBody() {
             const overdue = isCreditOverdue(o);
             const riderObj = riders.find(r => r.id === o.rider_id);
             const isRiderCred = o.credit_type === 'rider_credit';
+            const ownerName = storeSettings.owner_display_name || currentUser?.user_metadata?.full_name || 'Owner';
             return `
               <div class="order-card" style="margin-bottom:10px; ${overdue ? 'border-color:var(--closed);' : ''}">
                 <div class="order-head">
@@ -1946,7 +2024,11 @@ function renderOwnerTabBody() {
                     <strong style="color:var(--crimson);">${escapeHtml(o.order_code)}</strong>
                     <span class="pay-verify-pill ${isRiderCred ? 'unpaid' : 'pending'}">
                       <i class="fa-solid ${isRiderCred ? 'fa-motorcycle' : 'fa-crown'}"></i>
-                      ${isRiderCred ? `Rider Credit${riderObj ? ` · ${escapeHtml(riderObj.full_name)}` : ''}` : 'Owner Credit (Udharo)'}
+                      ${isRiderCred ? `Rider Credit` : 'Owner Credit (Udharo)'}
+                    </span>
+                    <span class="kb-given-by-pill">
+                      <i class="fa-solid ${isRiderCred ? 'fa-id-badge' : 'fa-user-tie'}"></i>
+                      Given by: <strong>${escapeHtml(isRiderCred ? (riderObj ? riderObj.full_name : 'Assigned Rider') : ownerName)}</strong>${isRiderCred && riderObj?.phone ? ` (${escapeHtml(riderObj.phone)})` : ''}
                     </span>
                     <span class="pay-verify-pill ${o.credit_status === 'paid' ? 'verified' : (overdue ? 'unpaid' : 'pending')}">
                       ${escapeHtml(formatCreditDueCountdown(o))}
@@ -3949,9 +4031,15 @@ function openConvertToCreditModal(orderId) {
       </div>
       <div class="form-group">
         <label class="form-label">Credit Type</label>
-        <select id="convCredType" class="form-select">
+        <select id="convCredType" class="form-select" onchange="document.getElementById('convCredRiderWrap')?.classList.toggle('hidden', this.value !== 'rider_credit')">
           <option value="owner_credit">Owner Credit (Udharo)</option>
-          ${o.rider_id ? `<option value="rider_credit">Rider Credit (Assigned Rider)</option>` : ''}
+          ${riders.length > 0 ? `<option value="rider_credit">Rider Credit (Assign Responsible Rider)</option>` : ''}
+        </select>
+      </div>
+      <div id="convCredRiderWrap" class="form-group hidden">
+        <label class="form-label">Which Rider Gave This Credit? <span class="req">*</span></label>
+        <select id="convCredRiderId" class="form-select">
+          ${riders.map(r => `<option value="${r.id}" ${o.rider_id === r.id ? 'selected' : ''}>${escapeHtml(r.full_name)} (${escapeHtml(r.phone)})</option>`).join('')}
         </select>
       </div>
       <div class="form-grid two-col">
@@ -3983,11 +4071,13 @@ async function submitConvertToCredit(e, orderId) {
   const btn = document.getElementById('convCredBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
   try {
+    const cType = document.getElementById('convCredType').value;
     await callKhanteBusiness({
       action: 'owner_manage_credit',
       sub_action: 'convert_to_credit',
       order_id: orderId,
-      credit_type: document.getElementById('convCredType').value,
+      credit_type: cType,
+      rider_id: cType === 'rider_credit' ? (document.getElementById('convCredRiderId')?.value || '') : '',
       party_name: document.getElementById('convCredParty').value.trim(),
       party_phone: document.getElementById('convCredPhone').value.trim(),
       credit_due_at: `${document.getElementById('convCredDue').value}T23:59:59`,

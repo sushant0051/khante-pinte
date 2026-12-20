@@ -8240,8 +8240,306 @@ body.has-floating-cart .kp-santa-wa-btn {
 /* ==========================================================================
    KAROBAR-INSPIRED CLEAN OWNER WORKSPACE, CREDIT LEDGER & FINANCIAL CARDS
    ========================================================================== */
+.owner-full-container {
+  max-width: 100% !important;
+  width: 100%;
+  padding-left: 16px !important;
+  padding-right: 16px !important;
+}
+
+@media (min-width: 768px) {
+  .owner-full-container {
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
+}
+
+@media (min-width: 1200px) {
+  .owner-full-container {
+    padding-left: 30px !important;
+    padding-right: 30px !important;
+  }
+}
+
 .owner-workspace-container {
-  max-width: 1320px !important;
+  max-width: 100% !important;
+}
+
+/* Crisp Clean Typography & Tabular Numerals for Financial Figures */
+.kb-workspace,
+.kb-workspace button,
+.kb-workspace input,
+.kb-workspace select {
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.kb-kpi-val,
+.kb-fin-val,
+.kb-ts-pill strong,
+.kb-bar-amt,
+.kb-mini-stat strong,
+.kpi-val {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.kb-biz-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  overflow: hidden;
+  background-color: #ffffff;
+  border: 2px solid var(--crimson);
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.kb-biz-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 50%;
+  display: block;
+}
+
+/* Rider Attribution Badge & Rider-Wise Credit Strip */
+.kb-given-by-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--cream);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.kb-given-by-pill i {
+  color: var(--crimson);
+}
+
+.kb-rider-credit-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.kb-rc-chip {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.14s, background-color 0.14s;
+}
+
+.kb-rc-chip:hover {
+  border-color: var(--crimson);
+}
+
+.kb-rc-chip.active {
+  border-color: var(--crimson);
+  background-color: var(--crimson-soft);
+}
+
+.kb-rc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--cream);
+}
+
+.kb-rc-top span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.kb-rc-sub {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+/* Upgraded Daily Realized Sales Trend Chart (Easy to Read at a Glance) */
+.kb-trend-card {
+  margin-bottom: 14px;
+}
+
+.kb-trend-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.kb-trend-summary {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+@media (min-width: 768px) {
+  .kb-trend-summary {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.kb-ts-pill {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kb-ts-pill span {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.kb-ts-pill strong {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--cream);
+}
+
+.kb-chart-shell {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+  padding-top: 6px;
+}
+
+.kb-chart-yaxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 20px 4px 44px 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-chart-plot {
+  position: relative;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.kb-chart-gridlines {
+  position: absolute;
+  top: 22px;
+  left: 0;
+  right: 0;
+  bottom: 46px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.kb-chart-gridlines span {
+  display: block;
+  width: 100%;
+  border-top: 1px dashed var(--border);
+}
+
+.kb-chart-bars {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  min-width: max-content;
+  width: 100%;
+  justify-content: space-around;
+}
+
+.kb-bar-col {
+  flex: 1;
+  min-width: 58px;
+  max-width: 86px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.kb-bar-amt {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--cream);
+  white-space: nowrap;
+}
+
+.kb-bar-track {
+  width: 100%;
+  max-width: 34px;
+  height: 132px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.kb-bar-fill {
+  width: 100%;
+  border-radius: 7px 7px 3px 3px;
+  background: linear-gradient(180deg, var(--crimson) 0%, #9b3a3c 100%);
+  transition: height 0.25s ease, opacity 0.15s ease;
+}
+
+.kb-bar-col.is-best .kb-bar-fill {
+  background: linear-gradient(180deg, #15803d 0%, #22c55e 100%);
+}
+
+.kb-bar-col:hover .kb-bar-fill {
+  opacity: 0.88;
+}
+
+.kb-bar-ord {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--crimson);
+  background-color: var(--crimson-soft);
+  padding: 1px 6px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
+.kb-bar-col.is-best .kb-bar-ord {
+  color: var(--open-text);
+  background-color: var(--open-bg);
+}
+
+.kb-bar-day {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--cream);
+  line-height: 1.1;
+}
+
+.kb-bar-date {
+  font-size: 0.64rem;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .kb-user-pill {

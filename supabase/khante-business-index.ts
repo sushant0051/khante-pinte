@@ -237,12 +237,20 @@ Deno.serve(async (req: Request) => {
         const partyName = String(body.party_name || ord.customer_name || "").trim().slice(0, 100);
         const partyPhone = String(body.party_phone || ord.customer_phone || "").trim().slice(0, 30);
         const creditNote = String(body.note || "").trim().slice(0, 300);
+        const explicitRiderId = String(body.rider_id || "").trim();
+        const targetRiderId = cType === "rider_credit" ? (explicitRiderId || ord.rider_id || null) : ord.rider_id;
+        let riderLabel = "Rider Credit";
+        if (cType === "rider_credit" && targetRiderId) {
+          const { data: rObj } = await admin.from("riders").select("full_name").eq("id", targetRiderId).maybeSingle();
+          if (rObj?.full_name) riderLabel = `Rider Credit (${rObj.full_name})`;
+        }
 
         const { data: updated, error: uErr } = await admin
           .from("orders")
           .update({
+            rider_id: targetRiderId,
             payment_method: cType,
-            payment_detail: cType === "rider_credit" ? "Rider Credit" : "Owner Credit (Udharo)",
+            payment_detail: cType === "rider_credit" ? riderLabel : "Owner Credit (Udharo)",
             payment_paid: false,
             payment_status: "credit_unpaid",
             credit_type: cType,

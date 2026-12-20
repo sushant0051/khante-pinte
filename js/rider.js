@@ -530,6 +530,7 @@ function renderRiderTabBody(assignedActive, assignedDone) {
           <label class="form-label">Payment Method</label>
           <select id="riderSelfPay" class="form-select">
             <option value="rider_deduct">Rider Staff Account</option>
+            <option value="rider_credit">Rider Credit (${riderCreditDueDays}d Limit — Excl. Sales &amp; Commission)</option>
             <option value="esewa">eSewa</option>
             <option value="khalti">Khalti</option>
             <option value="mobile_bank">Fonepay (Any Mobile Banking)</option>
@@ -857,41 +858,59 @@ async function submitRiderSelfOrder(e) {
   });
   const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
   const payMethod = document.getElementById('riderSelfPay').value;
+  const isRiderCredit = payMethod === 'rider_credit';
   const orderCode = await kpGenerateOrderCode();
+  const custName = document.getElementById('riderSelfName').value.trim();
+  const custPhone = document.getElementById('riderSelfPhone').value.trim() || riderProfile.phone;
+  const noteVal = document.getElementById('riderSelfNote').value.trim();
+  const dueIso = isRiderCredit ? new Date(Date.now() + riderCreditDueDays * 86400000).toISOString() : null;
 
   const { error } = await sb.from('orders').insert({
     order_code: orderCode,
     user_id: currentUser.id,
     source: 'rider_self',
-    placed_by_label: 'Rider Self Order',
-    customer_name: document.getElementById('riderSelfName').value.trim(),
-    customer_phone: riderProfile.phone,
+    placed_by_label: isRiderCredit ? `Rider Credit (${riderProfile.full_name})` : 'Rider Self Order',
+    customer_name: custName,
+    customer_phone: custPhone,
     is_guest: false,
     location_address: document.getElementById('riderSelfAddress').value.trim(),
-    lat: 27.7172,
-    lng: 85.3240,
+    lat: 26.5294,
+    lng: 87.2799,
     landmark: '',
-    location_note: document.getElementById('riderSelfNote').value.trim(),
+    location_note: noteVal,
     payment_method: payMethod,
-    payment_detail: paymentLabel(payMethod),
-    payment_paid: payMethod !== 'cod',
+    payment_detail: isRiderCredit ? `Rider Credit (${riderProfile.full_name})` : paymentLabel(payMethod),
+    payment_paid: !isRiderCredit && payMethod !== 'cod',
+    payment_status: isRiderCredit ? 'credit_unpaid' : (payMethod === 'cod' ? 'cod' : 'verified'),
+    credit_type: isRiderCredit ? 'rider_credit' : 'none',
+    credit_status: isRiderCredit ? 'unpaid' : 'none',
+    credit_party_name: isRiderCredit ? custName : null,
+    credit_party_phone: isRiderCredit ? custPhone : null,
+    credit_paid_amount: 0,
+    credit_due_at: dueIso,
+    credit_note: isRiderCredit ? noteVal : null,
     items,
     subtotal,
     delivery_fee: 0,
     discount: 0,
     total: subtotal,
-    status: 'assigned',
+    status: isRiderCredit ? 'delivered' : 'assigned',
     rider_id: riderProfile.id,
-    eta: '20 mins',
+    eta: isRiderCredit ? 'Delivered' : '20 mins',
     is_preorder: false
   });
 
   if (error) return showToast(error.message, 'error');
   riderSelfCart = {};
-  riderTab = 'parcels';
+  riderTab = isRiderCredit ? 'credits' : 'parcels';
   await loadRiderData();
   renderRiderPortal();
-  showToast(`Rider Self Order ${orderCode} placed!`, 'success');
+  showToast(
+    isRiderCredit
+      ? `Rider Credit ${orderCode} recorded (visible to Owner, ${riderCreditDueDays}d limit).`
+      : `Rider Self Order ${orderCode} placed!`,
+    'success'
+  );
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
