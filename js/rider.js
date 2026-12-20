@@ -280,9 +280,12 @@ function renderRiderPortal() {
 
       <div class="kpi-grid">
         <div class="kpi-box"><div class="kpi-label">Active Parcels</div><div class="kpi-val">${assignedActive.length}</div></div>
-        <div class="kpi-box"><div class="kpi-label">Unpaid Cycle Drops</div><div class="kpi-val">${pay.monthlyDeliveries}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Eligible Cycle Drops</div><div class="kpi-val">${pay.monthlyDeliveries}</div></div>
         <div class="kpi-box"><div class="kpi-label">Cycle Tips (100%)</div><div class="kpi-val" style="color:var(--open-text);">${formatRs(pay.tipsTotal)}</div></div>
-        <div class="kpi-box"><div class="kpi-label">Payable Now</div><div class="kpi-val" style="color:var(--crimson);">${formatRs(pay.totalPayout)}</div></div>
+        <div class="kpi-box" style="border-color:var(--crimson); background:var(--crimson-soft);">
+          <div class="kpi-label" style="color:var(--crimson); font-weight:700;">Total Money To Get Paid (${payLabel})</div>
+          <div class="kpi-val" style="color:var(--crimson);">${formatRs(pay.totalPayout)}</div>
+        </div>
       </div>
 
       <!-- CURRENT UNPAID SALARY & COMMISSION JOURNEY -->
@@ -477,8 +480,9 @@ function renderRiderTabBody(assignedActive, assignedDone) {
     const selfCats = getRiderSelfCategories();
     body.innerHTML = `
       <form onsubmit="submitRiderSelfOrder(event)" class="form-grid">
-        <div class="note-box">
-          <strong>Rider Self Order:</strong> Order food or drinks for yourself directly from the Rider Portal.
+        <div class="note-box" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <span><strong>Rider Self Order (For Customer or Self):</strong> Add customer full name, phone, location &amp; payment method.</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="fillRiderSelfOwnDetails()"><i class="fa-solid fa-user"></i> Fill My Own Details</button>
         </div>
 
         <div>
@@ -506,40 +510,50 @@ function renderRiderTabBody(assignedActive, assignedDone) {
 
         <div class="form-grid two-col">
           <div class="form-group">
-            <label class="form-label">Name <span class="req">*</span></label>
-            <input type="text" id="riderSelfName" class="form-input" value="${escapeHtml(riderProfile.full_name)} (Rider)" required />
+            <label class="form-label">Customer Full Name <span class="req">*</span></label>
+            <input type="text" id="riderSelfName" class="form-input" placeholder="Enter customer full name" required />
           </div>
           <div class="form-group">
-            <label class="form-label">Phone Number <span class="req">*</span></label>
-            <input type="tel" id="riderSelfPhone" class="form-input" value="${escapeHtml(riderProfile.phone)}" required />
+            <label class="form-label">Customer Phone Number <span class="req">*</span></label>
+            <input type="tel" id="riderSelfPhone" class="form-input" placeholder="98XXXXXXXX" required />
           </div>
         </div>
 
         <div class="form-grid two-col">
           <div class="form-group">
-            <label class="form-label">Pickup / Delivery Location <span class="req">*</span></label>
-            <input type="text" id="riderSelfAddress" class="form-input" value="Rider Counter • ${escapeHtml(riderProfile.zone)}" required />
+            <label class="form-label">Delivery Location / Area <span class="req">*</span></label>
+            <input type="text" id="riderSelfAddress" class="form-input" placeholder="e.g. Shanti Chowk, Buspark, Biratnagar" required />
           </div>
           <div class="form-group">
-            <label class="form-label">Additional Details / Note</label>
-            <input type="text" id="riderSelfNote" class="form-input" placeholder="Extra instructions" />
+            <label class="form-label">Delivery Charge</label>
+            <select id="riderSelfDeliveryFee" class="form-select" onchange="refreshRiderSelfTotalUI()">
+              <option value="0">Free / No Delivery Charge (Rs. 0)</option>
+              <option value="100">Short Ride — Rs. 100</option>
+              <option value="150">Long Ride — Rs. 150</option>
+            </select>
           </div>
         </div>
 
-        <div class="form-group">
-          <label class="form-label">Payment Method</label>
-          <select id="riderSelfPay" class="form-select">
-            <option value="rider_deduct">Rider Staff Account</option>
-            <option value="rider_credit">Rider Credit (${riderCreditDueDays}d Limit — Excl. Sales &amp; Commission)</option>
-            <option value="esewa">eSewa</option>
-            <option value="khalti">Khalti</option>
-            <option value="mobile_bank">Fonepay (Any Mobile Banking)</option>
-            <option value="cod">Cash</option>
-          </select>
+        <div class="form-grid two-col">
+          <div class="form-group">
+            <label class="form-label">Payment Method <span class="req">*</span></label>
+            <select id="riderSelfPay" class="form-select">
+              <option value="cod">Cash on Delivery</option>
+              <option value="rider_credit">Credit (Rider Credit · ${riderCreditDueDays}d Limit — Excl. Sales &amp; Commission)</option>
+              <option value="mobile_bank">Fonepay (Any Mobile Banking)</option>
+              <option value="esewa">eSewa</option>
+              <option value="khalti">Khalti</option>
+              <option value="rider_deduct">Rider Staff Account</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Landmark / Additional Note</label>
+            <input type="text" id="riderSelfNote" class="form-input" placeholder="Landmark or delivery note" />
+          </div>
         </div>
 
         <button type="submit" id="riderSelfSubmitBtn" class="btn btn-primary btn-block">
-          Place Rider Self Order (${formatRs(subtotal)})
+          Place Order (${formatRs(subtotal)})
         </button>
       </form>
     `;
@@ -828,6 +842,33 @@ function calcRiderSelfTotal() {
   }, 0);
 }
 
+function fillRiderSelfOwnDetails() {
+  if (!riderProfile) return;
+  const n = document.getElementById('riderSelfName');
+  const p = document.getElementById('riderSelfPhone');
+  const a = document.getElementById('riderSelfAddress');
+  if (n) n.value = `${riderProfile.full_name} (Rider)`;
+  if (p) p.value = riderProfile.phone || '';
+  if (a) a.value = `Rider Counter • ${riderProfile.zone || 'Biratnagar'}`;
+}
+
+function getRiderSelfDeliveryFee() {
+  return Math.max(0, Number(document.getElementById('riderSelfDeliveryFee')?.value || 0));
+}
+
+function refreshRiderSelfTotalUI() {
+  const subtotal = calcRiderSelfTotal();
+  const fee = getRiderSelfDeliveryFee();
+  const grand = subtotal + fee;
+  const selCount = Object.values(riderSelfCart).reduce((s, q) => s + Number(q || 0), 0);
+  const cEl = document.getElementById('riderSelfCountLabel');
+  if (cEl) cEl.textContent = selCount;
+  const lEl = document.getElementById('riderSelfTotalLabel');
+  if (lEl) lEl.textContent = formatRs(grand);
+  const bEl = document.getElementById('riderSelfSubmitBtn');
+  if (bEl) bEl.textContent = `Place Order (${formatRs(grand)})`;
+}
+
 function updateRiderSelfCart(itemId, delta) {
   const next = Math.max(0, (riderSelfCart[itemId] || 0) + delta);
   if (next <= 0) delete riderSelfCart[itemId];
@@ -837,14 +878,7 @@ function updateRiderSelfCart(itemId, delta) {
   if (qEl) qEl.textContent = next;
   const cardEl = document.getElementById(`riderSelfCard_${itemId}`);
   if (cardEl) cardEl.classList.toggle('is-selected', next > 0);
-  const total = calcRiderSelfTotal();
-  const selCount = Object.values(riderSelfCart).reduce((s, q) => s + Number(q || 0), 0);
-  const cEl = document.getElementById('riderSelfCountLabel');
-  if (cEl) cEl.textContent = selCount;
-  const lEl = document.getElementById('riderSelfTotalLabel');
-  if (lEl) lEl.textContent = formatRs(total);
-  const bEl = document.getElementById('riderSelfSubmitBtn');
-  if (bEl) bEl.textContent = `Place Rider Self Order (${formatRs(total)})`;
+  refreshRiderSelfTotalUI();
 }
 
 async function submitRiderSelfOrder(e) {
@@ -857,11 +891,13 @@ async function submitRiderSelfOrder(e) {
     return { id: m.id, name: m.name, price: getEffectivePrice(m), qty };
   });
   const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+  const deliveryFee = getRiderSelfDeliveryFee();
+  const grandTotal = subtotal + deliveryFee;
   const payMethod = document.getElementById('riderSelfPay').value;
   const isRiderCredit = payMethod === 'rider_credit';
   const orderCode = await kpGenerateOrderCode();
   const custName = document.getElementById('riderSelfName').value.trim();
-  const custPhone = document.getElementById('riderSelfPhone').value.trim() || riderProfile.phone;
+  const custPhone = normalizeNepalPhoneClient(document.getElementById('riderSelfPhone').value.trim()) || document.getElementById('riderSelfPhone').value.trim() || riderProfile.phone;
   const noteVal = document.getElementById('riderSelfNote').value.trim();
   const dueIso = isRiderCredit ? new Date(Date.now() + riderCreditDueDays * 86400000).toISOString() : null;
 
@@ -869,7 +905,7 @@ async function submitRiderSelfOrder(e) {
     order_code: orderCode,
     user_id: currentUser.id,
     source: 'rider_self',
-    placed_by_label: isRiderCredit ? `Rider Credit (${riderProfile.full_name})` : 'Rider Self Order',
+    placed_by_label: isRiderCredit ? `Rider Credit (${riderProfile.full_name})` : `Rider Order (${riderProfile.full_name})`,
     customer_name: custName,
     customer_phone: custPhone,
     is_guest: false,
@@ -891,9 +927,10 @@ async function submitRiderSelfOrder(e) {
     credit_note: isRiderCredit ? noteVal : null,
     items,
     subtotal,
-    delivery_fee: 0,
+    delivery_fee: deliveryFee,
+    delivery_ride_type: deliveryFee >= 150 ? 'long' : 'short',
     discount: 0,
-    total: subtotal,
+    total: grandTotal,
     status: isRiderCredit ? 'delivered' : 'assigned',
     rider_id: riderProfile.id,
     eta: isRiderCredit ? 'Delivered' : '20 mins',
@@ -908,7 +945,7 @@ async function submitRiderSelfOrder(e) {
   showToast(
     isRiderCredit
       ? `Rider Credit ${orderCode} recorded (visible to Owner, ${riderCreditDueDays}d limit).`
-      : `Rider Self Order ${orderCode} placed!`,
+      : `Order ${orderCode} placed for ${custName}!`,
     'success'
   );
 }

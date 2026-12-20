@@ -2900,7 +2900,10 @@ function renderOwnerTabBody() {
     const selfCats = getOwnerSelfCategories();
     body.innerHTML = `
       <form onsubmit="submitOwnerSelfOrder(event)" class="form-grid">
-        <div class="note-box"><strong>Owner Self Order / Walk-in / Phone Dispatch:</strong> Create an order and print KOT/Bill right away.</div>
+        <div class="note-box" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <span><strong>Owner Self Order / Customer Order Entry:</strong> Enter customer full name, phone, location, delivery fee &amp; payment method.</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="fillOwnerWalkinDetails()"><i class="fa-solid fa-store"></i> Walk-in Customer</button>
+        </div>
         <div>
           <div class="self-order-head">
             <label class="form-label" style="margin:0;">Select Items (<span id="ownerSelfCountLabel">${selCount}</span> selected · Total: <strong id="ownerSelfTotalLabel" style="color:var(--crimson);">${formatRs(subtotal)}</strong>)</label>
@@ -2924,29 +2927,64 @@ function renderOwnerTabBody() {
           </div>
         </div>
         <div class="form-grid two-col">
-          <input type="text" id="ownerSelfName" class="form-input" value="Owner Self Order" placeholder="Customer / Party Name" required />
-          <input type="tel" id="ownerSelfPhone" class="form-input" placeholder="98XXXXXXXX" required />
-          <input type="text" id="ownerSelfAddress" class="form-input" placeholder="Delivery address" required />
-          <input type="text" id="ownerSelfNote" class="form-input" placeholder="Landmark / Credit Note" />
-          <select id="ownerSelfPay" class="form-select" onchange="document.getElementById('ownerSelfCreditDueWrap')?.classList.toggle('hidden', this.value !== 'owner_credit')">
-            <option value="cod">Cash / Walk-in Paid</option>
-            <option value="esewa">eSewa</option>
-            <option value="khalti">Khalti</option>
-            <option value="mobile_bank">Fonepay (Any Mobile Banking)</option>
-            <option value="owner_credit">Owner Credit (Udharo — Not in Sales until Paid)</option>
-            <option value="owner_comp">Owner Self Account</option>
-          </select>
-          <select id="ownerSelfRider" class="form-select">
-            <option value="__OWNER__">👑 Owner Self Delivery (${escapeHtml(storeSettings.owner_display_name || 'Owner')})</option>
-            <option value="">-- Assign Later --</option>
-            ${riders.map(r => `<option value="${r.id}">${escapeHtml(r.full_name)}</option>`).join('')}
-          </select>
+          <div class="form-group">
+            <label class="form-label">Customer Full Name <span class="req">*</span></label>
+            <input type="text" id="ownerSelfName" class="form-input" placeholder="Enter customer full name" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Customer Phone Number <span class="req">*</span></label>
+            <input type="tel" id="ownerSelfPhone" class="form-input" placeholder="98XXXXXXXX" required />
+          </div>
         </div>
-        <div id="ownerSelfCreditDueWrap" class="form-group hidden" style="max-width:260px;">
-          <label class="form-label">Credit Due Date (Optional)</label>
-          <input type="date" id="ownerSelfCreditDue" class="form-input" value="${new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)}" />
+
+        <div class="form-grid two-col">
+          <div class="form-group">
+            <label class="form-label">Delivery Location / Area <span class="req">*</span></label>
+            <input type="text" id="ownerSelfAddress" class="form-input" placeholder="e.g. Buspark, Janapath, Biratnagar" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Delivery Charge</label>
+            <select id="ownerSelfDeliveryFee" class="form-select" onchange="refreshOwnerSelfTotalUI()">
+              <option value="0">Free / Walk-in (Rs. 0)</option>
+              <option value="${storeSettings.short_delivery_fee ?? 100}">Short Ride — ${formatRs(storeSettings.short_delivery_fee ?? 100)}</option>
+              <option value="${storeSettings.long_delivery_fee ?? 150}">Long Ride — ${formatRs(storeSettings.long_delivery_fee ?? 150)}</option>
+            </select>
+          </div>
         </div>
-        <button type="submit" id="ownerSelfSubmitBtn" class="btn btn-primary btn-block">Place Owner Self Order (${formatRs(subtotal)})</button>
+
+        <div class="form-grid two-col">
+          <div class="form-group">
+            <label class="form-label">Payment Method <span class="req">*</span></label>
+            <select id="ownerSelfPay" class="form-select" onchange="document.getElementById('ownerSelfCreditDueWrap')?.classList.toggle('hidden', this.value !== 'owner_credit')">
+              <option value="cod">Cash on Delivery</option>
+              <option value="owner_credit">Owner Credit (Udharo — Not in Sales until Paid)</option>
+              <option value="mobile_bank">Fonepay (Any Mobile Banking)</option>
+              <option value="esewa">eSewa</option>
+              <option value="khalti">Khalti</option>
+              <option value="owner_comp">Owner Self Account</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Delivery Assignment</label>
+            <select id="ownerSelfRider" class="form-select">
+              <option value="__OWNER__">👑 Owner Self Delivery (${escapeHtml(storeSettings.owner_display_name || 'Owner')})</option>
+              <option value="">-- Assign Later --</option>
+              ${riders.map(r => `<option value="${r.id}">${escapeHtml(r.full_name)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid two-col">
+          <div class="form-group">
+            <label class="form-label">Landmark / Additional Note</label>
+            <input type="text" id="ownerSelfNote" class="form-input" placeholder="Landmark, floor, or credit note" />
+          </div>
+          <div id="ownerSelfCreditDueWrap" class="form-group hidden">
+            <label class="form-label">Credit Due Date (Optional)</label>
+            <input type="date" id="ownerSelfCreditDue" class="form-input" value="${new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)}" />
+          </div>
+        </div>
+        <button type="submit" id="ownerSelfSubmitBtn" class="btn btn-primary btn-block">Place Customer Order (${formatRs(subtotal)})</button>
       </form>
     `;
   }
@@ -3905,6 +3943,32 @@ function calcOwnerSelfTotal() {
   }, 0);
 }
 
+function fillOwnerWalkinDetails() {
+  const n = document.getElementById('ownerSelfName');
+  const p = document.getElementById('ownerSelfPhone');
+  const a = document.getElementById('ownerSelfAddress');
+  if (n) n.value = 'Walk-in Customer';
+  if (p && !p.value.trim()) p.value = storeSettings.business_phone || '9822551213';
+  if (a) a.value = 'Khante Pinte Counter, Biratnagar';
+}
+
+function getOwnerSelfDeliveryFee() {
+  return Math.max(0, Number(document.getElementById('ownerSelfDeliveryFee')?.value || 0));
+}
+
+function refreshOwnerSelfTotalUI() {
+  const subtotal = calcOwnerSelfTotal();
+  const fee = getOwnerSelfDeliveryFee();
+  const grand = subtotal + fee;
+  const selCount = Object.values(ownerSelfCart).reduce((s, q) => s + Number(q || 0), 0);
+  const cEl = document.getElementById('ownerSelfCountLabel');
+  if (cEl) cEl.textContent = selCount;
+  const lEl = document.getElementById('ownerSelfTotalLabel');
+  if (lEl) lEl.textContent = formatRs(grand);
+  const bEl = document.getElementById('ownerSelfSubmitBtn');
+  if (bEl) bEl.textContent = `Place Customer Order (${formatRs(grand)})`;
+}
+
 function updateOwnerSelfCart(itemId, delta) {
   const next = Math.max(0, (ownerSelfCart[itemId] || 0) + delta);
   if (next <= 0) delete ownerSelfCart[itemId];
@@ -3913,14 +3977,7 @@ function updateOwnerSelfCart(itemId, delta) {
   if (qEl) qEl.textContent = next;
   const cardEl = document.getElementById(`ownerSelfCard_${itemId}`);
   if (cardEl) cardEl.classList.toggle('is-selected', next > 0);
-  const total = calcOwnerSelfTotal();
-  const selCount = Object.values(ownerSelfCart).reduce((s, q) => s + Number(q || 0), 0);
-  const cEl = document.getElementById('ownerSelfCountLabel');
-  if (cEl) cEl.textContent = selCount;
-  const lEl = document.getElementById('ownerSelfTotalLabel');
-  if (lEl) lEl.textContent = formatRs(total);
-  const bEl = document.getElementById('ownerSelfSubmitBtn');
-  if (bEl) bEl.textContent = `Place Owner Self Order (${formatRs(total)})`;
+  refreshOwnerSelfTotalUI();
 }
 
 async function submitOwnerSelfOrder(e) {
@@ -3932,6 +3989,8 @@ async function submitOwnerSelfOrder(e) {
     return { id: m.id, name: m.name, price: getEffectivePrice(m), qty };
   });
   const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+  const deliveryFee = getOwnerSelfDeliveryFee();
+  const grandTotal = subtotal + deliveryFee;
   const payMethod = document.getElementById('ownerSelfPay').value;
   const rawRiderVal = document.getElementById('ownerSelfRider').value || '';
   const isOwnerDelivery = rawRiderVal === '__OWNER__';
@@ -3951,7 +4010,7 @@ async function submitOwnerSelfOrder(e) {
     order_code: orderCode,
     user_id: currentUser.id,
     source: 'owner_self',
-    placed_by_label: isOwnerCredit ? 'Owner Credit Invoice' : 'Owner Self Order',
+    placed_by_label: isOwnerCredit ? 'Owner Credit Invoice' : 'Owner Order',
     customer_name: custName,
     customer_phone: custPhone,
     is_guest: false,
@@ -3973,9 +4032,9 @@ async function submitOwnerSelfOrder(e) {
     credit_note: isOwnerCredit ? noteVal : null,
     delivered_by_owner: isOwnerDelivery,
     delivered_by_name: isOwnerDelivery ? ownerDisplayName : null,
-    items, subtotal, delivery_fee: 0, delivery_ride_type: 'short', discount: 0, rider_tip: 0, total: subtotal,
+    items, subtotal, delivery_fee: deliveryFee, delivery_ride_type: deliveryFee >= Number(storeSettings.long_delivery_fee ?? 150) ? 'long' : 'short', discount: 0, rider_tip: 0, total: grandTotal,
     status: isOwnerDelivery ? 'delivered' : (riderId ? 'assigned' : 'confirmed'),
-    rider_id: riderId, eta: '20 mins', is_preorder: false
+    rider_id: riderId, eta: isOwnerDelivery ? 'Delivered' : '20 mins', is_preorder: false
   });
   if (error) return showToast(error.message, 'error');
   ownerSelfCart = {};
@@ -3984,8 +4043,8 @@ async function submitOwnerSelfOrder(e) {
   renderOwnerPortal();
   showToast(
     isOwnerCredit
-      ? `Credit Invoice ${orderCode} created (not added to Sales until paid).`
-      : `Owner Self Order ${orderCode} placed.`,
+      ? `Credit Invoice ${orderCode} created for ${custName} (not added to Sales until paid).`
+      : `Order ${orderCode} placed for ${custName}!`,
     'success'
   );
 }
