@@ -8237,6 +8237,408 @@ body.has-floating-cart .kp-santa-wa-btn {
   background-color: var(--crimson-soft);
 }
 
+/* ==========================================================================
+   KAROBAR-INSPIRED CLEAN OWNER WORKSPACE, CREDIT LEDGER & FINANCIAL CARDS
+   ========================================================================== */
+.owner-workspace-container {
+  max-width: 1320px !important;
+}
+
+.kb-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 11px 4px 5px;
+  border-radius: 99px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--cream);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.kb-user-pill.hidden {
+  display: none !important;
+}
+
+.kb-user-pill:hover {
+  border-color: var(--crimson);
+}
+
+.kb-user-av {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background-color: var(--crimson);
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kb-workspace {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.kb-sidebar {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .kb-workspace {
+    grid-template-columns: 224px minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .kb-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    position: sticky;
+    top: 74px;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 12px 10px;
+    box-shadow: 0 2px 10px rgba(24, 20, 18, 0.035);
+  }
+
+  .kb-mobile-tabs {
+    display: none !important;
+  }
+}
+
+.kb-biz-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.kb-biz-av {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background-color: var(--crimson);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kb-biz-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kb-biz-meta strong {
+  font-size: 0.86rem;
+  color: var(--cream);
+  line-height: 1.15;
+}
+
+.kb-biz-meta span {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kb-nav-section {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  padding: 10px 10px 4px;
+}
+
+.kb-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s;
+}
+
+.kb-nav-item i {
+  width: 17px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.kb-nav-item:hover {
+  background-color: var(--surface-2);
+  color: var(--cream);
+}
+
+.kb-nav-item.active {
+  background-color: var(--crimson-soft);
+  color: var(--crimson);
+  font-weight: 700;
+}
+
+.kb-nav-item.active i {
+  color: var(--crimson);
+}
+
+.kb-nav-item.danger {
+  color: var(--closed);
+}
+
+.kb-nav-item.danger i {
+  color: var(--closed);
+}
+
+.kb-nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background-color: var(--crimson);
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kb-nav-badge.warn {
+  background-color: #d97706;
+}
+
+.kb-nav-count {
+  margin-left: auto;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.kb-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kb-topbar {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 2px 10px rgba(24, 20, 18, 0.03);
+}
+
+.kb-page-title {
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: var(--cream);
+  line-height: 1.2;
+}
+
+.kb-page-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.kb-quick-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.kb-mini-sel {
+  width: auto !important;
+  padding: 6px 9px !important;
+  font-size: 0.78rem !important;
+  min-height: 32px;
+}
+
+.kb-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 768px) {
+  .kb-kpi-row {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.kb-kpi-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  transition: border-color 0.14s, transform 0.14s;
+}
+
+.kb-kpi-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.kb-kpi-lbl {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.kb-kpi-val {
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--cream);
+}
+
+.kb-body {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 15px 14px;
+  box-shadow: 0 2px 10px rgba(24, 20, 18, 0.03);
+}
+
+@media (min-width: 768px) {
+  .kb-body {
+    padding: 18px 20px;
+  }
+}
+
+/* Karobar Financial Summary Cards (Analytics & Credit) */
+.kb-fin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+@media (min-width: 900px) {
+  .kb-fin-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.kb-fin-card {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 3.5px solid var(--crimson);
+  border-radius: 13px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.kb-fin-card.green { border-left-color: #16a34a; }
+.kb-fin-card.amber { border-left-color: #d97706; }
+.kb-fin-card.red { border-left-color: #dc2626; }
+.kb-fin-card.blue { border-left-color: #2563eb; }
+
+.kb-fin-lbl {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kb-fin-val {
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--cream);
+}
+
+.kb-fin-card small {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.kb-mini-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.kb-mini-stat {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kb-mini-stat span {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.kb-mini-stat strong {
+  font-size: 0.88rem;
+  color: var(--cream);
+}
+
+.kb-badge-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background-color: var(--crimson-soft);
+  border: 1px solid var(--crimson);
+  color: var(--crimson);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
 .hm-mode-tag {
   margin-left: auto;
   margin-right: 4px;

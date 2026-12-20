@@ -2422,7 +2422,17 @@ function renderTrackedOrderResult() {
               <i class="fa-solid fa-phone"></i> ${escapeHtml(rider.phone)}
             </a>
           `
-          : `<div style="font-size:0.82rem; color:var(--text-muted);"><i class="fa-solid fa-motorcycle"></i> Waiting for Owner to assign a verified rider...</div>`
+          : order.delivered_by_owner
+            ? `
+              <div style="display:flex; align-items:center; gap:10px;">
+                <div class="avatar-circle" style="background:var(--crimson); color:#fff;"><i class="fa-solid fa-crown"></i></div>
+                <div>
+                  <div style="font-weight:700;">${escapeHtml(order.delivered_by_name || 'Khante Pinte Owner')}</div>
+                  <div style="font-size:0.75rem; color:var(--text-muted);">Owner Direct Delivery</div>
+                </div>
+              </div>
+            `
+            : `<div style="font-size:0.82rem; color:var(--text-muted);"><i class="fa-solid fa-motorcycle"></i> Waiting for Owner to assign delivery...</div>`
         }
       </div>
 

@@ -124,6 +124,78 @@ async function callKhanteApi(payload) {
   return data;
 }
 
+const KHANTE_BUSINESS_URL = `${SUPABASE_URL}/functions/v1/khante-business`;
+
+async function callKhanteBusiness(payload) {
+  const { data: { session } } = await sb.auth.getSession();
+  const headers = {
+    'Content-Type': 'application/json',
+    'apikey': SUPABASE_PUBLISHABLE_KEY
+  };
+  if (session?.access_token) {
+    headers['Authorization'] = `Bearer ${session.access_token}`;
+  }
+
+  const res = await fetch(KHANTE_BUSINESS_URL, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload)
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+/* ==========================================================================
+   UNIFIED SALES & CREDIT ACCOUNTING HELPERS (Owner Credit & Rider Credit Rules)
+   - Owner Credit: NOT added to sales until paid (partial payments count only paid part)
+   - Rider Credit: NEVER added to sales or rider commission (paid or unpaid);
+     if unpaid past due date (default 90d / 3m, owner-editable), deducted from rider salary!
+   ========================================================================== */
+function getOrderRealizedSales(o) {
+  if (!o || o.status === 'cancelled') return 0;
+  const cType = String(o.credit_type || 'none');
+  if (cType === 'rider_credit') return 0; // Never added to sales whether paid or unpaid
+  if (cType === 'owner_credit') {
+    if (o.credit_status === 'paid') return Math.max(0, Number(o.total || 0));
+    if (o.credit_status === 'partial') return Math.min(Number(o.total || 0), Math.max(0, Number(o.credit_paid_amount || 0)));
+    return 0; // Unpaid owner credit is NOT in sales until paid
+  }
+  return Math.max(0, Number(o.total || 0));
+}
+
+function getOrderCreditBalance(o) {
+  if (!o || o.status === 'cancelled') return 0;
+  const cType = String(o.credit_type || 'none');
+  if (cType === 'none') return 0;
+  if (o.credit_status === 'paid' || o.credit_status === 'deducted_from_salary') return 0;
+  return Math.max(0, Number(o.total || 0) - Number(o.credit_paid_amount || 0));
+}
+
+function isCreditOverdue(o) {
+  if (!o || o.status === 'cancelled') return false;
+  if (String(o.credit_type || 'none') === 'none') return false;
+  if (!['unpaid', 'partial'].includes(String(o.credit_status || ''))) return false;
+  if (!o.credit_due_at) return false;
+  return new Date(o.credit_due_at).getTime() <= Date.now();
+}
+
+function formatCreditDueCountdown(o) {
+  if (!o || !o.credit_due_at) return 'No due date';
+  if (o.credit_status === 'paid') return 'Settled Paid';
+  if (o.credit_status === 'deducted_from_salary') return 'Deducted from Salary';
+  const diffDays = Math.ceil((new Date(o.credit_due_at).getTime() - Date.now()) / 86400000);
+  if (diffDays < 0) return `Overdue by ${Math.abs(diffDays)}d`;
+  if (diffDays === 0) return 'Due today';
+  return `${diffDays}d left`;
+}
+
 /* ==========================================================================
    SHOW / HIDE PASSWORD EYE ICON & 5-ATTEMPT / 2-MIN HOLD HELPERS
    ========================================================================== */
@@ -728,13 +800,28 @@ function computeRiderMonthlyPayroll(rider, allOrders) {
   const nowMs = Date.now();
   const cycleDays = Math.max(1, Math.ceil((nowMs - cycleStartMs) / 86400000));
 
-  // Unpaid running cycle: counts every delivered order not yet settled by a payout.
-  // Never resets blindly on calendar month — only resets when Owner marks the rider PAID!
+  // Unpaid running cycle: counts delivered orders not yet settled by a payout.
+  // STRICT RULE: Rider Credit orders NEVER count in commission or sales (paid or unpaid)!
   const unpaidDelivered = (allOrders || []).filter(o =>
     o.rider_id === rider.id &&
     o.status === 'delivered' &&
-    !o.settled_payout_id
+    !o.settled_payout_id &&
+    String(o.credit_type || 'none') !== 'rider_credit'
   );
+
+  // Active Rider Credits given by this rider (not yet paid or salary-deducted)
+  const activeRiderCredits = (allOrders || []).filter(o =>
+    o.rider_id === rider.id &&
+    o.status !== 'cancelled' &&
+    String(o.credit_type || 'none') === 'rider_credit' &&
+    ['unpaid', 'partial'].includes(String(o.credit_status || '')) &&
+    !o.credit_deducted_payout_id
+  );
+  const overdueRiderCredits = activeRiderCredits.filter(o =>
+    o.credit_due_at && new Date(o.credit_due_at).getTime() <= nowMs
+  );
+  const activeCreditTotal = activeRiderCredits.reduce((s, o) => s + getOrderCreditBalance(o), 0);
+  const overdueCreditDeduction = overdueRiderCredits.reduce((s, o) => s + getOrderCreditBalance(o), 0);
 
   const cycleSales = unpaidDelivered.reduce((s, o) => s + Number(o.total || 0), 0);
   const cycleTips = unpaidDelivered.reduce((s, o) => s + Number(o.rider_tip || 0), 0);
@@ -752,7 +839,8 @@ function computeRiderMonthlyPayroll(rider, allOrders) {
   const commissionBonus = unlockedBonus ? Math.round((cycleSales * commRate) / 100) : 0;
   const progressPct = target > 0 ? Math.min(100, Math.round((cycleSales / target) * 100)) : 100;
   const remainingToTarget = Math.max(0, target - cycleSales);
-  const totalPayout = Math.max(0, Math.round(baseSalary + perDropPay + commissionBonus + cycleTips));
+  const grossPayout = Math.max(0, Math.round(baseSalary + perDropPay + commissionBonus + cycleTips));
+  const totalPayout = Math.max(0, Math.round(grossPayout - overdueCreditDeduction));
 
   return {
     payType,
@@ -778,6 +866,11 @@ function computeRiderMonthlyPayroll(rider, allOrders) {
     commissionBonus,
     progressPct,
     remainingToTarget,
+    activeRiderCreditsCount: activeRiderCredits.length,
+    activeCreditTotal,
+    overdueRiderCreditsCount: overdueRiderCredits.length,
+    overdueCreditDeduction,
+    grossPayout,
     totalPayout,
     lastPaidAt: rider.last_paid_at || null,
     lastPaidAmount: Number(rider.last_paid_amount || 0)
@@ -838,7 +931,9 @@ function paymentLabel(method) {
     mobile_bank: 'Fonepay (Any Mobile Banking)',
     cod: 'Cash on Delivery',
     owner_comp: 'Owner Self Account',
-    rider_deduct: 'Rider Staff Account'
+    rider_deduct: 'Rider Staff Account',
+    owner_credit: 'Owner Credit (Udharo)',
+    rider_credit: 'Rider Credit'
   };
   return map[method] || method;
 }

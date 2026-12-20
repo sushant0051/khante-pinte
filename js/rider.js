@@ -10,6 +10,7 @@ let riderErrorMsg = '';
 let assignedOrders = [];
 let riderPayouts = [];
 let menuItems = [];
+let riderCreditDueDays = 90;
 let riderTab = 'parcels';
 let riderSelfCart = {};
 let riderSelfSearch = '';
@@ -44,17 +45,19 @@ async function initRiderAuth(session) {
 
 async function loadRiderData() {
   if (!riderProfile) return;
-  const [ordRes, menuRes, rRes, payRes] = await Promise.all([
+  const [ordRes, menuRes, rRes, payRes, cfgRes] = await Promise.all([
     sb.from('orders').select('*').eq('rider_id', riderProfile.id).order('created_at', { ascending: false }).limit(200),
     sb.from('menu_items').select('*').eq('available', true).order('sort_order', { ascending: true }),
     sb.from('riders').select('*').eq('id', riderProfile.id).maybeSingle(),
-    sb.from('rider_payouts').select('*').eq('rider_id', riderProfile.id).order('paid_at', { ascending: false }).limit(30)
+    sb.from('rider_payouts').select('*').eq('rider_id', riderProfile.id).order('paid_at', { ascending: false }).limit(30),
+    sb.from('store_settings').select('rider_credit_due_days').eq('id', 1).maybeSingle()
   ]);
 
   if (ordRes.data) assignedOrders = ordRes.data;
   if (menuRes.data) menuItems = menuRes.data;
   if (rRes.data) riderProfile = rRes.data;
   if (payRes.data) riderPayouts = payRes.data;
+  if (cfgRes?.data?.rider_credit_due_days) riderCreditDueDays = Math.max(1, Number(cfgRes.data.rider_credit_due_days));
 }
 
 let riderRealtimeSubscribed = false;
@@ -328,22 +331,36 @@ function renderRiderPortal() {
             <span>Tips (100%)</span>
             <strong style="color:var(--open-text);">${formatRs(pay.tipsTotal)}</strong>
           </div>
+          ${pay.activeRiderCreditsCount > 0 ? `
+            <div class="payroll-metric">
+              <span>My Credits (${pay.activeRiderCreditsCount})</span>
+              <strong style="color:#b45309;">${formatRs(pay.activeCreditTotal)}</strong>
+            </div>
+          ` : ''}
+          ${pay.overdueCreditDeduction > 0 ? `
+            <div class="payroll-metric" style="border-color:var(--closed);">
+              <span>Overdue Credit Deduction</span>
+              <strong style="color:var(--closed);">- ${formatRs(pay.overdueCreditDeduction)}</strong>
+            </div>
+          ` : ''}
           <div class="payroll-metric highlight">
-            <span>Total Payable</span>
+            <span>Net Payable</span>
             <strong>${formatRs(pay.totalPayout)}</strong>
           </div>
         </div>
 
         <div style="font-size:0.74rem; color:var(--text-muted); margin-top:8px;">
-          <i class="fa-solid fa-circle-info"></i> Your deliveries and earnings keep counting continuously until the Owner marks you <strong>Paid</strong>, then a fresh cycle starts from 0.
+          <i class="fa-solid fa-circle-info"></i> Rider Credit orders do not add to commission or sales; unpaid credits older than <strong>${riderCreditDueDays} days</strong> are deducted from salary.
         </div>
       </div>
 
       <div class="tabs-bar">
         <button class="tab-btn ${riderTab === 'parcels' ? 'active' : ''}" onclick="setRiderTab('parcels')"><i class="fa-solid fa-box-open"></i> Assigned (${assignedActive.length})</button>
+        <button class="tab-btn ${riderTab === 'credits' ? 'active' : ''}" onclick="setRiderTab('credits')"><i class="fa-solid fa-hand-holding-dollar"></i> My Credits (${pay.activeRiderCreditsCount})</button>
         <button class="tab-btn ${riderTab === 'self_order' ? 'active' : ''}" onclick="setRiderTab('self_order')"><i class="fa-solid fa-utensils"></i> Self Order</button>
         <button class="tab-btn ${riderTab === 'completed' ? 'active' : ''}" onclick="setRiderTab('completed')"><i class="fa-solid fa-circle-check"></i> Completed (${assignedDone.length})</button>
         <button class="tab-btn ${riderTab === 'payouts' ? 'active' : ''}" onclick="setRiderTab('payouts')"><i class="fa-solid fa-wallet"></i> Payouts (${riderPayouts.length})</button>
+        <button class="tab-btn ${riderTab === 'profile' ? 'active' : ''}" onclick="setRiderTab('profile')"><i class="fa-regular fa-user"></i> Profile</button>
       </div>
 
       <div id="riderTabBody"></div>
@@ -405,9 +422,55 @@ function renderRiderTabBody(assignedActive, assignedDone) {
             ? `<button class="btn btn-primary btn-sm" onclick="riderUpdateStatus('${o.id}', 'out_for_delivery')"><i class="fa-solid fa-route"></i> Picked Up &amp; Start Delivery</button>`
             : `<button class="btn btn-success btn-sm" onclick="riderUpdateStatus('${o.id}', 'delivered')"><i class="fa-solid fa-circle-check"></i> Mark Delivered</button>`
           }
+          ${!o.payment_paid && String(o.credit_type || 'none') === 'none'
+            ? `<button class="btn btn-outline btn-sm" onclick="openRiderGiveCreditModal('${o.id}')" title="Deliver on Rider Credit (${riderCreditDueDays}d limit)"><i class="fa-solid fa-hand-holding-dollar"></i> Give Credit</button>`
+            : ''
+          }
         </div>
       </div>
     `).join('');
+  } else if (riderTab === 'credits') {
+    const myCredits = assignedOrders.filter(o => o.status !== 'cancelled' && String(o.credit_type || 'none') === 'rider_credit');
+    const pendingSum = myCredits.reduce((s, o) => s + getOrderCreditBalance(o), 0);
+    const overdueSum = myCredits.filter(o => isCreditOverdue(o)).reduce((s, o) => s + getOrderCreditBalance(o), 0);
+
+    body.innerHTML = `
+      <div class="note-box" style="margin-bottom:12px; font-size:0.78rem;">
+        <i class="fa-solid fa-hand-holding-dollar" style="color:var(--crimson);"></i>
+        <strong>Rider Credit Policy:</strong> Credits you give are visible to the Owner and do <strong>not</strong> count toward sales or commission (whether paid or unpaid).
+        Must be settled within <strong>${riderCreditDueDays} days</strong> (${(riderCreditDueDays / 30).toFixed(1).replace(/\.0$/, '')} months) or the unpaid amount is deducted from your salary.
+      </div>
+      <div class="kb-fin-grid" style="grid-template-columns:repeat(2, 1fr); margin-bottom:12px;">
+        <div class="kb-fin-card amber"><span class="kb-fin-lbl">Pending Rider Credits</span><strong class="kb-fin-val">${formatRs(pendingSum)}</strong></div>
+        <div class="kb-fin-card red"><span class="kb-fin-lbl">Overdue (Salary Deduct)</span><strong class="kb-fin-val">${formatRs(overdueSum)}</strong></div>
+      </div>
+      ${myCredits.length === 0
+        ? `<div class="empty-state"><i class="fa-solid fa-hand-holding-dollar"></i>You haven't given any Rider Credit orders yet.</div>`
+        : myCredits.map(o => {
+            const bal = getOrderCreditBalance(o);
+            const overdue = isCreditOverdue(o);
+            return `
+              <div class="order-card" style="margin-bottom:10px; ${overdue ? 'border-color:var(--closed);' : ''}">
+                <div class="order-head">
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <strong style="color:var(--crimson);">${escapeHtml(o.order_code)}</strong>
+                    <span class="pay-verify-pill ${o.credit_status === 'paid' ? 'verified' : (overdue || o.credit_status === 'deducted_from_salary' ? 'unpaid' : 'pending')}">
+                      ${escapeHtml(formatCreditDueCountdown(o))}
+                    </span>
+                  </div>
+                  <strong style="color:${bal > 0 ? 'var(--closed)' : 'var(--open-text)'};">${bal > 0 ? `Due ${formatRs(bal)}` : (o.credit_status === 'deducted_from_salary' ? 'Deducted' : 'Paid')}</strong>
+                </div>
+                <div style="font-size:0.8rem; color:var(--text-secondary);">
+                  <strong>Party:</strong> ${escapeHtml(o.credit_party_name || o.customer_name)} ·
+                  <a href="tel:${escapeHtml(o.credit_party_phone || o.customer_phone)}" style="color:var(--crimson);">${escapeHtml(o.credit_party_phone || o.customer_phone)}</a><br/>
+                  <span style="font-size:0.74rem; color:var(--text-muted);">Given: ${formatShortDate(o.created_at)} · Due: <strong>${o.credit_due_at ? formatShortDate(o.credit_due_at) : '-'}</strong> · Total: ${formatRs(o.total)} · Paid: ${formatRs(o.credit_paid_amount || 0)}</span>
+                  ${o.credit_note ? `<div style="font-size:0.74rem; margin-top:3px;">Note: ${escapeHtml(o.credit_note)}</div>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')
+      }
+    `;
   } else if (riderTab === 'self_order') {
     const subtotal = calcRiderSelfTotal();
     const selCount = Object.values(riderSelfCart).reduce((s, q) => s + Number(q || 0), 0);
@@ -531,17 +594,121 @@ function renderRiderTabBody(assignedActive, assignedDone) {
           <span style="font-size:0.76rem; color:var(--text-muted);">${formatOrderTime(p.paid_at)}</span>
         </div>
         <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:4px;">
-          Cycle: <strong>${formatShortDate(p.cycle_start)}</strong> – <strong>${formatShortDate(p.cycle_end)}</strong> • Sales: <strong>${formatRs(p.cycle_sales)}</strong>
+          Cycle: <strong>${formatShortDate(p.period_start || p.cycle_start)}</strong> – <strong>${formatShortDate(p.period_end || p.cycle_end)}</strong> • Sales: <strong>${formatRs(p.sales_total ?? p.cycle_sales ?? 0)}</strong>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:10px; font-size:0.75rem; color:var(--text-muted); margin-top:6px;">
           ${Number(p.base_salary || 0) > 0 ? `<span>Base: <strong>${formatRs(p.base_salary)}</strong></span>` : ''}
-          ${Number(p.drop_pay || 0) > 0 ? `<span>Drop Pay: <strong>${formatRs(p.drop_pay)}</strong></span>` : ''}
-          ${Number(p.commission_bonus || 0) > 0 ? `<span>Bonus: <strong>${formatRs(p.commission_bonus)}</strong></span>` : ''}
+          ${Number(p.drop_commission ?? p.drop_pay ?? 0) > 0 ? `<span>Drop Pay: <strong>${formatRs(p.drop_commission ?? p.drop_pay)}</strong></span>` : ''}
+          ${Number(p.target_bonus ?? p.commission_bonus ?? 0) > 0 ? `<span>Bonus: <strong>${formatRs(p.target_bonus ?? p.commission_bonus)}</strong></span>` : ''}
           ${Number(p.tips_total || 0) > 0 ? `<span>Tips: <strong>${formatRs(p.tips_total)}</strong></span>` : ''}
+          ${Number(p.credit_deduction || 0) > 0 ? `<span style="color:var(--closed);">Overdue Credit Deducted: <strong>-${formatRs(p.credit_deduction)}</strong></span>` : ''}
         </div>
         ${p.note ? `<div class="note-box" style="margin-top:8px;"><strong>Owner Note:</strong> ${escapeHtml(p.note)}</div>` : ''}
       </div>
     `).join('');
+  } else if (riderTab === 'profile') {
+    const pay = computeRiderMonthlyPayroll(riderProfile, assignedOrders);
+    const payMap = { salary: 'Salary Only', commission: 'Commission Based', salary_commission: 'Salary + Target Commission' };
+    body.innerHTML = `
+      <div class="order-card" style="margin:0;">
+        <div class="order-head">
+          <div>
+            <strong style="font-size:1.02rem;">${escapeHtml(riderProfile.full_name)}</strong>
+            <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(riderProfile.email)} · ${escapeHtml(riderProfile.phone)}</div>
+          </div>
+          <button class="btn btn-sm ${riderProfile.is_online ? 'btn-success' : 'btn-danger'}" onclick="toggleMyOnline()">
+            <i class="fa-solid fa-circle"></i> ${riderProfile.is_online ? 'Online' : 'Offline'}
+          </button>
+        </div>
+        <div class="kb-mini-stats" style="margin-top:10px;">
+          <div class="kb-mini-stat"><span>Vehicle</span><strong>${escapeHtml(riderProfile.vehicle || '-')}</strong></div>
+          <div class="kb-mini-stat"><span>Pay Model</span><strong>${escapeHtml(payMap[pay.payType] || pay.payType)}</strong></div>
+          <div class="kb-mini-stat"><span>Monthly Salary</span><strong>${formatRs(riderProfile.monthly_salary || 0)}</strong></div>
+          <div class="kb-mini-stat"><span>Sales Target (${pay.commRate}%)</span><strong>${formatRs(pay.target)}</strong></div>
+          <div class="kb-mini-stat"><span>Credit Pay Window</span><strong>${riderCreditDueDays} Days</strong></div>
+          <div class="kb-mini-stat"><span>Completed Trips</span><strong>${assignedDone.length}</strong></div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="openForgotPasswordModal('${escapeHtml(riderProfile.email || '')}')"><i class="fa-solid fa-key"></i> Reset Password</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="logoutRider()"><i class="fa-solid fa-right-from-bracket"></i> Sign Out</button>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function ensureRiderCreditModal() {
+  let m = document.getElementById('riderCreditModal');
+  if (m) return m;
+  m = document.createElement('div');
+  m.id = 'riderCreditModal';
+  m.className = 'modal-backdrop';
+  m.style.zIndex = '115';
+  m.setAttribute('onclick', "if(event.target===this) closeModal('riderCreditModal')");
+  m.innerHTML = `
+    <div class="modal-sheet" style="max-width:420px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 class="modal-title"><i class="fa-solid fa-hand-holding-dollar" style="color:var(--crimson);"></i> Give Rider Credit</h3>
+        <button type="button" class="close-btn" onclick="closeModal('riderCreditModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="riderCreditModalBody"></div>
+    </div>
+  `;
+  document.body.appendChild(m);
+  return m;
+}
+
+function openRiderGiveCreditModal(orderId) {
+  const o = assignedOrders.find(x => x.id === orderId);
+  if (!o) return;
+  ensureRiderCreditModal();
+  const dueDateStr = new Date(Date.now() + riderCreditDueDays * 86400000).toLocaleDateString();
+  document.getElementById('riderCreditModalBody').innerHTML = `
+    <form onsubmit="submitRiderGiveCredit(event, '${o.id}')" class="form-grid">
+      <div class="note-box" style="font-size:0.78rem; border-left-color:#d97706;">
+        <strong>${escapeHtml(o.order_code)} · ${formatRs(o.total)}</strong><br/>
+        • Visible to Owner immediately.<br/>
+        • Does <strong>not</strong> count in commission or sales.<br/>
+        • Must be paid by <strong>${escapeHtml(dueDateStr)}</strong> (${riderCreditDueDays} days) or deducted from your salary.
+      </div>
+      <div class="form-group">
+        <label class="form-label">Customer / Party Name <span class="req">*</span></label>
+        <input type="text" id="rcPartyName" class="form-input" value="${escapeHtml(o.customer_name || '')}" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Phone Number <span class="req">*</span></label>
+        <input type="tel" id="rcPartyPhone" class="form-input" value="${escapeHtml(o.customer_phone || '')}" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Note (Optional)</label>
+        <input type="text" id="rcNote" class="form-input" placeholder="e.g. Friend will pay next week" />
+      </div>
+      <button type="submit" id="rcSubmitBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Confirm Rider Credit &amp; Deliver</button>
+    </form>
+  `;
+  openModal('riderCreditModal');
+}
+
+async function submitRiderGiveCredit(e, orderId) {
+  e.preventDefault();
+  const btn = document.getElementById('rcSubmitBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+  try {
+    await callKhanteBusiness({
+      action: 'rider_give_credit',
+      order_id: orderId,
+      party_name: document.getElementById('rcPartyName').value.trim(),
+      party_phone: document.getElementById('rcPartyPhone').value.trim(),
+      note: document.getElementById('rcNote').value.trim()
+    });
+    closeModal('riderCreditModal');
+    await loadRiderData();
+    renderRiderPortal();
+    showToast(`Delivered on Rider Credit (due within ${riderCreditDueDays} days).`, 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not record rider credit.', 'error');
+    if (btn) { btn.disabled = false; btn.textContent = 'Confirm Rider Credit & Deliver'; }
   }
 }
 
