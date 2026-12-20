@@ -1396,7 +1396,27 @@ async function submitRiderSelfOrder(e) {
 document.addEventListener('DOMContentLoaded', async () => {
   const { data: { session } } = await sb.auth.getSession();
   await initRiderAuth(session);
-  sb.auth.onAuthStateChange((_ev, sess) => {
+  sb.auth.onAuthStateChange((ev, sess) => {
+    // Ignore background token refreshes & tab-focus re-emissions for the SAME already-verified rider!
+    if (ev === 'TOKEN_REFRESHED' || ev === 'INITIAL_SESSION') {
+      if (sess?.user) currentUser = sess.user;
+      return;
+    }
+    if (ev === 'SIGNED_OUT') {
+      initRiderAuth(null);
+      return;
+    }
+    if (sess?.user?.id && currentUser?.id === sess.user.id && riderProfile) {
+      currentUser = sess.user;
+      return;
+    }
     initRiderAuth(sess);
+  });
+
+  // Gently sync rider parcels when returning from GPS Maps / phone calls — zero re-auth, zero logout!
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && riderProfile) {
+      refreshRiderOrdersOnly().then(() => renderRiderPortal()).catch(() => {});
+    }
   });
 });

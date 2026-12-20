@@ -70,16 +70,89 @@ let customEndDate = new Date().toISOString().slice(0, 10);
 
 // Loud Order Alarm state
 let audioCtx = null;
+let alarmAudioEl = null;
+let alarmAudioUnlocked = false;
 let alarmEnabled = true;
 let alarmLoopId = null;
 let ringingOrder = null;
 let knownOrderIds = new Set();
+let alarmedOrderIds = new Set();
 let ordersInitialized = false;
 let ownerPollId = null;
 
 /* ==========================================================================
-   LOUD NEW-ORDER NOTIFICATION SOUND ENGINE (Web Audio API — Zero Dependencies)
+   LOUD NEW-ORDER NOTIFICATION SOUND ENGINE (WAV <audio> + Web Audio Fallback)
+   Works reliably on Mac, Windows, Android & iPhone even after tab idle/switch
    ========================================================================== */
+function buildLoudKitchenBellWavUrl() {
+  try {
+    const sampleRate = 22050;
+    const durationSec = 1.45;
+    const numSamples = Math.floor(sampleRate * durationSec);
+    const buffer = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buffer);
+    const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+
+    const chimes = [
+      { freq: 880, start: 0.00, dur: 0.24 },
+      { freq: 1174.66, start: 0.20, dur: 0.24 },
+      { freq: 1567.98, start: 0.40, dur: 0.38 },
+      { freq: 1174.66, start: 0.82, dur: 0.22 },
+      { freq: 1567.98, start: 1.02, dur: 0.42 }
+    ];
+
+    for (let i = 0; i < numSamples; i++) {
+      const t = i / sampleRate;
+      let sample = 0;
+      for (let c = 0; c < chimes.length; c++) {
+        const ch = chimes[c];
+        const dt = t - ch.start;
+        if (dt >= 0 && dt <= ch.dur) {
+          const attack = Math.min(1, dt / 0.012);
+          const decay = Math.exp(-dt * 6.5);
+          const env = attack * decay;
+          const tone = 0.65 * Math.sin(2 * Math.PI * ch.freq * dt)
+                     + 0.25 * Math.sin(2 * Math.PI * ch.freq * 1.5 * dt)
+                     + 0.15 * Math.sin(2 * Math.PI * ch.freq * 2.0 * dt);
+          sample += tone * env;
+        }
+      }
+      const clamped = Math.max(-0.98, Math.min(0.98, sample * 0.92));
+      view.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
+    }
+
+    const blob = new Blob([buffer], { type: 'audio/wav' });
+    return URL.createObjectURL(blob);
+  } catch (_) {
+    return '';
+  }
+}
+
+function ensureAlarmAudioElement() {
+  if (alarmAudioEl) return alarmAudioEl;
+  const url = buildLoudKitchenBellWavUrl();
+  if (!url) return null;
+  const el = new Audio(url);
+  el.preload = 'auto';
+  el.volume = 1.0;
+  alarmAudioEl = el;
+  return alarmAudioEl;
+}
+
 function ensureAudioContext() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return null;
@@ -88,12 +161,57 @@ function ensureAudioContext() {
   return audioCtx;
 }
 
-function playSingleLoudChime() {
+function unlockOwnerAlarmAudio() {
+  const ctx = ensureAudioContext();
+  const el = ensureAlarmAudioElement();
+  if (el && !alarmAudioUnlocked) {
+    try {
+      el.muted = true;
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          el.pause();
+          el.currentTime = 0;
+          el.muted = false;
+          alarmAudioUnlocked = true;
+        }).catch(() => { el.muted = false; });
+      }
+    } catch (_) { el.muted = false; }
+  }
+  if (ctx && ctx.state === 'running' && alarmAudioUnlocked) {
+    window.removeEventListener('pointerdown', unlockOwnerAlarmAudio);
+    window.removeEventListener('touchstart', unlockOwnerAlarmAudio);
+    window.removeEventListener('keydown', unlockOwnerAlarmAudio);
+  }
+}
+
+async function playSingleLoudChime() {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate([260, 120, 260, 120, 360]); } catch (_) {}
+  }
+
+  let playedHtmlAudio = false;
+  const el = ensureAlarmAudioElement();
+  if (el) {
+    try {
+      el.muted = false;
+      el.volume = 1.0;
+      el.currentTime = 0;
+      await el.play();
+      playedHtmlAudio = true;
+      alarmAudioUnlocked = true;
+    } catch (_) {}
+  }
+
+  if (playedHtmlAudio) return;
+
   const ctx = ensureAudioContext();
   if (!ctx) return;
-  const now = ctx.currentTime;
+  try {
+    if (ctx.state === 'suspended') await ctx.resume();
+  } catch (_) { return; }
 
-  // Loud urgent kitchen order bell sequence (3 strong resonant chimes + alert beep)
+  const now = ctx.currentTime + 0.02;
   const notes = [
     { freq: 880, start: 0.00, dur: 0.22 },
     { freq: 1174.66, start: 0.20, dur: 0.22 },
@@ -127,7 +245,17 @@ function playSingleLoudChime() {
   });
 }
 
+function shouldRingForNewOrder(order) {
+  if (!order || !order.id) return false;
+  if (alarmedOrderIds.has(order.id)) return false;
+  if (order.source === 'owner_self') return false;
+  if (order.status === 'cancelled' || order.status === 'delivered') return false;
+  return order.status === 'placed' || order.source === 'rider_self';
+}
+
 function triggerNewOrderAlarm(order) {
+  if (!order || !order.id) return;
+  alarmedOrderIds.add(order.id);
   ringingOrder = order;
   renderAlarmBanner();
 
@@ -137,20 +265,22 @@ function triggerNewOrderAlarm(order) {
     let rings = 0;
     alarmLoopId = setInterval(() => {
       rings += 1;
-      if (!ringingOrder || rings >= 12) {
+      if (!ringingOrder || rings >= 15) {
         clearInterval(alarmLoopId);
         alarmLoopId = null;
         return;
       }
       playSingleLoudChime();
-    }, 2200);
+    }, 2100);
   }
 
   if ('Notification' in window && Notification.permission === 'granted') {
-    new Notification(`NEW ORDER: ${order.order_code}`, {
-      body: `${order.customer_name} • ${formatRs(order.total)} • ${order.location_address}`,
-      icon: 'assets/icons/owner-192.png'
-    });
+    try {
+      new Notification(`NEW ORDER: ${order.order_code}`, {
+        body: `${order.customer_name} • ${formatRs(order.total)} • ${order.location_address}`,
+        icon: 'assets/icons/owner-192.png'
+      });
+    } catch (_) {}
   }
 }
 
@@ -160,11 +290,15 @@ function stopOrderAlarm() {
     clearInterval(alarmLoopId);
     alarmLoopId = null;
   }
+  if (alarmAudioEl) {
+    try { alarmAudioEl.pause(); alarmAudioEl.currentTime = 0; } catch (_) {}
+  }
   renderAlarmBanner();
 }
 
 function testLoudAlarmSound() {
-  ensureAudioContext();
+  alarmEnabled = true;
+  unlockOwnerAlarmAudio();
   if ('Notification' in window && Notification.permission === 'default') {
     Notification.requestPermission().catch(() => {});
   }
@@ -299,7 +433,7 @@ async function refreshOwnerOrdersOnly(detectNew = false) {
   const { data } = await sb.from('orders').select('*').order('created_at', { ascending: false }).limit(350);
   if (data) {
     if (ordersInitialized && detectNew) {
-      const brandNew = data.find(o => !knownOrderIds.has(o.id) && o.status === 'placed');
+      const brandNew = data.find(o => !knownOrderIds.has(o.id) && shouldRingForNewOrder(o));
       if (brandNew) triggerNewOrderAlarm(brandNew);
     }
     orders = data;
@@ -384,8 +518,9 @@ function setupOwnerRealtime() {
   sb.channel('kp_owner_realtime')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (payload) => {
       if (payload.new && payload.new.id) {
+        const isFresh = !knownOrderIds.has(payload.new.id);
         patchLocalOrder(payload.new.id, payload.new);
-        if (payload.new.status === 'placed') triggerNewOrderAlarm(payload.new);
+        if (isFresh && shouldRingForNewOrder(payload.new)) triggerNewOrderAlarm(payload.new);
         renderOwnerPortal();
       }
       scheduleOwnerDebounced('orders', async () => {
@@ -430,17 +565,17 @@ function setupOwnerRealtime() {
     })
     .subscribe();
 
-  // Lightweight 15-second order-only poll (1 fast indexed query instead of 11!)
+  // Lightweight 12-second order-only poll (runs even in background tabs so new order alarm NEVER misses!)
   if (!ownerPollId) {
     ownerPollId = setInterval(async () => {
-      if (!ownerStatus.isOwner || document.hidden) return;
+      if (!ownerStatus.isOwner) return;
       const prevTopId = orders[0]?.id || '';
       const prevCount = orders.length;
       await refreshOwnerOrdersOnly(true);
       if ((orders.length !== prevCount || (orders[0]?.id || '') !== prevTopId) && (ownerTab === 'orders' || ownerTab === 'credits')) {
         renderOwnerPortal();
       }
-    }, 15000);
+    }, 12000);
   }
 }
 
@@ -1471,10 +1606,12 @@ function renderOwnerTabBody() {
                   ${cType !== 'none' && cBal > 0
                     ? `<button class="btn-confirm-paid" onclick="ownerQuickMarkCreditDone('${o.id}')" title="Mark Credit Paid &amp; Completed"><i class="fa-solid fa-circle-check"></i> Mark Paid</button>
                        <button class="btn btn-outline btn-sm" onclick="openRecordCreditPayModal('${o.id}')" title="Record partial or custom credit payment"><i class="fa-solid fa-money-bill-trend-up"></i> Partial</button>`
-                    : (!o.payment_paid && o.status !== 'cancelled'
-                        ? `<button class="btn-confirm-paid" onclick="ownerConfirmOrderPaid('${o.id}', '${escapeHtml(o.order_code)}')"><i class="fa-solid fa-circle-check"></i> Paid</button>
-                           <button class="btn btn-outline btn-sm" onclick="openConvertToCreditModal('${o.id}')" title="Move order to Credit (Udharo)"><i class="fa-solid fa-hand-holding-dollar"></i> Credit</button>`
-                        : '')
+                    : (cType !== 'none' && o.credit_status === 'paid'
+                        ? `<button class="btn btn-ghost btn-sm" onclick="ownerUndoCreditSettlement('${o.id}')" title="Undo accidental credit settlement"><i class="fa-solid fa-rotate-left"></i> Undo Paid</button>`
+                        : (!o.payment_paid && o.status !== 'cancelled'
+                            ? `<button class="btn-confirm-paid" onclick="ownerConfirmOrderPaid('${o.id}', '${escapeHtml(o.order_code)}')"><i class="fa-solid fa-circle-check"></i> Paid</button>
+                               <button class="btn btn-outline btn-sm" onclick="openConvertToCreditModal('${o.id}')" title="Move order to Credit (Udharo)"><i class="fa-solid fa-hand-holding-dollar"></i> Credit</button>`
+                            : ''))
                   }
                   <button class="btn btn-outline btn-sm" onclick="printOrderKOT('${o.id}')"><i class="fa-solid fa-receipt"></i> KOT</button>
                   <button class="btn btn-primary btn-sm" onclick="printOrderBill('${o.id}')"><i class="fa-solid fa-print"></i> Bill</button>
@@ -2294,11 +2431,21 @@ function renderOwnerTabBody() {
                       <button type="button" class="btn btn-outline btn-sm" onclick="openRecordCreditPayModal('${o.id}')">
                         <i class="fa-solid fa-money-bill-trend-up"></i> Partial Pay
                       </button>
+                      ${paidAmt > 0 ? `
+                        <button type="button" class="btn btn-danger btn-sm" onclick="ownerUndoCreditSettlement('${o.id}')" title="Cancel recorded payment and restore full credit due">
+                          <i class="fa-solid fa-rotate-left"></i> Cancel Paid
+                        </button>
+                      ` : ''}
                       <button type="button" class="btn btn-ghost btn-sm" onclick="openEditCreditDueModal('${o.id}')">
                         <i class="fa-regular fa-calendar"></i> Due
                       </button>
                     ` : `
                       <span class="status-pill status-delivered"><i class="fa-solid fa-circle-check"></i> ${o.credit_status === 'deducted_from_salary' ? 'Deducted' : 'Done &amp; Paid'}</span>
+                      ${o.credit_status !== 'deducted_from_salary' ? `
+                        <button type="button" class="btn btn-outline btn-sm" onclick="ownerUndoCreditSettlement('${o.id}')" title="Cancel settlement if marked paid by mistake">
+                          <i class="fa-solid fa-rotate-left"></i> Cancel Settled
+                        </button>
+                      ` : ''}
                     `}
                   </div>
                 </div>
@@ -4833,6 +4980,40 @@ async function ownerQuickMarkCreditDone(orderId) {
   }
 }
 
+async function ownerUndoCreditSettlement(orderId) {
+  const o = orders.find(x => x.id === orderId);
+  if (!o) return;
+  const label = o.credit_type === 'rider_credit' ? 'Rider Credit' : 'Owner Credit';
+  if (!confirm(`Cancel settlement for ${label} ${o.order_code} (${formatRs(o.total)}) and move it back to Unpaid Credit?`)) return;
+  const restoredDetail = o.credit_type === 'rider_credit' ? 'Rider Credit' : 'Owner Credit (Udharo)';
+  patchLocalOrder(orderId, {
+    credit_paid_amount: 0,
+    credit_status: 'unpaid',
+    credit_paid_at: null,
+    payment_paid: false,
+    payment_status: 'credit_unpaid',
+    payment_verified_at: null,
+    payment_detail: restoredDetail
+  });
+  renderOwnerPortal();
+  try {
+    const res = await callKhanteBusiness({
+      action: 'owner_manage_credit',
+      sub_action: 'undo_settlement',
+      order_id: orderId
+    });
+    if (res?.order) {
+      patchLocalOrder(orderId, res.order);
+      renderOwnerPortal();
+    }
+    showToast(`${label} ${o.order_code} settlement cancelled — restored to Unpaid Credit.`, 'info');
+  } catch (err) {
+    await refreshOwnerOrdersOnly(false);
+    renderOwnerPortal();
+    showToast(err.message || 'Could not cancel credit settlement.', 'error');
+  }
+}
+
 async function submitRecordCreditPay(e, orderId) {
   e.preventDefault();
   const btn = document.getElementById('recPayBtn');
@@ -5334,9 +5515,37 @@ async function ownerDeletePurchase(id) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  // Unlock Web Audio on first click anywhere in Owner Portal so loud order alarm always plays
-  document.addEventListener('click', () => ensureAudioContext(), { once: true });
+  // Unlock both <audio> WAV bell and Web Audio on first user interaction so loud alarm always rings
+  window.addEventListener('pointerdown', unlockOwnerAlarmAudio, { passive: true });
+  window.addEventListener('touchstart', unlockOwnerAlarmAudio, { passive: true });
+  window.addEventListener('keydown', unlockOwnerAlarmAudio, { passive: true });
+
   const { data: { session } } = await sb.auth.getSession();
   await initOwnerAuth(session);
-  sb.auth.onAuthStateChange((_ev, sess) => initOwnerAuth(sess));
+
+  sb.auth.onAuthStateChange((ev, sess) => {
+    // Ignore background token refreshes & tab-focus re-emissions for the SAME already-verified owner!
+    if (ev === 'TOKEN_REFRESHED' || ev === 'INITIAL_SESSION') {
+      if (sess?.user) currentUser = sess.user;
+      return;
+    }
+    if (ev === 'SIGNED_OUT') {
+      initOwnerAuth(null);
+      return;
+    }
+    if (sess?.user?.id && currentUser?.id === sess.user.id && ownerStatus.isOwner) {
+      currentUser = sess.user;
+      return;
+    }
+    initOwnerAuth(sess);
+  });
+
+  // Gently check for new orders when returning to tab — zero re-auth, zero "Verifying..." flash!
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && ownerStatus.isOwner) {
+      refreshOwnerOrdersOnly(true).then(() => {
+        if (ownerTab === 'orders' || ownerTab === 'credits') renderOwnerPortal();
+      }).catch(() => {});
+    }
+  });
 });
