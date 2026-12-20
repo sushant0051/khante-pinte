@@ -2325,42 +2325,19 @@ function renderTrackedOrderResult() {
              <strong><i class="fa-solid fa-circle-xmark"></i> Order Cancelled</strong>
              ${order.cancel_reason ? `<div class="cancel-reason-text">Note from Restaurant: ${escapeHtml(order.cancel_reason)}</div>` : ''}
            </div>`
-        : (() => {
-            const isDelivered = order.status === 'delivered';
-            const isMoving = ['assigned', 'out_for_delivery'].includes(order.status);
-            const stageClass = isDelivered ? 'is-delivered' : (isMoving ? 'is-moving' : 'is-cruising');
-            const clampedPct = Math.max(10, Math.min(96, pct));
-            return `
-              <div class="route-box">
-                <div class="route-header">
-                  <span class="route-endpoint"><i class="fa-solid fa-store"></i> Khante Pinte</span>
-                  <span class="route-status-text ${isDelivered ? 'delivered' : ''}">${ORDER_STATUSES[currentIdx]?.label || 'Processing'}</span>
-                  <span class="route-endpoint"><i class="fa-solid fa-house"></i> Your Doorstep</span>
-                </div>
-                <div class="route-stage ${stageClass}">
-                  <div class="route-road">
-                    <div class="route-road-dashes"></div>
-                    <div class="route-fill" style="width:${pct}%;"></div>
+        : `
+            <div class="steps-grid">
+              ${ORDER_STATUSES.map((st, i) => {
+                const cls = i < currentIdx ? 'done' : (i === currentIdx ? 'current' : '');
+                return `
+                  <div class="step-card ${cls}">
+                    <div class="step-icon"><i class="fa-solid ${i < currentIdx ? 'fa-check' : st.icon}"></i></div>
+                    <div class="step-label">${st.label}</div>
                   </div>
-                  <div class="route-rider" style="left:${isDelivered ? 94 : clampedPct}%;">
-                    <img src="assets/rider-scooter.png?v=2" alt="Delivery Rider" class="route-scooter-img" />
-                  </div>
-                </div>
-              </div>
-
-              <div class="steps-grid">
-                ${ORDER_STATUSES.map((st, i) => {
-                  const cls = i < currentIdx ? 'done' : (i === currentIdx ? 'current' : '');
-                  return `
-                    <div class="step-card ${cls}">
-                      <div class="step-icon"><i class="fa-solid ${i < currentIdx ? 'fa-check' : st.icon}"></i></div>
-                      <div class="step-label">${st.label}</div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            `;
-          })()
+                `;
+              }).join('')}
+            </div>
+          `
       }
 
       ${order.status === 'delivered' ? renderInlineOrderReviewCard(order) : ''}
@@ -2484,14 +2461,6 @@ function mountTrackedOrderMap(lat, lng, label) {
   }).setView([lat, lng], 16);
   const { street } = createModernTileLayers();
   street.addTo(trackMap);
-
-  const kLat = Number(storeSettings.kitchen_lat ?? 26.5294);
-  const kLng = Number(storeSettings.kitchen_lng ?? 87.2799);
-  L.marker([kLat, kLng], { icon: createKitchenPinIcon() }).addTo(trackMap);
-  const dKm = haversineKmClient(kLat, kLng, lat, lng);
-  if (dKm !== null && dKm <= 25) {
-    L.polyline([[kLat, kLng], [lat, lng]], { color: '#772728', weight: 3, opacity: 0.8, dashArray: '7, 7' }).addTo(trackMap);
-  }
 
   trackMarker = L.marker([lat, lng], { icon: createKpPinIcon() }).addTo(trackMap);
 }
