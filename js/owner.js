@@ -11,6 +11,10 @@
 
 let currentUser = null;
 let ownerStatus = { isOwner: false, hasAnyOwner: true, email: '' };
+let ownerAuthChecking = false;
+let ownerAuthSeq = 0;
+let coOwnersList = [];
+let coOwnersLoaded = false;
 let orders = [];
 let riders = [];
 let menuItems = [];
@@ -209,30 +213,57 @@ async function acceptRingingOrder(orderId) {
 /* ==========================================================================
    AUTH & DATA SYNC
    ========================================================================== */
+async function ensureCoOwnersLoaded(force = false) {
+  if (coOwnersLoaded && !force) return;
+  try {
+    const res = await callKhanteBusiness({ action: 'owner_list_co_owners' });
+    if (Array.isArray(res?.owners)) {
+      coOwnersList = res.owners;
+      coOwnersLoaded = true;
+    }
+  } catch (_) {}
+}
+
 async function initOwnerAuth(session) {
+  const seq = ++ownerAuthSeq;
   currentUser = session?.user || null;
   if (!currentUser) {
+    ownerAuthChecking = false;
+    coOwnersLoaded = false;
+    coOwnersList = [];
     ownerStatus = { isOwner: false, hasAnyOwner: true, email: '' };
     renderOwnerPortal();
     return;
   }
 
+  ownerAuthChecking = true;
+  renderOwnerPortal();
+
   try {
     // Fast-path direct RLS role check (~40ms) before falling back to Edge Function
-    const fastProf = await sb.from('profiles').select('role, email').eq('id', currentUser.id).maybeSingle();
+    const fastProf = await sb.from('profiles').select('role, email, full_name').eq('id', currentUser.id).maybeSingle();
+    if (seq !== ownerAuthSeq) return;
     if (fastProf?.data?.role === 'owner') {
       ownerStatus = { isOwner: true, hasAnyOwner: true, email: fastProf.data.email || currentUser.email || '' };
     } else {
-      ownerStatus = await callKhanteApi({ action: 'check_owner_status' });
+      const apiRes = await callKhanteApi({ action: 'check_owner_status' });
+      if (seq !== ownerAuthSeq) return;
+      ownerStatus = apiRes || { isOwner: false, hasAnyOwner: true, email: currentUser.email || '' };
     }
     if (ownerStatus.isOwner) {
       await loadAllOwnerData(false, false);
+      if (seq !== ownerAuthSeq) return;
       setupOwnerRealtime();
     }
   } catch (err) {
+    if (seq !== ownerAuthSeq) return;
     showToast(err.message || 'Could not verify owner access.', 'error');
+  } finally {
+    if (seq === ownerAuthSeq) {
+      ownerAuthChecking = false;
+      renderOwnerPortal();
+    }
   }
-  renderOwnerPortal();
 }
 
 let ownerGatewaysLoaded = false;
@@ -1018,21 +1049,39 @@ function renderOwnerPortal() {
     return;
   }
 
+  if (ownerAuthChecking && currentUser) {
+    if (bnav) bnav.classList.add('hidden');
+    if (refreshBtn) refreshBtn.classList.add('hidden');
+    wrap.innerHTML = `
+      <div class="rp-login-wrap" style="text-align:center; padding:34px 22px;">
+        <i class="fa-solid fa-spinner fa-spin" style="font-size:1.8rem; color:var(--crimson); margin-bottom:10px;"></i>
+        <h2 class="rp-login-title">Verifying Owner Access...</h2>
+        <p class="rp-login-sub">Signing in as <strong>${escapeHtml(currentUser.email || '')}</strong></p>
+      </div>
+    `;
+    return;
+  }
+
   if (!ownerStatus.isOwner) {
     if (bnav) bnav.classList.add('hidden');
     if (refreshBtn) refreshBtn.classList.add('hidden');
     wrap.innerHTML = `
       <div class="rp-login-wrap" style="text-align:center;">
-        <i class="fa-solid fa-user-lock" style="font-size:2.2rem; color:var(--crimson); margin-bottom:10px;"></i>
+        <div class="rp-login-logo" style="margin:0 auto 12px;">
+          <img src="assets/logo.jpg" alt="Khante Pinte" />
+        </div>
         <h2 class="rp-login-title">
-          ${ownerStatus.hasAnyOwner ? 'Access Denied' : 'Initial Owner Setup'}
+          ${ownerStatus.hasAnyOwner ? 'Owner Access Required' : 'Initial Owner Setup'}
         </h2>
-        <p class="rp-login-sub" style="margin-bottom:16px;">
+        <p class="rp-login-sub" style="margin-bottom:14px;">
           Signed in as <strong>${escapeHtml(currentUser.email || '')}</strong>.
+          ${ownerStatus.hasAnyOwner
+            ? '<br/>This email is not added as an Owner yet. Ask the main Owner to add your Gmail under <strong>Owner Profile → Authorized Owner Accounts</strong>, or switch to an Owner account.'
+            : ''}
         </p>
         <div style="display:flex; flex-direction:column; gap:8px;">
           ${!ownerStatus.hasAnyOwner ? `<button class="btn btn-primary btn-block" style="min-height:44px;" onclick="claimInitialOwnerAccount()"><i class="fa-solid fa-crown"></i> Claim Owner Admin Account</button>` : ''}
-          <button class="btn btn-ghost btn-block" style="min-height:44px;" onclick="logoutOwner()">Sign Out</button>
+          <button class="btn btn-primary btn-block" style="min-height:44px;" onclick="logoutOwner()"><i class="fa-solid fa-right-to-bracket"></i> Switch to Owner Gmail &amp; Password</button>
         </div>
       </div>
     `;
@@ -1227,6 +1276,11 @@ function setOwnerTab(tab) {
   if (tab === 'payments' && !ownerGatewaysLoaded) {
     ensureOwnerGatewaysLoaded().then(() => {
       if (ownerTab === 'payments') renderOwnerTabBody();
+    });
+  }
+  if (tab === 'profile' && !coOwnersLoaded) {
+    ensureCoOwnersLoaded().then(() => {
+      if (ownerTab === 'profile') renderOwnerTabBody();
     });
   }
   renderOwnerPortal();
@@ -2415,6 +2469,67 @@ function renderOwnerTabBody() {
           <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn btn-outline btn-sm" onclick="openForgotPasswordModal('${escapeHtml(currentUser?.email || '')}')"><i class="fa-solid fa-key"></i> Reset Password</button>
             <button type="button" class="btn btn-danger btn-sm" onclick="logoutOwner()"><i class="fa-solid fa-right-from-bracket"></i> Sign Out</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MULTI-OWNER / CO-OWNER ACCESS MANAGEMENT -->
+      <div class="order-card" style="margin-top:14px;">
+        <div class="order-head" style="margin-bottom:8px;">
+          <div>
+            <h3 style="font-size:0.96rem; color:var(--crimson);"><i class="fa-solid fa-user-shield"></i> Authorized Owner Accounts (Multi-Owner Login)</h3>
+            <p class="panel-sub">Add a partner, manager, or your other Gmail &amp; password so they can sign in to the Owner Portal without Access Denied.</p>
+          </div>
+          <span class="origin-tag">${coOwnersList.length || 1} Authorized</span>
+        </div>
+
+        <div class="form-grid two-col" style="align-items:start;">
+          <form onsubmit="ownerAddCoOwnerSubmit(event)" class="form-grid">
+            <div class="form-group">
+              <label class="form-label">Person Name <span class="req">*</span></label>
+              <input type="text" id="coOwnerNameIn" class="form-input" placeholder="e.g. Partner / Manager Name" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Gmail / Email <span class="req">*</span></label>
+              <input type="email" id="coOwnerEmailIn" class="form-input" placeholder="person@gmail.com" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Login Password <span style="font-size:0.72rem; color:var(--text-muted);">(Required for new Gmail; optional to keep existing password)</span></label>
+              <div class="pw-input-wrap">
+                <input type="password" id="coOwnerPassIn" class="form-input" placeholder="Min 6 characters" minlength="6" />
+                <button type="button" class="pw-eye-btn" onmousedown="event.preventDefault()" onclick="kpTogglePasswordVisibility('coOwnerPassIn', this)" title="Show password" aria-label="Show password" aria-pressed="false">${KP_EYE_SHOW_SVG}</button>
+              </div>
+            </div>
+            <button type="submit" id="coOwnerAddBtn" class="btn btn-primary btn-block">
+              <i class="fa-solid fa-user-plus"></i> Grant Owner Access
+            </button>
+          </form>
+
+          <div>
+            <div style="font-size:0.78rem; font-weight:700; color:var(--text-secondary); margin-bottom:8px;">People With Owner Portal Access</div>
+            ${!coOwnersLoaded
+              ? `<div class="note-box" style="font-size:0.78rem;"><i class="fa-solid fa-spinner fa-spin"></i> Loading authorized owners...</div>`
+              : coOwnersList.length === 0
+                ? `<div class="note-box" style="font-size:0.78rem;">Signed in as <strong>${escapeHtml(currentUser?.email || '')}</strong>.</div>`
+                : coOwnersList.map(ow => {
+                    const isSelf = ow.id === currentUser?.id;
+                    return `
+                      <div class="payout-history-row" style="padding:10px 12px; border:1px solid var(--border); border-radius:11px; margin-bottom:8px; background:var(--bg);">
+                        <div style="min-width:0;">
+                          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <strong style="font-size:0.86rem;">${escapeHtml(ow.full_name || 'Owner')}</strong>
+                            ${isSelf ? `<span class="verify-badge ok" style="font-size:0.66rem;">You</span>` : `<span class="origin-tag" style="font-size:0.66rem;">Co-Owner</span>`}
+                          </div>
+                          <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(ow.email || '')}</div>
+                        </div>
+                        ${!isSelf
+                          ? `<button type="button" class="btn btn-danger btn-sm" onclick="ownerRemoveCoOwner('${ow.id}', '${escapeHtml(ow.email || '')}')"><i class="fa-solid fa-user-minus"></i> Remove</button>`
+                          : ''
+                        }
+                      </div>
+                    `;
+                  }).join('')
+            }
           </div>
         </div>
       </div>
@@ -4816,6 +4931,51 @@ async function ownerSaveBusinessProfile(e) {
   } catch (err) {
     showToast(err.message || 'Could not save profile.', 'error');
     if (btn) { btn.disabled = false; btn.textContent = 'Save Owner Profile'; }
+  }
+}
+
+async function ownerAddCoOwnerSubmit(e) {
+  e.preventDefault();
+  const btn = document.getElementById('coOwnerAddBtn');
+  const fullName = (document.getElementById('coOwnerNameIn')?.value || '').trim();
+  const email = (document.getElementById('coOwnerEmailIn')?.value || '').trim().toLowerCase();
+  const password = (document.getElementById('coOwnerPassIn')?.value || '').trim();
+  if (!isValidRealEmail(email)) return showToast('Enter a valid Gmail / email address.', 'error');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+  try {
+    const res = await callKhanteBusiness({
+      action: 'owner_add_co_owner',
+      full_name: fullName,
+      email,
+      password
+    });
+    if (Array.isArray(res?.owners)) {
+      coOwnersList = res.owners;
+      coOwnersLoaded = true;
+    }
+    renderOwnerTabBody();
+    showToast(`Owner access granted to ${email}! They can now sign in with their Gmail & password.`, 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not add co-owner.', 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Grant Owner Access'; }
+  }
+}
+
+async function ownerRemoveCoOwner(userId, email) {
+  if (!confirm(`Remove Owner Portal access from ${email}?`)) return;
+  try {
+    const res = await callKhanteBusiness({
+      action: 'owner_remove_co_owner',
+      user_id: userId
+    });
+    if (Array.isArray(res?.owners)) {
+      coOwnersList = res.owners;
+      coOwnersLoaded = true;
+    }
+    renderOwnerTabBody();
+    showToast(`Removed Owner access from ${email}.`, 'info');
+  } catch (err) {
+    showToast(err.message || 'Could not remove co-owner.', 'error');
   }
 }
 
