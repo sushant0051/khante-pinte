@@ -249,8 +249,11 @@ function shouldRingForNewOrder(order) {
   if (!order || !order.id) return false;
   if (alarmedOrderIds.has(order.id)) return false;
   if (order.source === 'owner_self') return false;
-  if (order.status === 'cancelled' || order.status === 'delivered') return false;
-  return order.status === 'placed' || order.source === 'rider_self';
+  if (order.status === 'cancelled') return false;
+  // Ring for EVERY new Rider Self Order (both COD and Rider Credit!) AND new Customer Orders
+  if (order.source === 'rider_self') return true;
+  if (order.status === 'delivered') return false;
+  return order.status === 'placed';
 }
 
 function triggerNewOrderAlarm(order) {
@@ -314,14 +317,18 @@ function renderAlarmBanner() {
     return;
   }
   const o = ringingOrder;
+  const isRiderOrder = o.source === 'rider_self';
+  const headline = isRiderOrder
+    ? `NEW RIDER ORDER — ${escapeHtml(o.order_code)} (${formatRs(o.total)})`
+    : `NEW ORDER RECEIVED — ${escapeHtml(o.order_code)} (${formatRs(o.total)})`;
   host.innerHTML = `
     <div class="new-order-alarm-banner">
       <div>
         <div style="font-weight:800; font-size:1rem;">
-          <i class="fa-solid fa-bell fa-shake"></i> NEW ORDER RECEIVED — ${escapeHtml(o.order_code)} (${formatRs(o.total)})
+          <i class="fa-solid fa-bell fa-shake"></i> ${headline}
         </div>
         <div style="font-size:0.82rem; opacity:0.95;">
-          ${escapeHtml(o.customer_name)} • ${escapeHtml(o.customer_phone)} • ${escapeHtml(o.location_address)}
+          ${escapeHtml(o.customer_name)} • ${escapeHtml(o.customer_phone)} • ${escapeHtml(o.location_address)}${isRiderOrder && o.placed_by_label ? ` • ${escapeHtml(o.placed_by_label)}` : ''}
         </div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">

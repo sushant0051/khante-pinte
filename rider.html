@@ -38,6 +38,9 @@
       </div>
 
       <div class="header-right rp-header-right">
+        <button id="riderAlarmBtn" class="theme-toggle-btn hidden" onclick="testRiderAlarmSound()" title="Enable &amp; Test Parcel Alarm Sound" aria-label="Test Alarm Sound">
+          <i class="fa-solid fa-bell"></i>
+        </button>
         <button id="riderRefreshBtn" class="theme-toggle-btn hidden" onclick="manualRefreshRiderData()" title="Sync latest parcels &amp; earnings" aria-label="Refresh">
           <i class="fa-solid fa-rotate"></i>
         </button>
@@ -56,6 +59,7 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <main class="container owner-full-container rp-main-wrap">
+    <div id="riderAlarmHost"></div>
     <div id="riderPortalContainer">
       <div class="empty-state"><i class="fa-solid fa-spinner fa-spin"></i>Connecting to Khante Pinte...</div>
     </div>

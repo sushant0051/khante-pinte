@@ -2491,18 +2491,6 @@ function mountTrackedOrderMap(lat, lng, label) {
   const dKm = haversineKmClient(kLat, kLng, lat, lng);
   if (dKm !== null && dKm <= 25) {
     L.polyline([[kLat, kLng], [lat, lng]], { color: '#772728', weight: 3, opacity: 0.8, dashArray: '7, 7' }).addTo(trackMap);
-    if (trackedOrder && ['assigned', 'out_for_delivery'].includes(trackedOrder.status)) {
-      const frac = trackedOrder.status === 'out_for_delivery' ? 0.62 : 0.22;
-      const rLat = kLat + (lat - kLat) * frac;
-      const rLng = kLng + (lng - kLng) * frac;
-      const riderIcon = L.divIcon({
-        className: '',
-        html: '<div class="kp-rider-map-scooter"><img src="assets/rider-scooter.png?v=2" alt="Rider" /></div>',
-        iconSize: [54, 54],
-        iconAnchor: [27, 42]
-      });
-      L.marker([rLat, rLng], { icon: riderIcon }).addTo(trackMap);
-    }
   }
 
   trackMarker = L.marker([lat, lng], { icon: createKpPinIcon() }).addTo(trackMap);

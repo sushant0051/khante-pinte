@@ -1811,22 +1811,6 @@ a {
   50% { transform: translateY(-1px); }
 }
 
-.kp-rider-map-scooter {
-  width: 54px;
-  height: 54px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3));
-  animation: scooterRun 0.42s ease-in-out infinite;
-}
-
-.kp-rider-map-scooter img {
-  width: 52px;
-  height: auto;
-  display: block;
-}
-
 .steps-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

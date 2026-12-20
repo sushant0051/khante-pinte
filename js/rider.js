@@ -24,6 +24,258 @@ let riderRtTimers = {};
 let riderAuthMode = 'password'; // 'password' | 'otp'
 let pendingRiderOtpEmail = '';
 
+// Rider Incoming-Parcel Alarm Sound & Notification Engine
+let riderAudioCtx = null;
+let riderAlarmAudioEl = null;
+let riderAlarmAudioUnlocked = false;
+let riderAlarmEnabled = true;
+let riderAlarmLoopId = null;
+let riderRingingOrder = null;
+let knownRiderOrderIds = new Set();
+let riderAlarmedOrderIds = new Set();
+let riderOrdersInitialized = false;
+let riderPollId = null;
+
+function buildRiderBellWavUrl() {
+  try {
+    const sampleRate = 22050;
+    const durationSec = 1.4;
+    const numSamples = Math.floor(sampleRate * durationSec);
+    const buffer = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buffer);
+    const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+
+    const chimes = [
+      { freq: 987.77, start: 0.00, dur: 0.22 },
+      { freq: 1318.51, start: 0.20, dur: 0.24 },
+      { freq: 1567.98, start: 0.42, dur: 0.36 },
+      { freq: 1318.51, start: 0.84, dur: 0.20 },
+      { freq: 1567.98, start: 1.02, dur: 0.36 }
+    ];
+
+    for (let i = 0; i < numSamples; i++) {
+      const t = i / sampleRate;
+      let sample = 0;
+      for (let c = 0; c < chimes.length; c++) {
+        const ch = chimes[c];
+        const dt = t - ch.start;
+        if (dt >= 0 && dt <= ch.dur) {
+          const env = Math.min(1, dt / 0.012) * Math.exp(-dt * 6.5);
+          const tone = 0.65 * Math.sin(2 * Math.PI * ch.freq * dt)
+                     + 0.25 * Math.sin(2 * Math.PI * ch.freq * 1.5 * dt)
+                     + 0.15 * Math.sin(2 * Math.PI * ch.freq * 2.0 * dt);
+          sample += tone * env;
+        }
+      }
+      const clamped = Math.max(-0.98, Math.min(0.98, sample * 0.92));
+      view.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
+    }
+    return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+  } catch (_) {
+    return '';
+  }
+}
+
+function ensureRiderAlarmAudioEl() {
+  if (riderAlarmAudioEl) return riderAlarmAudioEl;
+  const url = buildRiderBellWavUrl();
+  if (!url) return null;
+  const el = new Audio(url);
+  el.preload = 'auto';
+  el.volume = 1.0;
+  riderAlarmAudioEl = el;
+  return riderAlarmAudioEl;
+}
+
+function ensureRiderAudioContext() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!riderAudioCtx) riderAudioCtx = new Ctx();
+  if (riderAudioCtx.state === 'suspended') riderAudioCtx.resume().catch(() => {});
+  return riderAudioCtx;
+}
+
+function unlockRiderAlarmAudio() {
+  const ctx = ensureRiderAudioContext();
+  const el = ensureRiderAlarmAudioEl();
+  if (el && !riderAlarmAudioUnlocked) {
+    try {
+      el.muted = true;
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          el.pause();
+          el.currentTime = 0;
+          el.muted = false;
+          riderAlarmAudioUnlocked = true;
+        }).catch(() => { el.muted = false; });
+      }
+    } catch (_) { el.muted = false; }
+  }
+  if (ctx && ctx.state === 'running' && riderAlarmAudioUnlocked) {
+    window.removeEventListener('pointerdown', unlockRiderAlarmAudio);
+    window.removeEventListener('touchstart', unlockRiderAlarmAudio);
+    window.removeEventListener('keydown', unlockRiderAlarmAudio);
+  }
+}
+
+async function playRiderLoudChime() {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate([260, 120, 260, 120, 360]); } catch (_) {}
+  }
+
+  const el = ensureRiderAlarmAudioEl();
+  if (el) {
+    try {
+      el.muted = false;
+      el.volume = 1.0;
+      el.currentTime = 0;
+      await el.play();
+      riderAlarmAudioUnlocked = true;
+      return;
+    } catch (_) {}
+  }
+
+  const ctx = ensureRiderAudioContext();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') await ctx.resume();
+  } catch (_) { return; }
+
+  const now = ctx.currentTime + 0.02;
+  const notes = [
+    { freq: 987.77, start: 0.00, dur: 0.22 },
+    { freq: 1318.51, start: 0.20, dur: 0.24 },
+    { freq: 1567.98, start: 0.42, dur: 0.36 },
+    { freq: 1318.51, start: 0.84, dur: 0.20 },
+    { freq: 1567.98, start: 1.02, dur: 0.36 }
+  ];
+  notes.forEach(n => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(n.freq, now + n.start);
+    gain.gain.setValueAtTime(0.001, now + n.start);
+    gain.gain.linearRampToValueAtTime(0.92, now + n.start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + n.start + n.dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + n.start);
+    osc.stop(now + n.start + n.dur + 0.03);
+  });
+}
+
+function shouldRingRiderForOrder(order) {
+  if (!order || !order.id) return false;
+  if (riderAlarmedOrderIds.has(order.id)) return false;
+  if (['delivered', 'cancelled'].includes(order.status)) return false;
+  return true;
+}
+
+function triggerRiderParcelAlarm(order) {
+  if (!order || !order.id) return;
+  riderAlarmedOrderIds.add(order.id);
+  riderRingingOrder = order;
+  renderRiderAlarmBanner();
+
+  if (riderAlarmEnabled) {
+    playRiderLoudChime();
+    if (riderAlarmLoopId) clearInterval(riderAlarmLoopId);
+    let rings = 0;
+    riderAlarmLoopId = setInterval(() => {
+      rings += 1;
+      if (!riderRingingOrder || rings >= 12) {
+        clearInterval(riderAlarmLoopId);
+        riderAlarmLoopId = null;
+        return;
+      }
+      playRiderLoudChime();
+    }, 2200);
+  }
+
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      new Notification(`NEW PARCEL: ${order.order_code}`, {
+        body: `${order.customer_name} • ${formatRs(order.total)} • ${order.location_address}`,
+        icon: 'assets/icons/rider-192.png'
+      });
+    } catch (_) {}
+  }
+}
+
+function stopRiderParcelAlarm() {
+  riderRingingOrder = null;
+  if (riderAlarmLoopId) {
+    clearInterval(riderAlarmLoopId);
+    riderAlarmLoopId = null;
+  }
+  if (riderAlarmAudioEl) {
+    try { riderAlarmAudioEl.pause(); riderAlarmAudioEl.currentTime = 0; } catch (_) {}
+  }
+  renderRiderAlarmBanner();
+}
+
+function openRingingRiderParcel() {
+  stopRiderParcelAlarm();
+  riderTab = 'parcels';
+  riderParcelFilter = 'all';
+  renderRiderPortal();
+}
+
+function testRiderAlarmSound() {
+  riderAlarmEnabled = true;
+  unlockRiderAlarmAudio();
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission().catch(() => {});
+  }
+  playRiderLoudChime();
+  showToast('Rider parcel alarm sound enabled & tested!', 'success');
+}
+
+function renderRiderAlarmBanner() {
+  const host = document.getElementById('riderAlarmHost');
+  if (!host) return;
+  if (!riderRingingOrder) {
+    host.innerHTML = '';
+    return;
+  }
+  const o = riderRingingOrder;
+  host.innerHTML = `
+    <div class="new-order-alarm-banner" style="margin-bottom:12px;">
+      <div>
+        <div style="font-weight:800; font-size:0.96rem;">
+          <i class="fa-solid fa-bell fa-shake"></i> NEW PARCEL ASSIGNED — ${escapeHtml(o.order_code)} (${formatRs(o.total)})
+        </div>
+        <div style="font-size:0.8rem; opacity:0.95;">
+          ${escapeHtml(o.customer_name)} • ${escapeHtml(o.customer_phone)} • ${escapeHtml(o.location_address)}
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-sm" style="background:#ffffff; color:#991b1b;" onclick="openRingingRiderParcel()">
+          <i class="fa-solid fa-box-open"></i> View &amp; Stop Alarm
+        </button>
+        <button class="btn btn-sm" style="background:rgba(255,255,255,0.2); color:#ffffff; border:1px solid #ffffff;" onclick="stopRiderParcelAlarm()">
+          Mute
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 function getRiderInitials(name) {
   const parts = String(name || 'R').trim().split(/\s+/).filter(Boolean);
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
@@ -35,11 +287,13 @@ function syncRiderHeaderUI(activeCount = 0, creditsCount = 0) {
   const dutyText = document.getElementById('riderHeaderDutyText');
   const rolePill = document.getElementById('riderHeaderRolePill');
   const refreshBtn = document.getElementById('riderRefreshBtn');
+  const alarmBtn = document.getElementById('riderAlarmBtn');
   const parcelsBadge = document.getElementById('rpBnavParcelsBadge');
   const creditsBadge = document.getElementById('rpBnavCreditsBadge');
 
   if (riderProfile && currentUser) {
     if (refreshBtn) refreshBtn.classList.remove('hidden');
+    if (alarmBtn) alarmBtn.classList.remove('hidden');
     if (dutyBtn) {
       dutyBtn.classList.remove('hidden');
       dutyBtn.classList.toggle('is-online', Boolean(riderProfile.is_online));
@@ -48,6 +302,7 @@ function syncRiderHeaderUI(activeCount = 0, creditsCount = 0) {
     if (rolePill) rolePill.classList.add('hidden');
   } else {
     if (refreshBtn) refreshBtn.classList.add('hidden');
+    if (alarmBtn) alarmBtn.classList.add('hidden');
     if (dutyBtn) dutyBtn.classList.add('hidden');
     if (rolePill) rolePill.classList.remove('hidden');
   }
@@ -125,7 +380,7 @@ function scheduleRiderDebounced(key, fn, delayMs = 260) {
   }, delayMs);
 }
 
-async function refreshRiderOrdersOnly() {
+async function refreshRiderOrdersOnly(detectNew = false) {
   if (!riderProfile) return;
   const { data } = await sb
     .from('orders')
@@ -133,7 +388,15 @@ async function refreshRiderOrdersOnly() {
     .eq('rider_id', riderProfile.id)
     .order('created_at', { ascending: false })
     .limit(150);
-  if (data) assignedOrders = data;
+  if (data) {
+    if (riderOrdersInitialized && detectNew) {
+      const brandNew = data.find(o => !knownRiderOrderIds.has(o.id) && shouldRingRiderForOrder(o));
+      if (brandNew) triggerRiderParcelAlarm(brandNew);
+    }
+    assignedOrders = data;
+    knownRiderOrderIds = new Set(assignedOrders.map(o => o.id));
+    riderOrdersInitialized = true;
+  }
 }
 
 async function loadRiderData(forceMenu = false) {
@@ -152,7 +415,11 @@ async function loadRiderData(forceMenu = false) {
   const results = await Promise.all(queries);
   const [ordRes, rRes, payRes, cfgRes, menuRes] = results;
 
-  if (ordRes?.data) assignedOrders = ordRes.data;
+  if (ordRes?.data) {
+    assignedOrders = ordRes.data;
+    knownRiderOrderIds = new Set(assignedOrders.map(o => o.id));
+    riderOrdersInitialized = true;
+  }
   if (rRes?.data) riderProfile = rRes.data;
   if (payRes?.data) riderPayouts = payRes.data;
   if (cfgRes?.data?.rider_credit_due_days) riderCreditDueDays = Math.max(1, Number(cfgRes.data.rider_credit_due_days));
@@ -170,12 +437,17 @@ function setupRiderRealtime() {
   sb.channel(`kp_rider_rt_${rid}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `rider_id=eq.${rid}` }, (payload) => {
       if (payload?.new?.id) {
+        const isFresh = !knownRiderOrderIds.has(payload.new.id);
         patchLocalRiderOrder(payload.new.id, payload.new);
+        knownRiderOrderIds.add(payload.new.id);
+        if (isFresh && shouldRingRiderForOrder(payload.new)) {
+          triggerRiderParcelAlarm(payload.new);
+        }
         renderRiderPortal();
         return;
       }
       scheduleRiderDebounced('orders', async () => {
-        await refreshRiderOrdersOnly();
+        await refreshRiderOrdersOnly(true);
         renderRiderPortal();
       });
     })
@@ -194,6 +466,19 @@ function setupRiderRealtime() {
       renderRiderPortal();
     })
     .subscribe();
+
+  // Lightweight 12-second safety poll so newly assigned parcels always ring even on mobile background tabs
+  if (!riderPollId) {
+    riderPollId = setInterval(async () => {
+      if (!riderProfile) return;
+      const prevCount = assignedOrders.length;
+      const prevTop = assignedOrders[0]?.id || '';
+      await refreshRiderOrdersOnly(true);
+      if (assignedOrders.length !== prevCount || (assignedOrders[0]?.id || '') !== prevTop) {
+        renderRiderPortal();
+      }
+    }, 12000);
+  }
 }
 
 /* ==========================================================================
@@ -1372,7 +1657,11 @@ async function submitRiderSelfOrder(e) {
     }).select('*').single();
 
     if (error) throw error;
-    if (insertedOrder) patchLocalRiderOrder(insertedOrder.id, insertedOrder);
+    if (insertedOrder) {
+      knownRiderOrderIds.add(insertedOrder.id);
+      riderAlarmedOrderIds.add(insertedOrder.id);
+      patchLocalRiderOrder(insertedOrder.id, insertedOrder);
+    }
     riderSelfCart = {};
     riderSelfDeliveryFeeVal = 0;
     riderSelfPayVal = 'cod';
@@ -1394,6 +1683,10 @@ async function submitRiderSelfOrder(e) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  window.addEventListener('pointerdown', unlockRiderAlarmAudio, { passive: true });
+  window.addEventListener('touchstart', unlockRiderAlarmAudio, { passive: true });
+  window.addEventListener('keydown', unlockRiderAlarmAudio, { passive: true });
+
   const { data: { session } } = await sb.auth.getSession();
   await initRiderAuth(session);
   sb.auth.onAuthStateChange((ev, sess) => {
@@ -1403,6 +1696,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
     if (ev === 'SIGNED_OUT') {
+      stopRiderParcelAlarm();
       initRiderAuth(null);
       return;
     }
@@ -1416,7 +1710,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Gently sync rider parcels when returning from GPS Maps / phone calls — zero re-auth, zero logout!
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && riderProfile) {
-      refreshRiderOrdersOnly().then(() => renderRiderPortal()).catch(() => {});
+      refreshRiderOrdersOnly(true).then(() => renderRiderPortal()).catch(() => {});
     }
   });
 });
