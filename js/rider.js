@@ -11,6 +11,7 @@ let riderErrorMsg = '';
 let assignedOrders = [];
 let riderPayouts = [];
 let menuItems = [];
+let approvedCreditParties = [];
 let riderCreditDueDays = 90;
 let riderTab = 'parcels';
 let riderParcelFilter = 'all';
@@ -405,7 +406,8 @@ async function loadRiderData(forceMenu = false) {
     sb.from('orders').select('*').eq('rider_id', riderProfile.id).order('created_at', { ascending: false }).limit(150),
     sb.from('riders').select('*').eq('id', riderProfile.id).maybeSingle(),
     sb.from('rider_payouts').select('*').eq('rider_id', riderProfile.id).order('paid_at', { ascending: false }).limit(30),
-    sb.from('store_settings').select('rider_credit_due_days').eq('id', 1).maybeSingle()
+    sb.from('store_settings').select('rider_credit_due_days').eq('id', 1).maybeSingle(),
+    sb.from('credit_parties').select('id, full_name, phone, address, credit_limit').eq('is_active', true).order('full_name', { ascending: true })
   ];
   const needMenu = forceMenu || !riderMenuLoaded;
   if (needMenu) {
@@ -413,7 +415,7 @@ async function loadRiderData(forceMenu = false) {
   }
 
   const results = await Promise.all(queries);
-  const [ordRes, rRes, payRes, cfgRes, menuRes] = results;
+  const [ordRes, rRes, payRes, cfgRes, cpRes, menuRes] = results;
 
   if (ordRes?.data) {
     assignedOrders = ordRes.data;
@@ -423,6 +425,7 @@ async function loadRiderData(forceMenu = false) {
   if (rRes?.data) riderProfile = rRes.data;
   if (payRes?.data) riderPayouts = payRes.data;
   if (cfgRes?.data?.rider_credit_due_days) riderCreditDueDays = Math.max(1, Number(cfgRes.data.rider_credit_due_days));
+  if (cpRes?.data) approvedCreditParties = cpRes.data;
   if (needMenu && menuRes?.data) {
     menuItems = menuRes.data;
     riderMenuLoaded = true;
@@ -960,11 +963,17 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
                 <strong>Items:</strong> ${itemsSummary || '—'}
               </div>
 
-              ${(o.landmark || o.location_note) ? `
-                <div class="note-box" style="margin:0; font-size:0.78rem;">
-                  <strong>Delivery Note:</strong> ${escapeHtml(o.landmark || '')}${o.landmark && o.location_note ? ' — ' : ''}${escapeHtml(o.location_note || '')}
-                </div>
-              ` : ''}
+              ${(() => {
+                const { kitchenNote, deliveryNote } = kpSplitOrderNotes(o);
+                const dTxt = [o.landmark || '', deliveryNote || ''].filter(Boolean).join(' — ');
+                if (!kitchenNote && !dTxt) return '';
+                return `
+                  <div class="note-box" style="margin:0; font-size:0.78rem;">
+                    ${kitchenNote ? `<div><strong style="color:var(--crimson);"><i class="fa-solid fa-fire-flame-curved"></i> Kitchen Note:</strong> ${escapeHtml(kitchenNote)}</div>` : ''}
+                    ${dTxt ? `<div><strong>Delivery Note:</strong> ${escapeHtml(dTxt)}</div>` : ''}
+                  </div>
+                `;
+              })()}
 
               <div class="rp-parcel-actions">
                 ${!isOut
@@ -1154,8 +1163,24 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
             </div>
           </div>
 
+          <div id="riderSelfCreditPartyWrap" class="form-group ${riderSelfPayVal === 'rider_credit' && approvedCreditParties.length > 0 ? '' : 'hidden'}">
+            <label class="form-label"><i class="fa-solid fa-address-book" style="color:var(--crimson);"></i> Approved Credit Party (Quick-Fill)</label>
+            <select class="form-select" onchange="applyApprovedPartyToRiderSelf(this.value)">
+              <option value="">-- Choose Approved Party (or type manually above) --</option>
+              ${approvedCreditParties.map(p => `<option value="${p.id}">${escapeHtml(p.full_name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}</option>`).join('')}
+            </select>
+          </div>
+
           <div class="form-group">
-            <label class="form-label">Landmark / Note</label>
+            <label class="form-label"><i class="fa-solid fa-fire-flame-curved" style="color:var(--crimson);"></i> Kitchen / Cooking Note <span style="font-size:0.72rem; color:var(--text-muted); font-weight:500;">(Optional · Printed on KOT)</span></label>
+            <div class="chip-row" style="margin-bottom:7px;">
+              ${KP_KITCHEN_NOTE_CHIPS.map(tag => `<button type="button" class="chip" onclick="kpToggleKitchenNoteChip('riderSelfKitchenNote', '${escapeHtml(tag)}', this)">${escapeHtml(tag)}</button>`).join('')}
+            </div>
+            <input type="text" id="riderSelfKitchenNote" class="form-input" placeholder="e.g. Extra spicy, hot &amp; crispy, less oil..." />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Landmark / Delivery Note</label>
             <input type="text" id="riderSelfNote" class="form-input" placeholder="Landmark or delivery note" />
           </div>
         </div>
@@ -1358,6 +1383,15 @@ function openRiderGiveCreditModal(orderId) {
         • Does <strong>not</strong> count in commission or sales.<br/>
         • Must be paid by <strong>${escapeHtml(dueDateStr)}</strong> (${riderCreditDueDays} days) or deducted from your salary.
       </div>
+      ${approvedCreditParties.length > 0 ? `
+        <div class="form-group">
+          <label class="form-label"><i class="fa-solid fa-address-book" style="color:var(--crimson);"></i> Approved Credit Party (Quick-Fill)</label>
+          <select class="form-select" onchange="applyApprovedPartyToRiderCreditModal(this.value)">
+            <option value="">-- Select Approved Party (or type below) --</option>
+            ${approvedCreditParties.map(p => `<option value="${p.id}">${escapeHtml(p.full_name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}</option>`).join('')}
+          </select>
+        </div>
+      ` : ''}
       <div class="form-group">
         <label class="form-label">Customer / Party Name <span class="req">*</span></label>
         <input type="text" id="rcPartyName" class="form-input" value="${escapeHtml(o.customer_name || '')}" required />
@@ -1544,6 +1578,28 @@ function setRiderSelfPay(mode) {
   document.querySelectorAll('#riderSelfPayChips .rp-fee-chip').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.pay === riderSelfPayVal);
   });
+  const wrap = document.getElementById('riderSelfCreditPartyWrap');
+  if (wrap) wrap.classList.toggle('hidden', !(riderSelfPayVal === 'rider_credit' && approvedCreditParties.length > 0));
+}
+
+function applyApprovedPartyToRiderSelf(partyId) {
+  const p = approvedCreditParties.find(x => x.id === partyId);
+  if (!p) return;
+  const n = document.getElementById('riderSelfName');
+  const ph = document.getElementById('riderSelfPhone');
+  const ad = document.getElementById('riderSelfAddress');
+  if (n) n.value = p.full_name || '';
+  if (ph && p.phone) ph.value = p.phone;
+  if (ad && p.address) ad.value = p.address;
+}
+
+function applyApprovedPartyToRiderCreditModal(partyId) {
+  const p = approvedCreditParties.find(x => x.id === partyId);
+  if (!p) return;
+  const n = document.getElementById('rcPartyName');
+  const ph = document.getElementById('rcPartyPhone');
+  if (n) n.value = p.full_name || '';
+  if (ph && p.phone) ph.value = p.phone;
 }
 
 function calcRiderSelfTotal() {
@@ -1617,7 +1673,9 @@ async function submitRiderSelfOrder(e) {
     const orderCode = await kpGenerateOrderCode();
     const custName = document.getElementById('riderSelfName').value.trim();
     const custPhone = normalizeNepalPhoneClient(document.getElementById('riderSelfPhone').value.trim()) || document.getElementById('riderSelfPhone').value.trim() || riderProfile.phone;
+    const kitchenNoteVal = (document.getElementById('riderSelfKitchenNote')?.value || '').trim();
     const noteVal = document.getElementById('riderSelfNote').value.trim();
+    const combinedLocationNote = kpComposeOrderNotes(kitchenNoteVal, noteVal);
     const dueIso = isRiderCredit ? new Date(Date.now() + riderCreditDueDays * 86400000).toISOString() : null;
 
     const { data: insertedOrder, error } = await sb.from('orders').insert({
@@ -1632,7 +1690,7 @@ async function submitRiderSelfOrder(e) {
       lat: 26.5294,
       lng: 87.2799,
       landmark: '',
-      location_note: noteVal,
+      location_note: combinedLocationNote,
       payment_method: payMethod,
       payment_detail: isRiderCredit ? `Rider Credit (${riderProfile.full_name})` : paymentLabel(payMethod),
       payment_paid: false,

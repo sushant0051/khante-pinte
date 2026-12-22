@@ -1244,3 +1244,57 @@ async function kpSubmitResetVerify(e) {
     btn.innerHTML = '<i class="fa-solid fa-check"></i> Change Password';
   }
 }
+
+/* ==========================================================================
+   KITCHEN / COOKING NOTE HELPERS (Optional Spicy / Taste Notes for KOT Print)
+   ========================================================================== */
+const KP_KITCHEN_NOTE_CHIPS = [
+  'Extra Spicy',
+  'Medium Spicy',
+  'Less Spicy',
+  'Less Oil',
+  'No Onion/Garlic',
+  'Serve Hot',
+  'Extra Achar'
+];
+
+function kpToggleKitchenNoteChip(inputId, tag, btnEl) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const parts = inp.value
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const idx = parts.findIndex(p => p.toLowerCase() === tag.toLowerCase());
+  if (idx >= 0) {
+    parts.splice(idx, 1);
+    if (btnEl) btnEl.classList.remove('active');
+  } else {
+    parts.push(tag);
+    if (btnEl) btnEl.classList.add('active');
+  }
+  inp.value = parts.join(', ');
+}
+
+function kpComposeOrderNotes(kitchenNote, deliveryNote) {
+  const k = String(kitchenNote || '').trim();
+  const d = String(deliveryNote || '').trim();
+  if (k && d) return `[Kitchen: ${k}] ${d}`;
+  if (k) return `[Kitchen: ${k}]`;
+  return d;
+}
+
+function kpSplitOrderNotes(order) {
+  const raw = String(order?.location_note || '').trim();
+  const directKitchen = String(order?.kitchen_note || '').trim();
+  let kitchenNote = directKitchen;
+  let deliveryNote = raw;
+
+  const m = raw.match(/^\[Kitchen:\s*([^\]]+)\]\s*(.*)$/i);
+  if (m) {
+    const parsedK = m[1].trim();
+    kitchenNote = directKitchen ? `${directKitchen}, ${parsedK}` : parsedK;
+    deliveryNote = (m[2] || '').trim();
+  }
+  return { kitchenNote, deliveryNote };
+}

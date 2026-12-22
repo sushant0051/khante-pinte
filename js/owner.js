@@ -10,11 +10,47 @@
    ========================================================================== */
 
 let currentUser = null;
-let ownerStatus = { isOwner: false, hasAnyOwner: true, email: '' };
+let ownerStatus = { isOwner: false, isPrimaryOwner: false, ownerLevel: 'co_owner', actorName: 'Owner', hasAnyOwner: true, email: '' };
 let ownerAuthChecking = false;
 let ownerAuthSeq = 0;
 let coOwnersList = [];
 let coOwnersLoaded = false;
+let creditParties = [];
+let ownerAuditLogs = [];
+let ownerAuditFilter = 'all';
+let ownerAuditSearch = '';
+let ownerCreditSubView = 'ledger'; // 'ledger' | 'parties'
+
+function isPrimaryOwner() {
+  return Boolean(ownerStatus?.isOwner && ownerStatus?.isPrimaryOwner);
+}
+
+function requirePrimaryOwnerUi(actionName = 'perform this action') {
+  if (isPrimaryOwner()) return true;
+  showToast(`Authorized Co-Owners can view details & manage orders, but only the Primary Owner can ${actionName}.`, 'error', 'Primary Owner Only');
+  return false;
+}
+
+async function logOwnerActivity(actionType, verb, targetLabel, details = '') {
+  try {
+    if (!currentUser || !ownerStatus?.isOwner) return;
+    const entry = {
+      actor_id: currentUser.id,
+      actor_name: (ownerStatus.actorName || storeSettings.owner_display_name || currentUser.user_metadata?.full_name || 'Owner').slice(0, 80),
+      actor_email: (currentUser.email || '').slice(0, 120),
+      actor_role: isPrimaryOwner() ? 'primary_owner' : 'co_owner',
+      action_type: String(actionType || 'activity').slice(0, 60),
+      verb: String(verb || 'changed').slice(0, 24),
+      target_label: String(targetLabel || '').slice(0, 140),
+      details: String(details || '').slice(0, 400)
+    };
+    const { data } = await sb.from('owner_audit_logs').insert(entry).select('*').maybeSingle();
+    if (isPrimaryOwner()) {
+      ownerAuditLogs.unshift(data || { ...entry, id: `local_${Date.now()}`, created_at: new Date().toISOString() });
+      if (ownerAuditLogs.length > 250) ownerAuditLogs.length = 250;
+    }
+  } catch (_) {}
+}
 let orders = [];
 let riders = [];
 let menuItems = [];
@@ -372,7 +408,10 @@ async function initOwnerAuth(session) {
     ownerAuthChecking = false;
     coOwnersLoaded = false;
     coOwnersList = [];
-    ownerStatus = { isOwner: false, hasAnyOwner: true, email: '' };
+    creditParties = [];
+    ownerAuditLogs = [];
+    ownerStatus = { isOwner: false, isPrimaryOwner: false, ownerLevel: 'co_owner', actorName: 'Owner', hasAnyOwner: true, email: '' };
+    document.body.classList.remove('is-co-owner');
     renderOwnerPortal();
     return;
   }
@@ -382,15 +421,38 @@ async function initOwnerAuth(session) {
 
   try {
     // Fast-path direct RLS role check (~40ms) before falling back to Edge Function
-    const fastProf = await sb.from('profiles').select('role, email, full_name').eq('id', currentUser.id).maybeSingle();
+    const fastProf = await sb.from('profiles').select('role, email, full_name, owner_level').eq('id', currentUser.id).maybeSingle();
     if (seq !== ownerAuthSeq) return;
     if (fastProf?.data?.role === 'owner') {
-      ownerStatus = { isOwner: true, hasAnyOwner: true, email: fastProf.data.email || currentUser.email || '' };
+      const level = fastProf.data.owner_level === 'primary' ? 'primary' : 'co_owner';
+      ownerStatus = {
+        isOwner: true,
+        isPrimaryOwner: level === 'primary',
+        ownerLevel: level,
+        actorName: fastProf.data.full_name || currentUser.user_metadata?.full_name || 'Owner',
+        hasAnyOwner: true,
+        email: fastProf.data.email || currentUser.email || ''
+      };
     } else {
       const apiRes = await callKhanteApi({ action: 'check_owner_status' });
       if (seq !== ownerAuthSeq) return;
-      ownerStatus = apiRes || { isOwner: false, hasAnyOwner: true, email: currentUser.email || '' };
+      const isOw = Boolean(apiRes?.isOwner);
+      ownerStatus = {
+        ...(apiRes || { isOwner: false, hasAnyOwner: true, email: currentUser.email || '' }),
+        isPrimaryOwner: false,
+        ownerLevel: 'co_owner',
+        actorName: apiRes?.name || currentUser.user_metadata?.full_name || 'Owner'
+      };
+      if (isOw) {
+        const lvlRes = await sb.from('profiles').select('owner_level, full_name').eq('id', currentUser.id).maybeSingle();
+        if (lvlRes?.data?.owner_level === 'primary') {
+          ownerStatus.isPrimaryOwner = true;
+          ownerStatus.ownerLevel = 'primary';
+        }
+        if (lvlRes?.data?.full_name) ownerStatus.actorName = lvlRes.data.full_name;
+      }
     }
+    document.body.classList.toggle('is-co-owner', ownerStatus.isOwner && !ownerStatus.isPrimaryOwner);
     if (ownerStatus.isOwner) {
       await loadAllOwnerData(false, false);
       if (seq !== ownerAuthSeq) return;
@@ -468,6 +530,17 @@ async function refreshOwnerFinanceOnly() {
   if (data) businessTransactions = data;
 }
 
+async function refreshOwnerCreditPartiesOnly() {
+  const { data } = await sb.from('credit_parties').select('*').order('is_active', { ascending: false }).order('full_name', { ascending: true });
+  if (data) creditParties = data;
+}
+
+async function refreshOwnerAuditLogsOnly() {
+  if (!isPrimaryOwner()) return;
+  const { data } = await sb.from('owner_audit_logs').select('*').order('created_at', { ascending: false }).limit(250);
+  if (data) ownerAuditLogs = data;
+}
+
 function scheduleOwnerDebounced(key, fn, delayMs = 280) {
   if (ownerRtTimers[key]) clearTimeout(ownerRtTimers[key]);
   ownerRtTimers[key] = setTimeout(() => {
@@ -487,14 +560,18 @@ async function loadAllOwnerData(detectNew = false, includeGateways = false) {
     sb.from('vendor_purchases').select('*').order('purchased_at', { ascending: false }).limit(150),
     sb.from('delivery_zones').select('*').order('charge', { ascending: true }).order('name', { ascending: true }),
     sb.from('rider_payouts').select('*').order('paid_at', { ascending: false }).limit(120),
-    sb.from('business_transactions').select('*').order('tx_date', { ascending: false }).order('created_at', { ascending: false }).limit(250)
+    sb.from('business_transactions').select('*').order('tx_date', { ascending: false }).order('created_at', { ascending: false }).limit(250),
+    sb.from('credit_parties').select('*').order('is_active', { ascending: false }).order('full_name', { ascending: true }),
+    isPrimaryOwner()
+      ? sb.from('owner_audit_logs').select('*').order('created_at', { ascending: false }).limit(250)
+      : Promise.resolve({ data: [] })
   ];
 
-  const [ordRes, ridRes, menuRes, cfgRes, vRes, vendRes, purRes, zoneRes, payRes, txRes] = await Promise.all(tasks);
+  const [ordRes, ridRes, menuRes, cfgRes, vRes, vendRes, purRes, zoneRes, payRes, txRes, cpRes, auditRes] = await Promise.all(tasks);
 
   if (ordRes.data) {
     if (ordersInitialized && detectNew) {
-      const brandNew = ordRes.data.find(o => !knownOrderIds.has(o.id) && o.status === 'placed');
+      const brandNew = ordRes.data.find(o => !knownOrderIds.has(o.id) && shouldRingForNewOrder(o));
       if (brandNew) triggerNewOrderAlarm(brandNew);
     }
     orders = ordRes.data;
@@ -510,8 +587,10 @@ async function loadAllOwnerData(detectNew = false, includeGateways = false) {
   if (zoneRes.data) deliveryZones = zoneRes.data;
   if (payRes.data) riderPayouts = payRes.data;
   if (txRes.data) businessTransactions = txRes.data;
+  if (cpRes?.data) creditParties = cpRes.data;
+  if (auditRes?.data) ownerAuditLogs = auditRes.data;
 
-  if (includeGateways && !ownerGatewaysLoaded) {
+  if (includeGateways && isPrimaryOwner() && !ownerGatewaysLoaded) {
     ensureOwnerGatewaysLoaded().then(() => {
       if (ownerTab === 'payments') renderOwnerTabBody();
     });
@@ -563,6 +642,21 @@ function setupOwnerRealtime() {
         await refreshOwnerZonesOnly();
         if (ownerTab === 'menu') renderOwnerTabBody();
       }, 300);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'credit_parties' }, () => {
+      scheduleOwnerDebounced('credit_parties', async () => {
+        await refreshOwnerCreditPartiesOnly();
+        if (ownerTab === 'credits' || ownerTab === 'self_order') renderOwnerTabBody();
+      }, 300);
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'owner_audit_logs' }, (payload) => {
+      if (isPrimaryOwner() && payload?.new?.id) {
+        if (!ownerAuditLogs.some(l => l.id === payload.new.id)) {
+          ownerAuditLogs.unshift(payload.new);
+          if (ownerAuditLogs.length > 250) ownerAuditLogs.length = 250;
+        }
+        if (ownerTab === 'audit') renderOwnerTabBody();
+      }
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'store_settings' }, (payload) => {
       if (payload?.new) {
@@ -905,10 +999,17 @@ function kpBuildEscPosKOT(o, rider) {
     b.bold(true).size(1, 2).wrapText(`${it.qty}x  `, it.name || '', 48).size(1, 1).bold(false);
   }
 
-  if (o.landmark || o.location_note) {
+  const { kitchenNote, deliveryNote } = kpSplitOrderNotes(o);
+  if (kitchenNote) {
+    b.hr('-')
+      .bold(true).size(1, 2)
+      .wrapText('KITCHEN: ', kitchenNote, 48)
+      .size(1, 1).bold(false);
+  }
+  if (o.landmark || deliveryNote) {
     b.hr('-')
       .bold(true)
-      .wrapText('NOTE: ', `${o.landmark || ''} ${o.location_note || ''}`)
+      .wrapText('NOTE: ', `${o.landmark || ''}${o.landmark && deliveryNote ? ' - ' : ''}${deliveryNote || ''}`)
       .bold(false);
   }
   b.hr('=')
@@ -1024,7 +1125,13 @@ async function printOrderKOT(orderId) {
         `).join('')}
       </tbody>
     </table>
-    ${(o.landmark || o.location_note) ? `<div class="note">NOTE: ${escapeHtml(o.landmark || '')} ${escapeHtml(o.location_note || '')}</div>` : ''}
+    ${(() => {
+      const { kitchenNote, deliveryNote } = kpSplitOrderNotes(o);
+      const kHtml = kitchenNote ? `<div class="note" style="font-size:14px; border-width:2px;">KITCHEN NOTE: ${escapeHtml(kitchenNote)}</div>` : '';
+      const dTxt = [o.landmark || '', deliveryNote || ''].filter(Boolean).join(' — ');
+      const dHtml = dTxt ? `<div class="note">NOTE: ${escapeHtml(dTxt)}</div>` : '';
+      return kHtml + dHtml;
+    })()}
     <div class="line"></div>
     <div class="center">PREPARE FRESH &amp; PACK HOT</div>
     <script>window.onload = function(){ window.print(); };</script>
@@ -1232,13 +1339,17 @@ function renderOwnerPortal() {
 
   if (refreshBtn) refreshBtn.classList.remove('hidden');
 
-  const ownerDisplayName = storeSettings.owner_display_name || currentUser?.user_metadata?.full_name || 'Owner';
+  const ownerDisplayName = isPrimaryOwner()
+    ? (storeSettings.owner_display_name || currentUser?.user_metadata?.full_name || 'Owner')
+    : (ownerStatus.actorName || currentUser?.user_metadata?.full_name || 'Co-Owner');
+  const primaryMode = isPrimaryOwner();
+  const coOwnerAuditCount = primaryMode ? ownerAuditLogs.filter(l => l.actor_role === 'co_owner').length : 0;
   const hdrBtn = document.getElementById('ownerHeaderProfileBtn');
   const hdrInit = document.getElementById('ownerHeaderInitial');
   const hdrName = document.getElementById('ownerHeaderName');
   if (hdrBtn) hdrBtn.classList.remove('hidden');
   if (hdrInit) hdrInit.textContent = (ownerDisplayName || 'O').trim().charAt(0).toUpperCase();
-  if (hdrName) hdrName.textContent = ownerDisplayName;
+  if (hdrName) hdrName.textContent = primaryMode ? ownerDisplayName : `${ownerDisplayName} (Co-Owner)`;
 
   // Realized Sales strictly excludes unpaid Owner Credit AND all Rider Credit!
   const realizedSales = orders.reduce((s, o) => s + getOrderRealizedSales(o), 0);
@@ -1257,8 +1368,8 @@ function renderOwnerPortal() {
   }
 
   const pageTitles = {
-    orders: { title: 'Orders & KOT', sub: 'Live parcels, printing, rider & owner self delivery' },
-    credits: { title: 'Credit & Parties (Udharo)', sub: 'Owner receivables, rider credits & 3-month salary rules' },
+    orders: { title: 'Orders & KOT', sub: primaryMode ? 'Live parcels, printing, rider & owner self delivery' : 'View orders, print KOT/Bill, accept, assign & decline orders' },
+    credits: { title: 'Credit & Parties (Udharo)', sub: 'Approved credit parties directory, owner receivables & rider credits' },
     self_order: { title: 'Self Order / Sales Invoice', sub: 'Create walk-in, phone, or credit invoice & print KOT/Bill' },
     finance: { title: 'Expenses & Other Income', sub: 'Track daily kitchen expenses, bills & extra income' },
     analytics: { title: 'Analytics & Profit Reports', sub: 'Realized sales, credit status, payment modes & net profit' },
@@ -1267,7 +1378,8 @@ function renderOwnerPortal() {
     menu: { title: 'Menu & Delivery Charges', sub: 'Storefront layout, winter theme, menu prices & Biratnagar zones' },
     vouchers: { title: 'Vouchers & Rewards', sub: 'Promo codes & customer loyalty tiers' },
     payments: { title: 'Payment API & QR', sub: 'eSewa, Khalti & Fonepay merchant credentials' },
-    profile: { title: 'Owner Profile & Settings', sub: 'Business identity, owner self-delivery name & credit period' }
+    audit: { title: 'Security Activity Log', sub: 'Track every change, addition, deletion, accept & decline by Owners & Co-Owners' },
+    profile: { title: 'Owner Profile & Settings', sub: 'Business identity, co-owner permissions & credit period' }
   };
   const activeMeta = pageTitles[ownerTab] || pageTitles.orders;
 
@@ -1281,7 +1393,7 @@ function renderOwnerPortal() {
           <div class="kb-biz-logo"><img src="assets/logo.jpg" alt="Khante Pinte" /></div>
           <div class="kb-biz-meta">
             <strong>Khante Pinte</strong>
-            <span>${escapeHtml(ownerDisplayName)} · Biratnagar</span>
+            <span>${escapeHtml(ownerDisplayName)} · ${primaryMode ? 'Primary Owner' : 'Co-Owner (Limited)'}</span>
           </div>
         </div>
 
@@ -1318,9 +1430,15 @@ function renderOwnerPortal() {
         <button class="kb-nav-item ${ownerTab === 'vouchers' ? 'active' : ''}" onclick="setOwnerTab('vouchers')">
           <i class="fa-solid fa-award"></i><span>Vouchers &amp; Rewards</span>
         </button>
-        <button class="kb-nav-item ${ownerTab === 'payments' ? 'active' : ''}" onclick="setOwnerTab('payments')">
-          <i class="fa-solid fa-key"></i><span>Payment API</span>
-        </button>
+        ${primaryMode ? `
+          <button class="kb-nav-item ${ownerTab === 'payments' ? 'active' : ''}" onclick="setOwnerTab('payments')">
+            <i class="fa-solid fa-key"></i><span>Payment API</span>
+          </button>
+          <button class="kb-nav-item ${ownerTab === 'audit' ? 'active' : ''}" onclick="setOwnerTab('audit')">
+            <i class="fa-solid fa-shield-halved"></i><span>Activity Log</span>
+            ${coOwnerAuditCount > 0 ? `<span class="kb-nav-badge warn">${coOwnerAuditCount}</span>` : `<span class="kb-nav-count">${ownerAuditLogs.length}</span>`}
+          </button>
+        ` : ''}
 
         <div class="kb-nav-section">Account</div>
         <button class="kb-nav-item ${ownerTab === 'profile' ? 'active' : ''}" onclick="setOwnerTab('profile')">
@@ -1335,7 +1453,10 @@ function renderOwnerPortal() {
       <div class="kb-main">
         <div class="kb-topbar">
           <div>
-            <h2 class="kb-page-title">${escapeHtml(activeMeta.title)}</h2>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <h2 class="kb-page-title">${escapeHtml(activeMeta.title)}</h2>
+              ${!primaryMode ? `<span class="pay-verify-pill pending"><i class="fa-solid fa-shield-halved"></i> Co-Owner (View &amp; Orders · Monitored)</span>` : ''}
+            </div>
             <p class="kb-page-sub">${escapeHtml(activeMeta.sub)}</p>
           </div>
           <div class="kb-quick-controls">
@@ -1354,18 +1475,20 @@ function renderOwnerPortal() {
                 <i class="fa-solid fa-print"></i> USB Printer
               </button>
             `}
-            <button class="owner-winter-btn ${storeSettings.christmas_theme_enabled ? 'active' : ''}" onclick="changeChristmasTheme(${!storeSettings.christmas_theme_enabled})" title="Toggle Winter Theme">
-              <i class="fa-regular fa-snowflake"></i> ${storeSettings.christmas_theme_enabled ? 'Winter ON' : 'Winter OFF'}
-            </button>
-            <select class="form-select kb-mini-sel" onchange="changeCustomerUiMode(this.value)" aria-label="Customer UI View">
-              <option value="v1" ${(storeSettings.customer_ui_mode || 'v1') === 'v1' ? 'selected' : ''}>1st View</option>
-              <option value="v2" ${storeSettings.customer_ui_mode === 'v2' ? 'selected' : ''}>2nd View</option>
-            </select>
-            <select class="form-select kb-mini-sel" onchange="changeStoreOverride(this.value)" aria-label="Store Hours">
-              <option value="auto" ${storeSettings.hours_override === 'auto' ? 'selected' : ''}>Auto (9 PM – 4 AM NPT)</option>
-              <option value="open" ${storeSettings.hours_override === 'open' ? 'selected' : ''}>Force Open</option>
-              <option value="closed" ${storeSettings.hours_override === 'closed' ? 'selected' : ''}>Force Closed</option>
-            </select>
+            ${primaryMode ? `
+              <button class="owner-winter-btn ${storeSettings.christmas_theme_enabled ? 'active' : ''}" onclick="changeChristmasTheme(${!storeSettings.christmas_theme_enabled})" title="Toggle Winter Theme">
+                <i class="fa-regular fa-snowflake"></i> ${storeSettings.christmas_theme_enabled ? 'Winter ON' : 'Winter OFF'}
+              </button>
+              <select class="form-select kb-mini-sel" onchange="changeCustomerUiMode(this.value)" aria-label="Customer UI View">
+                <option value="v1" ${(storeSettings.customer_ui_mode || 'v1') === 'v1' ? 'selected' : ''}>1st View</option>
+                <option value="v2" ${storeSettings.customer_ui_mode === 'v2' ? 'selected' : ''}>2nd View</option>
+              </select>
+              <select class="form-select kb-mini-sel" onchange="changeStoreOverride(this.value)" aria-label="Store Hours">
+                <option value="auto" ${storeSettings.hours_override === 'auto' ? 'selected' : ''}>Auto (9 PM – 4 AM NPT)</option>
+                <option value="open" ${storeSettings.hours_override === 'open' ? 'selected' : ''}>Force Open</option>
+                <option value="closed" ${storeSettings.hours_override === 'closed' ? 'selected' : ''}>Force Closed</option>
+              </select>
+            ` : ''}
           </div>
         </div>
 
@@ -1400,7 +1523,10 @@ function renderOwnerPortal() {
           <button class="tab-btn ${ownerTab === 'inventory' ? 'active' : ''}" onclick="setOwnerTab('inventory')"><i class="fa-solid fa-boxes-stacked"></i> Inventory</button>
           <button class="tab-btn ${ownerTab === 'menu' ? 'active' : ''}" onclick="setOwnerTab('menu')"><i class="fa-solid fa-utensils"></i> Menu</button>
           <button class="tab-btn ${ownerTab === 'vouchers' ? 'active' : ''}" onclick="setOwnerTab('vouchers')"><i class="fa-solid fa-award"></i> Vouchers</button>
-          <button class="tab-btn ${ownerTab === 'payments' ? 'active' : ''}" onclick="setOwnerTab('payments')"><i class="fa-solid fa-key"></i> Payments</button>
+          ${primaryMode ? `
+            <button class="tab-btn ${ownerTab === 'payments' ? 'active' : ''}" onclick="setOwnerTab('payments')"><i class="fa-solid fa-key"></i> Payments</button>
+            <button class="tab-btn ${ownerTab === 'audit' ? 'active' : ''}" onclick="setOwnerTab('audit')"><i class="fa-solid fa-shield-halved"></i> Activity (${ownerAuditLogs.length})</button>
+          ` : ''}
           <button class="tab-btn ${ownerTab === 'profile' ? 'active' : ''}" onclick="setOwnerTab('profile')"><i class="fa-regular fa-user"></i> Profile</button>
         </div>
 
@@ -1414,15 +1540,23 @@ function renderOwnerPortal() {
 }
 
 function setOwnerTab(tab) {
+  if ((tab === 'payments' || tab === 'audit') && !isPrimaryOwner()) {
+    return requirePrimaryOwnerUi('access this section');
+  }
   ownerTab = tab;
   if (tab === 'payments' && !ownerGatewaysLoaded) {
     ensureOwnerGatewaysLoaded().then(() => {
       if (ownerTab === 'payments') renderOwnerTabBody();
     });
   }
-  if (tab === 'profile' && !coOwnersLoaded) {
+  if (tab === 'profile' && isPrimaryOwner() && !coOwnersLoaded) {
     ensureCoOwnersLoaded().then(() => {
       if (ownerTab === 'profile') renderOwnerTabBody();
+    });
+  }
+  if (tab === 'audit' && isPrimaryOwner()) {
+    refreshOwnerAuditLogsOnly().then(() => {
+      if (ownerTab === 'audit') renderOwnerTabBody();
     });
   }
   renderOwnerPortal();
@@ -1533,6 +1667,29 @@ function exportAnalyticsCsv() {
    OWNER TABS RENDERER
    ========================================================================== */
 function renderOwnerTabBody() {
+  _renderOwnerTabBodyCore();
+  const body = document.getElementById('ownerTabBody');
+  if (!body) return;
+  const isReadOnlyCoTab = !isPrimaryOwner() && ['inventory', 'menu', 'vouchers'].includes(ownerTab);
+  body.classList.toggle('co-readonly-tab', isReadOnlyCoTab);
+  if (isReadOnlyCoTab) {
+    const banner = document.createElement('div');
+    banner.className = 'note-box';
+    banner.style.cssText = 'margin-bottom:12px; font-size:0.8rem; border-left-color:#d97706;';
+    banner.innerHTML = '<i class="fa-solid fa-lock" style="color:#d97706;"></i> <strong>Co-Owner View Only:</strong> You can view and search all details here, but only the Primary Owner can add, edit, or delete records.';
+    body.prepend(banner);
+    body.querySelectorAll('form, .btn-danger, .btn-primary, .btn-success, .offer-quick-btn, .owner-winter-btn').forEach(el => {
+      if (el.tagName === 'FORM') {
+        el.querySelectorAll('input, select, textarea, button').forEach(ctrl => { ctrl.disabled = true; });
+      } else if (!el.closest('.chip-row') && !el.closest('.self-search-wrap')) {
+        el.style.display = 'none';
+      }
+    });
+    body.querySelectorAll('input[type="number"], input[type="checkbox"]').forEach(inp => { inp.disabled = true; });
+  }
+}
+
+function _renderOwnerTabBodyCore() {
   const body = document.getElementById('ownerTabBody');
   if (!body) return;
 
@@ -1606,18 +1763,18 @@ function renderOwnerTabBody() {
                 </div>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <strong class="ow-order-total">${formatRs(o.total)}</strong>
-                  ${o.status !== 'cancelled'
+                  ${isPrimaryOwner() && o.status !== 'cancelled'
                     ? `<button class="btn btn-ghost btn-sm" onclick="openEditOrderSaleModal('${o.id}')" title="Edit Sale Total / Delivery / Discount"><i class="fa-solid fa-pen"></i> Edit Sale</button>`
                     : ''
                   }
                   ${cType !== 'none' && cBal > 0
                     ? `<button class="btn-confirm-paid" onclick="ownerQuickMarkCreditDone('${o.id}')" title="Mark Credit Paid &amp; Completed"><i class="fa-solid fa-circle-check"></i> Mark Paid</button>
                        <button class="btn btn-outline btn-sm" onclick="openRecordCreditPayModal('${o.id}')" title="Record partial or custom credit payment"><i class="fa-solid fa-money-bill-trend-up"></i> Partial</button>`
-                    : (cType !== 'none' && o.credit_status === 'paid'
+                    : (isPrimaryOwner() && cType !== 'none' && o.credit_status === 'paid'
                         ? `<button class="btn btn-ghost btn-sm" onclick="ownerUndoCreditSettlement('${o.id}')" title="Undo accidental credit settlement"><i class="fa-solid fa-rotate-left"></i> Undo Paid</button>`
                         : (!o.payment_paid && o.status !== 'cancelled'
                             ? `<button class="btn-confirm-paid" onclick="ownerConfirmOrderPaid('${o.id}', '${escapeHtml(o.order_code)}')"><i class="fa-solid fa-circle-check"></i> Paid</button>
-                               <button class="btn btn-outline btn-sm" onclick="openConvertToCreditModal('${o.id}')" title="Move order to Credit (Udharo)"><i class="fa-solid fa-hand-holding-dollar"></i> Credit</button>`
+                               ${isPrimaryOwner() ? `<button class="btn btn-outline btn-sm" onclick="openConvertToCreditModal('${o.id}')" title="Move order to Credit (Udharo)"><i class="fa-solid fa-hand-holding-dollar"></i> Credit</button>` : ''}`
                             : ''))
                   }
                   <button class="btn btn-outline btn-sm" onclick="printOrderKOT('${o.id}')"><i class="fa-solid fa-receipt"></i> KOT</button>
@@ -1632,7 +1789,10 @@ function renderOwnerTabBody() {
                   <i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> ${escapeHtml(o.location_address)}
                   <a href="https://www.google.com/maps?q=${o.lat},${o.lng}" target="_blank" rel="noopener" style="margin-left:6px; color:var(--bank-text); font-weight:600;">[Map]</a>
                   ${o.landmark ? `<br/><strong>Landmark:</strong> ${escapeHtml(o.landmark)}` : ''}
-                  ${o.location_note ? `<br/><strong>Note:</strong> ${escapeHtml(o.location_note)}` : ''}
+                  ${(() => {
+                    const { kitchenNote, deliveryNote } = kpSplitOrderNotes(o);
+                    return `${kitchenNote ? `<br/><span style="color:var(--crimson); font-weight:700;"><i class="fa-solid fa-fire-flame-curved"></i> Kitchen: ${escapeHtml(kitchenNote)}</span>` : ''}${deliveryNote ? `<br/><strong>Note:</strong> ${escapeHtml(deliveryNote)}` : ''}`;
+                  })()}
                 </div>
                 <div>
                   <strong style="color:var(--cream);">${(o.items || []).map(i => `${i.qty}× ${escapeHtml(i.name)}`).join(', ')}</strong><br/>
@@ -2323,7 +2483,92 @@ function renderOwnerTabBody() {
       return true;
     });
 
+    const primaryMode = isPrimaryOwner();
+    const activePartiesCount = creditParties.filter(p => p.is_active).length;
+
+    const subViewBar = `
+      <div class="rp-sec-bar" style="margin-bottom:14px;">
+        <div class="rp-seg-switch">
+          <button type="button" class="rp-seg-btn ${ownerCreditSubView === 'ledger' ? 'active' : ''}" onclick="ownerCreditSubView='ledger'; renderOwnerTabBody()">
+            <i class="fa-solid fa-hand-holding-dollar"></i> Credit Ledger (${allCredits.length})
+          </button>
+          <button type="button" class="rp-seg-btn ${ownerCreditSubView === 'parties' ? 'active' : ''}" onclick="ownerCreditSubView='parties'; renderOwnerTabBody()">
+            <i class="fa-solid fa-address-book"></i> Credit Parties (${activePartiesCount}/${creditParties.length})
+          </button>
+        </div>
+        ${primaryMode ? `
+          <button type="button" class="btn btn-primary btn-sm" style="min-height:38px;" onclick="openCreditPartyModal()">
+            <i class="fa-solid fa-user-plus"></i> Add Credit Party
+          </button>
+        ` : `<span class="origin-tag"><i class="fa-solid fa-eye"></i> Co-Owner View</span>`}
+      </div>
+    `;
+
+    if (ownerCreditSubView === 'parties') {
+      const partyCards = creditParties.map(p => {
+        const pNameLow = (p.full_name || '').trim().toLowerCase();
+        const pPhoneDigits = String(p.phone || '').replace(/\D/g, '').slice(-10);
+        const matchingOrders = allCredits.filter(o => {
+          const oName = String(o.credit_party_name || o.customer_name || '').trim().toLowerCase();
+          const oPhone = String(o.credit_party_phone || o.customer_phone || '').replace(/\D/g, '').slice(-10);
+          return (pPhoneDigits && oPhone && oPhone === pPhoneDigits) || (pNameLow && oName === pNameLow);
+        });
+        const pendingBal = matchingOrders.reduce((s, o) => s + getOrderCreditBalance(o), 0);
+        const overLimit = Number(p.credit_limit || 0) > 0 && pendingBal > Number(p.credit_limit);
+        return `
+          <div class="order-card" style="margin-bottom:10px; ${!p.is_active ? 'opacity:0.75;' : ''} ${overLimit ? 'border-color:var(--closed);' : ''}">
+            <div class="order-head">
+              <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                <strong style="font-family:var(--font-display); font-size:0.98rem; color:var(--cream);">${escapeHtml(p.full_name)}</strong>
+                <span class="verify-badge ${p.is_active ? 'ok' : 'pending'}">
+                  <i class="fa-solid ${p.is_active ? 'fa-circle-check' : 'fa-pause'}"></i> ${p.is_active ? 'Available for Credit' : 'Credit Paused'}
+                </span>
+                ${overLimit ? `<span class="pay-verify-pill unpaid"><i class="fa-solid fa-triangle-exclamation"></i> Over Limit</span>` : ''}
+              </div>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                ${primaryMode ? `
+                  <button type="button" class="btn btn-outline btn-sm" onclick="openCreditPartyModal('${p.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="ownerToggleCreditPartyActive('${p.id}', ${!p.is_active})">${p.is_active ? 'Pause' : 'Enable'}</button>
+                  <button type="button" class="btn btn-danger btn-sm" onclick="ownerDeleteCreditParty('${p.id}', '${escapeHtml(p.full_name)}')" aria-label="Delete party"><i class="fa-solid fa-trash"></i></button>
+                ` : ''}
+              </div>
+            </div>
+            <div class="meta-grid">
+              <div>
+                ${p.phone ? `<i class="fa-solid fa-phone" style="color:var(--crimson);"></i> <a href="tel:${escapeHtml(p.phone)}" style="color:var(--crimson); font-weight:600;">${escapeHtml(p.phone)}</a>` : '<span style="color:var(--text-muted);">No phone saved</span>'}
+                ${p.address ? `<br/><i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> ${escapeHtml(p.address)}` : ''}
+                ${p.note ? `<div style="font-size:0.75rem; color:var(--text-secondary); margin-top:3px;"><i class="fa-regular fa-note-sticky"></i> ${escapeHtml(p.note)}</div>` : ''}
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:0.76rem; color:var(--text-muted);">
+                  Limit: <strong>${Number(p.credit_limit || 0) > 0 ? formatRs(p.credit_limit) : 'No Limit'}</strong> · Orders: <strong>${matchingOrders.length}</strong>
+                </div>
+                <div style="font-size:0.96rem; font-weight:800; color:${pendingBal > 0 ? 'var(--closed)' : 'var(--open-text)'}; margin-top:2px;">
+                  ${pendingBal > 0 ? `Pending Due: ${formatRs(pendingBal)}` : 'Clear (Rs. 0 Due)'}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      body.innerHTML = `
+        ${subViewBar}
+        <div class="note-box" style="margin-bottom:12px; font-size:0.78rem;">
+          <i class="fa-solid fa-address-book" style="color:var(--crimson);"></i>
+          <strong>Approved Credit Parties:</strong> Add trusted customers or regular parties who are allowed to buy on credit.
+          They appear as 1-tap quick picks in <strong>Owner Self Order</strong>, <strong>Convert to Credit</strong>, and <strong>Rider Self Order</strong>.
+        </div>
+        ${creditParties.length === 0
+          ? `<div class="empty-state"><i class="fa-solid fa-address-book"></i>No credit parties added yet.${primaryMode ? ' Click <strong>Add Credit Party</strong> above to add people approved for credit.' : ''}</div>`
+          : partyCards
+        }
+      `;
+      return;
+    }
+
     body.innerHTML = `
+      ${subViewBar}
       <div class="kb-fin-grid">
         <div class="kb-fin-card amber">
           <span class="kb-fin-lbl">Owner Credit Pending</span>
@@ -2347,25 +2592,27 @@ function renderOwnerTabBody() {
         </div>
       </div>
 
-      <!-- Configurable Default Rider Credit Time Window (Default 3 Months / 90 Days) -->
-      <div class="order-card" style="margin-bottom:14px;">
-        <div class="order-head" style="margin-bottom:8px;">
-          <div>
-            <strong style="font-size:0.9rem; color:var(--crimson);"><i class="fa-regular fa-clock"></i> Rider Credit Payment Deadline (Salary Deduction Rule)</strong>
-            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">If a rider's credit order is unpaid past this period, the remaining amount is automatically deducted from that rider's salary.</div>
+      ${primaryMode ? `
+        <!-- Configurable Default Rider Credit Time Window (Primary Owner Only) -->
+        <div class="order-card" style="margin-bottom:14px;">
+          <div class="order-head" style="margin-bottom:8px;">
+            <div>
+              <strong style="font-size:0.9rem; color:var(--crimson);"><i class="fa-regular fa-clock"></i> Rider Credit Payment Deadline (Salary Deduction Rule)</strong>
+              <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">If a rider's credit order is unpaid past this period, the remaining amount is automatically deducted from that rider's salary.</div>
+            </div>
+            <span class="pay-verify-pill pending">${dueDays} days (${(dueDays / 30).toFixed(1).replace(/\.0$/, '')} mo)</span>
           </div>
-          <span class="pay-verify-pill pending">${dueDays} days (${(dueDays / 30).toFixed(1).replace(/\.0$/, '')} mo)</span>
-        </div>
-        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-          ${[30, 60, 90, 120].map(d => `
-            <button type="button" class="offer-quick-btn ${dueDays === d ? 'active' : ''}" onclick="ownerSaveRiderCreditDays(${d})">${d / 30} Month${d > 30 ? 's' : ''} (${d}d)</button>
-          `).join('')}
-          <div style="display:inline-flex; align-items:center; gap:6px; margin-left:auto;">
-            <input type="number" id="customCreditDaysIn" class="form-input" style="width:90px; padding:6px 8px; font-size:0.8rem;" value="${dueDays}" min="1" max="730" />
-            <button type="button" class="btn btn-primary btn-sm" onclick="ownerSaveRiderCreditDays(Number(document.getElementById('customCreditDaysIn').value))">Save Days</button>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            ${[30, 60, 90, 120].map(d => `
+              <button type="button" class="offer-quick-btn ${dueDays === d ? 'active' : ''}" onclick="ownerSaveRiderCreditDays(${d})">${d / 30} Month${d > 30 ? 's' : ''} (${d}d)</button>
+            `).join('')}
+            <div style="display:inline-flex; align-items:center; gap:6px; margin-left:auto;">
+              <input type="number" id="customCreditDaysIn" class="form-input" style="width:90px; padding:6px 8px; font-size:0.8rem;" value="${dueDays}" min="1" max="730" />
+              <button type="button" class="btn btn-primary btn-sm" onclick="ownerSaveRiderCreditDays(Number(document.getElementById('customCreditDaysIn').value))">Save Days</button>
+            </div>
           </div>
         </div>
-      </div>
+      ` : ''}
 
       ${riderCreditSummary.length > 0 ? `
         <div class="order-card" style="margin-bottom:14px;">
@@ -2438,17 +2685,19 @@ function renderOwnerTabBody() {
                       <button type="button" class="btn btn-outline btn-sm" onclick="openRecordCreditPayModal('${o.id}')">
                         <i class="fa-solid fa-money-bill-trend-up"></i> Partial Pay
                       </button>
-                      ${paidAmt > 0 ? `
+                      ${primaryMode && paidAmt > 0 ? `
                         <button type="button" class="btn btn-danger btn-sm" onclick="ownerUndoCreditSettlement('${o.id}')" title="Cancel recorded payment and restore full credit due">
                           <i class="fa-solid fa-rotate-left"></i> Cancel Paid
                         </button>
                       ` : ''}
-                      <button type="button" class="btn btn-ghost btn-sm" onclick="openEditCreditDueModal('${o.id}')">
-                        <i class="fa-regular fa-calendar"></i> Due
-                      </button>
+                      ${primaryMode ? `
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="openEditCreditDueModal('${o.id}')">
+                          <i class="fa-regular fa-calendar"></i> Due
+                        </button>
+                      ` : ''}
                     ` : `
                       <span class="status-pill status-delivered"><i class="fa-solid fa-circle-check"></i> ${o.credit_status === 'deducted_from_salary' ? 'Deducted' : 'Done &amp; Paid'}</span>
-                      ${o.credit_status !== 'deducted_from_salary' ? `
+                      ${primaryMode && o.credit_status !== 'deducted_from_salary' ? `
                         <button type="button" class="btn btn-outline btn-sm" onclick="ownerUndoCreditSettlement('${o.id}')" title="Cancel settlement if marked paid by mistake">
                           <i class="fa-solid fa-rotate-left"></i> Cancel Settled
                         </button>
@@ -2481,13 +2730,16 @@ function renderOwnerTabBody() {
 
   // 3C. EXPENSES & OTHER INCOME (Karobar-style Business Ledger)
   else if (ownerTab === 'finance') {
+    const primaryMode = isPrimaryOwner();
     const expTotal = businessTransactions.filter(t => t.tx_type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
     const incTotal = businessTransactions.filter(t => t.tx_type === 'other_income').reduce((s, t) => s + Number(t.amount || 0), 0);
     const list = businessTransactions.filter(t => ownerFinanceFilter === 'all' ? true : t.tx_type === ownerFinanceFilter);
     const todayStr = new Date().toISOString().slice(0, 10);
 
     body.innerHTML = `
-      <div class="form-grid two-col" style="align-items:start;">
+      ${!primaryMode ? `<div class="note-box" style="margin-bottom:12px; font-size:0.8rem;"><i class="fa-solid fa-lock" style="color:var(--crimson);"></i> <strong>Co-Owner View Only:</strong> You can view all expenses and income entries, but only the Primary Owner can add or delete financial entries.</div>` : ''}
+      <div class="form-grid ${primaryMode ? 'two-col' : ''}" style="align-items:start;">
+        ${primaryMode ? `
         <div class="order-card" style="margin:0;">
           <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-plus-circle"></i> Record Expense / Other Income</h3>
           <form onsubmit="ownerAddBusinessTx(event)" class="form-grid">
@@ -2543,6 +2795,7 @@ function renderOwnerTabBody() {
             <button type="submit" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save Entry</button>
           </form>
         </div>
+        ` : ''}
 
         <div>
           <div class="kb-fin-grid" style="grid-template-columns:repeat(2,1fr); margin-bottom:12px;">
@@ -2566,7 +2819,7 @@ function renderOwnerTabBody() {
                     </div>
                     <div style="display:flex; align-items:center; gap:8px;">
                       <strong style="color:${t.tx_type === 'expense' ? 'var(--closed)' : 'var(--open-text)'};">${t.tx_type === 'expense' ? '-' : '+'}${formatRs(t.amount)}</strong>
-                      <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px; color:var(--closed);" onclick="ownerDeleteBusinessTx('${t.id}')" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                      ${primaryMode ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px; color:var(--closed);" onclick="ownerDeleteBusinessTx('${t.id}')" title="Delete"><i class="fa-solid fa-trash"></i></button>` : ''}
                     </div>
                   </div>
                 </div>
@@ -2577,62 +2830,157 @@ function renderOwnerTabBody() {
     `;
   }
 
+  // 3E. SECURITY ACTIVITY AUDIT LOG (Primary Owner Only — Full Visibility into All Owner & Co-Owner Actions)
+  else if (ownerTab === 'audit') {
+    if (!isPrimaryOwner()) {
+      body.innerHTML = `<div class="empty-state"><i class="fa-solid fa-shield-halved"></i>Only the Primary Owner can view the Security Activity Log.</div>`;
+      return;
+    }
+    const qAudit = (ownerAuditSearch || '').trim().toLowerCase();
+    const coActions = ownerAuditLogs.filter(l => l.actor_role === 'co_owner').length;
+    const orderActions = ownerAuditLogs.filter(l => ['accepted', 'declined', 'paid'].includes(l.verb) || String(l.action_type || '').startsWith('order_')).length;
+    const changeDelActions = ownerAuditLogs.filter(l => ['added', 'changed', 'deleted'].includes(l.verb)).length;
+
+    const filteredLogs = ownerAuditLogs.filter(l => {
+      if (ownerAuditFilter === 'co_owner' && l.actor_role !== 'co_owner') return false;
+      if (ownerAuditFilter === 'added' && l.verb !== 'added') return false;
+      if (ownerAuditFilter === 'changed' && l.verb !== 'changed') return false;
+      if (ownerAuditFilter === 'deleted' && l.verb !== 'deleted') return false;
+      if (ownerAuditFilter === 'orders' && !(['accepted', 'declined', 'paid'].includes(l.verb) || String(l.action_type || '').startsWith('order_'))) return false;
+      if (qAudit) {
+        const hay = `${l.actor_name} ${l.actor_email} ${l.verb} ${l.target_label} ${l.details}`.toLowerCase();
+        if (!hay.includes(qAudit)) return false;
+      }
+      return true;
+    });
+
+    const verbMeta = {
+      added: { cls: 'verified', icon: 'fa-plus', label: 'ADDED' },
+      changed: { cls: 'pending', icon: 'fa-pen', label: 'CHANGED' },
+      deleted: { cls: 'unpaid', icon: 'fa-trash', label: 'DELETED' },
+      accepted: { cls: 'verified', icon: 'fa-check', label: 'ACCEPTED' },
+      declined: { cls: 'unpaid', icon: 'fa-ban', label: 'DECLINED' },
+      paid: { cls: 'verified', icon: 'fa-money-bill-wave', label: 'PAID' }
+    };
+
+    body.innerHTML = `
+      <div class="kb-fin-grid">
+        <div class="kb-fin-card"><span class="kb-fin-lbl">Total Logged Events</span><strong class="kb-fin-val">${ownerAuditLogs.length}</strong><small>Immutable security trail</small></div>
+        <div class="kb-fin-card amber"><span class="kb-fin-lbl">Co-Owner Actions</span><strong class="kb-fin-val">${coActions}</strong><small>Monitored staff activity</small></div>
+        <div class="kb-fin-card green"><span class="kb-fin-lbl">Orders &amp; Collections</span><strong class="kb-fin-val">${orderActions}</strong><small>Accept, decline, deliver, paid</small></div>
+        <div class="kb-fin-card blue"><span class="kb-fin-lbl">Adds / Edits / Deletes</span><strong class="kb-fin-val">${changeDelActions}</strong><small>Tracked across POS</small></div>
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+        <div class="chip-row" style="margin:0;">
+          <button class="chip ${ownerAuditFilter === 'all' ? 'active' : ''}" onclick="ownerAuditFilter='all'; renderOwnerTabBody()">All (${ownerAuditLogs.length})</button>
+          <button class="chip ${ownerAuditFilter === 'co_owner' ? 'active' : ''}" onclick="ownerAuditFilter='co_owner'; renderOwnerTabBody()">Co-Owner Only (${coActions})</button>
+          <button class="chip ${ownerAuditFilter === 'orders' ? 'active' : ''}" onclick="ownerAuditFilter='orders'; renderOwnerTabBody()">Orders &amp; Paid</button>
+          <button class="chip ${ownerAuditFilter === 'added' ? 'active' : ''}" onclick="ownerAuditFilter='added'; renderOwnerTabBody()">Added</button>
+          <button class="chip ${ownerAuditFilter === 'changed' ? 'active' : ''}" onclick="ownerAuditFilter='changed'; renderOwnerTabBody()">Changed</button>
+          <button class="chip ${ownerAuditFilter === 'deleted' ? 'active' : ''}" onclick="ownerAuditFilter='deleted'; renderOwnerTabBody()">Deleted</button>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex:1; max-width:340px;">
+          <div class="self-search-wrap" style="flex:1;">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="ownerAuditSearchInput" class="form-input" style="padding-top:7px; padding-bottom:7px; font-size:0.82rem;" placeholder="Search person, order, action..." value="${escapeHtml(ownerAuditSearch)}" oninput="onOwnerAuditSearchInput(this.value)" />
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="refreshOwnerAuditLogsOnly().then(() => renderOwnerTabBody())"><i class="fa-solid fa-rotate"></i></button>
+        </div>
+      </div>
+
+      ${filteredLogs.length === 0
+        ? `<div class="empty-state"><i class="fa-solid fa-shield-halved"></i>No activity logged for this filter yet. Every order accept/decline, payment, edit, add, or delete appears here automatically.</div>`
+        : filteredLogs.map(l => {
+            const vm = verbMeta[l.verb] || { cls: 'pending', icon: 'fa-circle-info', label: String(l.verb || 'EVENT').toUpperCase() };
+            const isCo = l.actor_role === 'co_owner';
+            return `
+              <div class="order-card" style="margin-bottom:8px; padding:12px 14px; ${isCo ? 'border-left:4px solid #d97706;' : 'border-left:4px solid var(--crimson);'}">
+                <div class="order-head" style="margin-bottom:4px;">
+                  <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                    <span class="pay-verify-pill ${vm.cls}"><i class="fa-solid ${vm.icon}"></i> ${vm.label}</span>
+                    <strong style="font-size:0.88rem; color:var(--cream);">${escapeHtml(l.target_label || l.action_type)}</strong>
+                    <span class="origin-tag" style="${isCo ? 'background:#fef3c7; color:#92400e; border-color:#fcd34d;' : ''}">
+                      <i class="fa-solid ${isCo ? 'fa-user-shield' : 'fa-crown'}"></i>
+                      ${isCo ? 'Co-Owner' : 'Primary Owner'}: ${escapeHtml(l.actor_name || 'Owner')} (${escapeHtml(l.actor_email || '')})
+                    </span>
+                  </div>
+                  <span style="font-size:0.74rem; color:var(--text-muted); white-space:nowrap;">${formatOrderTime(l.created_at)}</span>
+                </div>
+                ${l.details ? `<div style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(l.details)}</div>` : ''}
+              </div>
+            `;
+          }).join('')
+      }
+    `;
+  }
+
   // 3D. OWNER PROFILE & BUSINESS SETTINGS
   else if (ownerTab === 'profile') {
+    const primaryMode = isPrimaryOwner();
     const ownerName = storeSettings.owner_display_name || currentUser?.user_metadata?.full_name || 'Owner';
     const dueDays = Math.max(1, Number(storeSettings.rider_credit_due_days ?? 90));
     body.innerHTML = `
+      ${!primaryMode ? `
+        <div class="note-box" style="margin-bottom:14px; border-left-color:#d97706;">
+          <i class="fa-solid fa-user-shield" style="color:#d97706;"></i>
+          <strong>Authorized Co-Owner Account:</strong> You can view all store details, accept/decline/deliver orders, print KOT &amp; Bills, place Self Orders, and collect credit payments.
+          You <strong>cannot delete</strong> any records or change business settings, salaries, or prices — and all your actions are recorded in the Primary Owner's Security Activity Log.
+        </div>
+      ` : ''}
       <div class="form-grid two-col" style="align-items:start;">
         <div class="order-card" style="margin:0;">
           <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-crown"></i> Owner Profile &amp; Business Details</h3>
           <form onsubmit="ownerSaveBusinessProfile(event)" class="form-grid">
             <div class="form-group">
               <label class="form-label">Owner Name (Shown on Owner Self Delivery) <span class="req">*</span></label>
-              <input type="text" id="profOwnerName" class="form-input" value="${escapeHtml(ownerName)}" required />
+              <input type="text" id="profOwnerName" class="form-input" value="${escapeHtml(ownerName)}" ${primaryMode ? 'required' : 'disabled'} />
             </div>
             <div class="form-group">
-              <label class="form-label">Admin Email</label>
+              <label class="form-label">Signed-In Email</label>
               <input type="email" class="form-input" value="${escapeHtml(currentUser?.email || '')}" disabled />
             </div>
             <div class="form-grid two-col">
               <div class="form-group">
                 <label class="form-label">Business Phone</label>
-                <input type="tel" id="profBizPhone" class="form-input" value="${escapeHtml(storeSettings.business_phone || '9822551213')}" />
+                <input type="tel" id="profBizPhone" class="form-input" value="${escapeHtml(storeSettings.business_phone || '9822551213')}" ${primaryMode ? '' : 'disabled'} />
               </div>
               <div class="form-group">
                 <label class="form-label">Rider Credit Due Period (Days)</label>
-                <input type="number" id="profCreditDays" class="form-input" value="${dueDays}" min="1" max="730" required />
+                <input type="number" id="profCreditDays" class="form-input" value="${dueDays}" min="1" max="730" ${primaryMode ? 'required' : 'disabled'} />
               </div>
             </div>
             <div class="form-group">
               <label class="form-label">Business Address</label>
-              <input type="text" id="profBizAddr" class="form-input" value="${escapeHtml(storeSettings.business_address || 'Biratnagar, Morang, Nepal')}" />
+              <input type="text" id="profBizAddr" class="form-input" value="${escapeHtml(storeSettings.business_address || 'Biratnagar, Morang, Nepal')}" ${primaryMode ? '' : 'disabled'} />
             </div>
-            <button type="submit" id="profSaveBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save Owner Profile</button>
+            ${primaryMode ? `<button type="submit" id="profSaveBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save Owner Profile</button>` : ''}
           </form>
         </div>
 
         <div class="order-card" style="margin:0;">
-          <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-shield-halved"></i> Active Business Rules</h3>
+          <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-shield-halved"></i> Active Security &amp; Business Rules</h3>
           <div class="kb-mini-stats" style="grid-template-columns:1fr;">
-            <div class="kb-mini-stat"><span>Owner Self Delivery Name</span><strong>${escapeHtml(ownerName)}</strong></div>
+            <div class="kb-mini-stat"><span>Your Access Level</span><strong>${primaryMode ? 'Primary Owner (Full Control)' : 'Authorized Co-Owner (View & Orders)'}</strong></div>
             <div class="kb-mini-stat"><span>Default Rider Credit Limit</span><strong>${dueDays} Days (${(dueDays / 30).toFixed(1).replace(/\.0$/, '')} Months)</strong></div>
             <div class="kb-mini-stat"><span>Owner Credit Sales Rule</span><strong>Counted Only When Paid</strong></div>
             <div class="kb-mini-stat"><span>Rider Credit Rule</span><strong>Excluded from Sales &amp; Commission</strong></div>
           </div>
           <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
+            ${primaryMode ? `<button type="button" class="btn btn-primary btn-sm" onclick="setOwnerTab('audit')"><i class="fa-solid fa-shield-halved"></i> View Security Activity Log</button>` : ''}
             <button type="button" class="btn btn-outline btn-sm" onclick="openForgotPasswordModal('${escapeHtml(currentUser?.email || '')}')"><i class="fa-solid fa-key"></i> Reset Password</button>
             <button type="button" class="btn btn-danger btn-sm" onclick="logoutOwner()"><i class="fa-solid fa-right-from-bracket"></i> Sign Out</button>
           </div>
         </div>
       </div>
 
-      <!-- MULTI-OWNER / CO-OWNER ACCESS MANAGEMENT -->
+      ${primaryMode ? `
+      <!-- MULTI-OWNER / CO-OWNER ACCESS MANAGEMENT (Primary Owner Only) -->
       <div class="order-card" style="margin-top:14px;">
         <div class="order-head" style="margin-bottom:8px;">
           <div>
-            <h3 style="font-size:0.96rem; color:var(--crimson);"><i class="fa-solid fa-user-shield"></i> Authorized Owner Accounts (Multi-Owner Login)</h3>
-            <p class="panel-sub">Add a partner, manager, or your other Gmail &amp; password so they can sign in to the Owner Portal without Access Denied.</p>
+            <h3 style="font-size:0.96rem; color:var(--crimson);"><i class="fa-solid fa-user-shield"></i> Authorized Co-Owner Accounts (Limited &amp; Monitored)</h3>
+            <p class="panel-sub">Co-Owners can view all details, accept/decline/assign/deliver orders &amp; print bills, but <strong>cannot delete anything or change settings/prices/salaries</strong>. Every action is logged in Activity Log.</p>
           </div>
           <span class="origin-tag">${coOwnersList.length || 1} Authorized</span>
         </div>
@@ -2641,7 +2989,7 @@ function renderOwnerTabBody() {
           <form onsubmit="ownerAddCoOwnerSubmit(event)" class="form-grid">
             <div class="form-group">
               <label class="form-label">Person Name <span class="req">*</span></label>
-              <input type="text" id="coOwnerNameIn" class="form-input" placeholder="e.g. Partner / Manager Name" required />
+              <input type="text" id="coOwnerNameIn" class="form-input" placeholder="e.g. Manager / Cashier Name" required />
             </div>
             <div class="form-group">
               <label class="form-label">Gmail / Email <span class="req">*</span></label>
@@ -2655,28 +3003,33 @@ function renderOwnerTabBody() {
               </div>
             </div>
             <button type="submit" id="coOwnerAddBtn" class="btn btn-primary btn-block">
-              <i class="fa-solid fa-user-plus"></i> Grant Owner Access
+              <i class="fa-solid fa-user-plus"></i> Grant Co-Owner Access
             </button>
           </form>
 
           <div>
-            <div style="font-size:0.78rem; font-weight:700; color:var(--text-secondary); margin-bottom:8px;">People With Owner Portal Access</div>
+            <div style="font-size:0.78rem; font-weight:700; color:var(--text-secondary); margin-bottom:8px;">Authorized Accounts</div>
             ${!coOwnersLoaded
               ? `<div class="note-box" style="font-size:0.78rem;"><i class="fa-solid fa-spinner fa-spin"></i> Loading authorized owners...</div>`
               : coOwnersList.length === 0
                 ? `<div class="note-box" style="font-size:0.78rem;">Signed in as <strong>${escapeHtml(currentUser?.email || '')}</strong>.</div>`
                 : coOwnersList.map(ow => {
                     const isSelf = ow.id === currentUser?.id;
+                    const isPrim = ow.owner_level === 'primary';
                     return `
                       <div class="payout-history-row" style="padding:10px 12px; border:1px solid var(--border); border-radius:11px; margin-bottom:8px; background:var(--bg);">
                         <div style="min-width:0;">
                           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                             <strong style="font-size:0.86rem;">${escapeHtml(ow.full_name || 'Owner')}</strong>
-                            ${isSelf ? `<span class="verify-badge ok" style="font-size:0.66rem;">You</span>` : `<span class="origin-tag" style="font-size:0.66rem;">Co-Owner</span>`}
+                            ${isPrim
+                              ? `<span class="verify-badge ok" style="font-size:0.66rem;"><i class="fa-solid fa-crown"></i> Primary Owner</span>`
+                              : `<span class="pay-verify-pill pending" style="font-size:0.66rem; padding:2px 7px;">Co-Owner (Limited)</span>`
+                            }
+                            ${isSelf ? `<span class="origin-tag" style="font-size:0.66rem;">You</span>` : ''}
                           </div>
                           <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(ow.email || '')}</div>
                         </div>
-                        ${!isSelf
+                        ${!isSelf && !isPrim
                           ? `<button type="button" class="btn btn-danger btn-sm" onclick="ownerRemoveCoOwner('${ow.id}', '${escapeHtml(ow.email || '')}')"><i class="fa-solid fa-user-minus"></i> Remove</button>`
                           : ''
                         }
@@ -2687,16 +3040,19 @@ function renderOwnerTabBody() {
           </div>
         </div>
       </div>
+      ` : ''}
     `;
   }
 
   // 3. RIDERS & PAYROLL (Clean Fleet Cards + Full Salary, Commission, Sales Target & Live Payable Editor)
   else if (ownerTab === 'riders') {
-    const showAddForm = ownerShowAddRiderForm || riders.length === 0;
+    const primaryMode = isPrimaryOwner();
+    const showAddForm = primaryMode && (ownerShowAddRiderForm || riders.length === 0);
     const totalPayableAll = riders.reduce((s, r) => s + computeRiderMonthlyPayroll(r, orders).totalPayout, 0);
     const totalOnline = riders.filter(r => r.is_online).length;
 
     body.innerHTML = `
+      ${!primaryMode ? `<div class="note-box" style="margin-bottom:12px; font-size:0.8rem;"><i class="fa-solid fa-lock" style="color:var(--crimson);"></i> <strong>Co-Owner View Only:</strong> You can view all rider details and payroll summaries, but only the Primary Owner can add, edit, pay, or delete riders.</div>` : ''}
       <div class="ow-riders-top">
         <div class="kb-fin-grid" style="grid-template-columns:repeat(3, 1fr); margin-bottom:0; flex:1;">
           <div class="kb-fin-card">
@@ -2712,9 +3068,11 @@ function renderOwnerTabBody() {
             <strong class="kb-fin-val">${storeSettings.rider_credit_due_days || 90}d</strong>
           </div>
         </div>
-        <button type="button" class="btn ${showAddForm ? 'btn-outline' : 'btn-primary'} btn-sm" style="min-height:42px; white-space:nowrap;" onclick="ownerShowAddRiderForm = !ownerShowAddRiderForm; renderOwnerTabBody()">
-          <i class="fa-solid ${showAddForm ? 'fa-chevron-up' : 'fa-user-plus'}"></i> ${showAddForm ? 'Hide Add Rider' : 'Add New Rider'}
-        </button>
+        ${primaryMode ? `
+          <button type="button" class="btn ${showAddForm ? 'btn-outline' : 'btn-primary'} btn-sm" style="min-height:42px; white-space:nowrap;" onclick="ownerShowAddRiderForm = !ownerShowAddRiderForm; renderOwnerTabBody()">
+            <i class="fa-solid ${showAddForm ? 'fa-chevron-up' : 'fa-user-plus'}"></i> ${showAddForm ? 'Hide Add Rider' : 'Add New Rider'}
+          </button>
+        ` : ''}
       </div>
 
       ${showAddForm ? `
@@ -2812,6 +3170,7 @@ function renderOwnerTabBody() {
                         </div>
                       </div>
                     </div>
+                    ${primaryMode ? `
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
                       <button type="button" class="btn btn-outline btn-sm" onclick="openEditRiderPayrollModal('${r.id}')">
                         <i class="fa-solid fa-sliders"></i> Edit Salary &amp; Payable
@@ -2822,6 +3181,7 @@ function renderOwnerTabBody() {
                       <button class="btn btn-ghost btn-sm" onclick="ownerToggleRiderOnline('${r.id}', ${!r.is_online})">${r.is_online ? 'Set Offline' : 'Set Online'}</button>
                       <button class="btn btn-danger btn-sm" onclick="ownerDeleteRider('${r.id}')" aria-label="Delete rider"><i class="fa-solid fa-trash"></i></button>
                     </div>
+                    ` : ''}
                   </div>
 
                   <!-- Running Unpaid Payroll Cycle -->
@@ -2851,7 +3211,7 @@ function renderOwnerTabBody() {
                       ${pay.payableAdjustment !== 0 ? `<div class="payroll-metric"><span>Owner Adjustment</span><strong style="color:${pay.payableAdjustment > 0 ? 'var(--open-text)' : 'var(--closed)'};">${pay.payableAdjustment > 0 ? '+' : ''}${formatRs(pay.payableAdjustment)}</strong></div>` : ''}
                       ${pay.activeRiderCreditsCount > 0 ? `<div class="payroll-metric"><span>Active Credits (${pay.activeRiderCreditsCount})</span><strong style="color:#b45309;">${formatRs(pay.activeCreditTotal)}</strong></div>` : ''}
                       ${pay.overdueCreditDeduction > 0 ? `<div class="payroll-metric" style="border-color:var(--closed);"><span>Overdue Deduction</span><strong style="color:var(--closed);">- ${formatRs(pay.overdueCreditDeduction)}</strong></div>` : ''}
-                      <div class="payroll-metric highlight" style="cursor:pointer;" onclick="openEditRiderPayrollModal('${r.id}')" title="Click to edit salary, commission, target, or payable amount">
+                      <div class="payroll-metric highlight" ${primaryMode ? `style="cursor:pointer;" onclick="openEditRiderPayrollModal('${r.id}')" title="Click to edit salary, commission, target, or payable amount"` : ''}>
                         <span>Net Payable Now ${pay.hasCustomPayable ? '· Edited' : ''}</span>
                         <strong>${formatRs(pay.totalPayout)}</strong>
                       </div>
@@ -3441,7 +3801,7 @@ function renderOwnerTabBody() {
         <div class="form-grid two-col">
           <div class="form-group">
             <label class="form-label">Payment Method <span class="req">*</span></label>
-            <select id="ownerSelfPay" class="form-select" onchange="document.getElementById('ownerSelfCreditDueWrap')?.classList.toggle('hidden', this.value !== 'owner_credit')">
+            <select id="ownerSelfPay" class="form-select" onchange="onOwnerSelfPayChange(this.value)">
               <option value="cod">Cash on Delivery</option>
               <option value="owner_credit">Owner Credit (Udharo — Not in Sales until Paid)</option>
               <option value="mobile_bank">Fonepay (Any Mobile Banking)</option>
@@ -3460,9 +3820,25 @@ function renderOwnerTabBody() {
           </div>
         </div>
 
+        <div id="ownerSelfCreditPartyWrap" class="form-group hidden">
+          <label class="form-label"><i class="fa-solid fa-address-book" style="color:var(--crimson);"></i> Pick Approved Credit Party (Optional Quick-Fill)</label>
+          <select id="ownerSelfCreditPartySel" class="form-select" onchange="applyCreditPartyToSelfOrder(this.value)">
+            <option value="">-- Select Approved Credit Party (or type manually above) --</option>
+            ${creditParties.filter(p => p.is_active).map(p => `<option value="${p.id}">${escapeHtml(p.full_name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}${Number(p.credit_limit || 0) > 0 ? ` · Limit ${formatRs(p.credit_limit)}` : ''}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label"><i class="fa-solid fa-fire-flame-curved" style="color:var(--crimson);"></i> Kitchen / Cooking Note <span style="font-size:0.72rem; color:var(--text-muted); font-weight:500;">(Optional · Printed on KOT)</span></label>
+          <div class="chip-row" style="margin-bottom:7px;">
+            ${KP_KITCHEN_NOTE_CHIPS.map(tag => `<button type="button" class="chip" onclick="kpToggleKitchenNoteChip('ownerSelfKitchenNote', '${escapeHtml(tag)}', this)">${escapeHtml(tag)}</button>`).join('')}
+          </div>
+          <input type="text" id="ownerSelfKitchenNote" class="form-input" placeholder="e.g. Extra spicy, hot &amp; crispy, less oil, no onion..." />
+        </div>
+
         <div class="form-grid two-col">
           <div class="form-group">
-            <label class="form-label">Landmark / Additional Note</label>
+            <label class="form-label">Landmark / Delivery Note</label>
             <input type="text" id="ownerSelfNote" class="form-input" placeholder="Landmark, floor, or credit note" />
           </div>
           <div id="ownerSelfCreditDueWrap" class="form-group hidden">
@@ -3754,6 +4130,10 @@ async function ownerAssignRider(orderId, riderId) {
     renderOwnerPortal();
     return showToast(error.message, 'error');
   }
+  const assignedLabel = isOwnerDelivery
+    ? `Owner Self Delivery (${ownerDisplayName})`
+    : (riderId ? (riders.find(r => r.id === riderId)?.full_name || 'Rider') : 'Unassigned');
+  logOwnerActivity('order_assign', 'changed', `Order ${order?.order_code || orderId}`, `Assigned delivery to: ${assignedLabel}`);
   showToast(
     isOwnerDelivery
       ? `Assigned to Owner Self Delivery (${ownerDisplayName})!`
@@ -3879,6 +4259,7 @@ async function confirmOwnerCancelOrder() {
   pendingCancelOrderId = '';
   closeModal('ownerCancelModal');
   renderOwnerPortal();
+  logOwnerActivity('order_decline', 'declined', `Order ${existing?.order_code || orderId} (${existing?.customer_name || ''})`, reason ? `Declined / Cancelled order — Note: ${reason}` : 'Declined / Cancelled order');
   const ptsNote = wasAwardedPts > 0 ? ` • ${formatPoints(wasAwardedPts)} reward pts reversed` : '';
   showToast(reason ? `Order cancelled ("${reason}")${ptsNote}.` : `Order cancelled${ptsNote}.`, 'info', 'Order Cancelled');
 }
@@ -3916,6 +4297,13 @@ async function ownerUpdateOrderStatus(orderId, newStatus) {
     // Non-blocking background reward points award so UI responds instantaneously
     callKhanteApi({ action: 'award_order_reward_points', order_id: orderId }).catch(() => {});
   }
+  const verbVal = newStatus === 'confirmed' ? 'accepted' : 'changed';
+  logOwnerActivity(
+    newStatus === 'confirmed' ? 'order_accept' : 'order_status',
+    verbVal,
+    `Order ${existing?.order_code || orderId} (${existing?.customer_name || ''})`,
+    `Status changed: ${existing?.status || '-'} → ${newStatus}`
+  );
   showToast(
     wasAwardedPts > 0
       ? `Order status updated (${formatPoints(wasAwardedPts)} reward pts reversed).`
@@ -4033,6 +4421,7 @@ function ensureEditRiderPayrollModal() {
 }
 
 function openEditRiderPayrollModal(riderId) {
+  if (!requirePrimaryOwnerUi('edit rider salary, commission, or payable amount')) return;
   const r = riders.find(x => x.id === riderId);
   if (!r) return;
   ensureEditRiderPayrollModal();
@@ -4151,6 +4540,8 @@ async function submitEditRiderPayroll(e, riderId) {
     const { error } = await sb.from('riders').update(patch).eq('id', riderId);
     if (error) throw error;
     patchLocalRider(riderId, patch);
+    const rObj = riders.find(x => x.id === riderId);
+    logOwnerActivity('rider_payroll_edit', 'changed', `Rider: ${rObj?.full_name || riderId}`, `Salary Rs.${patch.monthly_salary}, Target Rs.${patch.monthly_sales_target}, Comm ${patch.commission_rate}%${patch.custom_payable_amount !== null ? `, Custom Payable Rs.${patch.custom_payable_amount}` : ''}`);
     closeModal('ownerEditRiderPayrollModal');
     renderOwnerPortal();
     showToast('Rider salary, commission & payable amount updated.', 'success');
@@ -4183,6 +4574,7 @@ function ensureEditOrderSaleModal() {
 }
 
 function openEditOrderSaleModal(orderId) {
+  if (!requirePrimaryOwnerUi('edit order sale totals')) return;
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
   ensureEditOrderSaleModal();
@@ -4260,7 +4652,9 @@ async function submitEditOrderSale(e, orderId) {
     };
     const { error } = await sb.from('orders').update(patch).eq('id', orderId);
     if (error) throw error;
+    const prevOrd = orders.find(x => x.id === orderId);
     patchLocalOrder(orderId, patch);
+    logOwnerActivity('sale_edit', 'changed', `Order ${prevOrd?.order_code || orderId}`, `Sale Total: ${formatRs(prevOrd?.total || 0)} → ${formatRs(total)} (Sub ${formatRs(subtotal)}, Del ${formatRs(delivery_fee)}, Disc ${formatRs(discount)})`);
     closeModal('ownerEditSaleModal');
     renderOwnerPortal();
     showToast(`Sale updated to ${formatRs(total)}.`, 'success');
@@ -4383,6 +4777,7 @@ async function submitMarkRiderPaid(e, riderId) {
 }
 
 async function ownerToggleRiderOnline(id, online) {
+  if (!requirePrimaryOwnerUi('change rider online status')) return;
   patchLocalRider(id, { is_online: online });
   renderOwnerPortal();
   const { error } = await sb.from('riders').update({ is_online: online }).eq('id', id);
@@ -4391,13 +4786,18 @@ async function ownerToggleRiderOnline(id, online) {
     renderOwnerPortal();
     return showToast(error.message, 'error');
   }
+  const rObj = riders.find(x => x.id === id);
+  logOwnerActivity('rider_status', 'changed', `Rider: ${rObj?.full_name || id}`, `Set ${online ? 'Online' : 'Offline'}`);
 }
 
 async function ownerDeleteRider(id) {
-  if (!confirm('Delete this rider profile?')) return;
+  if (!requirePrimaryOwnerUi('delete a rider')) return;
+  const rObj = riders.find(x => x.id === id);
+  if (!confirm(`Delete rider profile ${rObj?.full_name || ''}?`)) return;
   const { error } = await sb.from('riders').delete().eq('id', id);
   if (error) return showToast(error.message, 'error');
-  await loadAllOwnerData();
+  logOwnerActivity('rider_deleted', 'deleted', `Rider: ${rObj?.full_name || id}`, `Deleted rider (${rObj?.email || ''})`);
+  await refreshOwnerRidersOnly();
   renderOwnerPortal();
   showToast('Rider removed.', 'info');
 }
@@ -4754,7 +5154,9 @@ async function submitOwnerSelfOrder(e) {
     : null;
   const custName = document.getElementById('ownerSelfName').value.trim();
   const custPhone = normalizeNepalPhoneClient(document.getElementById('ownerSelfPhone').value.trim()) || document.getElementById('ownerSelfPhone').value.trim();
+  const kitchenNoteVal = (document.getElementById('ownerSelfKitchenNote')?.value || '').trim();
   const noteVal = document.getElementById('ownerSelfNote').value.trim();
+  const combinedLocationNote = kpComposeOrderNotes(kitchenNoteVal, noteVal);
   const orderCode = await kpGenerateOrderCode();
 
   const btn = document.getElementById('ownerSelfSubmitBtn');
@@ -4772,7 +5174,7 @@ async function submitOwnerSelfOrder(e) {
     lat: storeSettings.kitchen_lat ?? 26.5294,
     lng: storeSettings.kitchen_lng ?? 87.2799,
     landmark: '',
-    location_note: noteVal,
+    location_note: combinedLocationNote,
     payment_method: payMethod,
     payment_detail: paymentLabel(payMethod),
     payment_paid: !isOwnerCredit && payMethod !== 'cod',
@@ -4795,6 +5197,12 @@ async function submitOwnerSelfOrder(e) {
     return showToast(error.message, 'error');
   }
   if (insertedOrder) patchLocalOrder(insertedOrder.id, insertedOrder);
+  logOwnerActivity(
+    isOwnerCredit ? 'credit_created' : 'order_created',
+    'added',
+    `Order ${orderCode} (${custName})`,
+    `Created ${isOwnerCredit ? 'Owner Credit' : paymentLabel(payMethod)} order for ${formatRs(grandTotal)}`
+  );
   ownerSelfCart = {};
   ownerTab = isOwnerCredit ? 'credits' : 'orders';
   renderOwnerPortal();
@@ -4831,12 +5239,188 @@ function ensureOwnerCreditModal() {
   return m;
 }
 
+function onOwnerAuditSearchInput(val) {
+  ownerAuditSearch = String(val || '');
+  renderOwnerTabBody();
+  const inp = document.getElementById('ownerAuditSearchInput');
+  if (inp) {
+    inp.focus();
+    const len = inp.value.length;
+    try { inp.setSelectionRange(len, len); } catch (_) {}
+  }
+}
+
+function onOwnerSelfPayChange(val) {
+  const isCred = val === 'owner_credit';
+  document.getElementById('ownerSelfCreditDueWrap')?.classList.toggle('hidden', !isCred);
+  document.getElementById('ownerSelfCreditPartyWrap')?.classList.toggle('hidden', !isCred);
+}
+
+function applyCreditPartyToSelfOrder(partyId) {
+  if (!partyId) return;
+  const p = creditParties.find(x => x.id === partyId);
+  if (!p) return;
+  const nEl = document.getElementById('ownerSelfName');
+  const pEl = document.getElementById('ownerSelfPhone');
+  const aEl = document.getElementById('ownerSelfAddress');
+  if (nEl) nEl.value = p.full_name || '';
+  if (pEl && p.phone) pEl.value = p.phone;
+  if (aEl && p.address) aEl.value = p.address;
+}
+
+function applyCreditPartyToConvertModal(partyId) {
+  if (!partyId) return;
+  const p = creditParties.find(x => x.id === partyId);
+  if (!p) return;
+  const nEl = document.getElementById('convCredParty');
+  const pEl = document.getElementById('convCredPhone');
+  if (nEl) nEl.value = p.full_name || '';
+  if (pEl && p.phone) pEl.value = p.phone;
+}
+
+function ensureCreditPartyModal() {
+  let m = document.getElementById('ownerCreditPartyModal');
+  if (m) return m;
+  m = document.createElement('div');
+  m.id = 'ownerCreditPartyModal';
+  m.className = 'modal-backdrop';
+  m.style.zIndex = '119';
+  m.setAttribute('onclick', "if(event.target===this) closeModal('ownerCreditPartyModal')");
+  m.innerHTML = `
+    <div class="modal-sheet" style="max-width:450px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 id="ownerCreditPartyModalTitle" class="modal-title"><i class="fa-solid fa-address-book" style="color:var(--crimson);"></i> Credit Party</h3>
+        <button type="button" class="close-btn" onclick="closeModal('ownerCreditPartyModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="ownerCreditPartyModalBody"></div>
+    </div>
+  `;
+  document.body.appendChild(m);
+  return m;
+}
+
+function openCreditPartyModal(partyId = '') {
+  if (!requirePrimaryOwnerUi('add or edit credit parties')) return;
+  const existing = partyId ? creditParties.find(x => x.id === partyId) : null;
+  ensureCreditPartyModal();
+  const titleEl = document.getElementById('ownerCreditPartyModalTitle');
+  if (titleEl) {
+    titleEl.innerHTML = `<i class="fa-solid ${existing ? 'fa-pen' : 'fa-user-plus'}" style="color:var(--crimson);"></i> ${existing ? 'Edit Credit Party' : 'Add Credit Party'}`;
+  }
+  document.getElementById('ownerCreditPartyModalBody').innerHTML = `
+    <form onsubmit="submitCreditPartyForm(event, '${existing ? existing.id : ''}')" class="form-grid">
+      <div class="form-group">
+        <label class="form-label">Party Full Name <span class="req">*</span></label>
+        <input type="text" id="cpNameIn" class="form-input" value="${escapeHtml(existing?.full_name || '')}" placeholder="e.g. Ramesh Adhikari" required />
+      </div>
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Phone Number</label>
+          <input type="tel" id="cpPhoneIn" class="form-input" value="${escapeHtml(existing?.phone || '')}" placeholder="98XXXXXXXX" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Credit Limit (Rs. · 0 = Unlimited)</label>
+          <input type="number" id="cpLimitIn" class="form-input" value="${Number(existing?.credit_limit || 0)}" min="0" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Address / Area</label>
+        <input type="text" id="cpAddressIn" class="form-input" value="${escapeHtml(existing?.address || '')}" placeholder="e.g. Buspark, Biratnagar" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Note (Optional)</label>
+        <input type="text" id="cpNoteIn" class="form-input" value="${escapeHtml(existing?.note || '')}" placeholder="e.g. Regular customer, settles monthly" />
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; font-weight:600; cursor:pointer;">
+        <input type="checkbox" id="cpActiveIn" ${existing ? (existing.is_active ? 'checked' : '') : 'checked'} />
+        Available for Credit (show in Credit Party quick-pick list)
+      </label>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-ghost btn-block" onclick="closeModal('ownerCreditPartyModal')">Cancel</button>
+        <button type="submit" id="cpSaveBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> ${existing ? 'Update Party' : 'Add Party'}</button>
+      </div>
+    </form>
+  `;
+  openModal('ownerCreditPartyModal');
+}
+
+async function submitCreditPartyForm(e, partyId = '') {
+  e.preventDefault();
+  if (!requirePrimaryOwnerUi('save credit party')) return;
+  const btn = document.getElementById('cpSaveBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+  const payload = {
+    full_name: document.getElementById('cpNameIn').value.trim(),
+    phone: document.getElementById('cpPhoneIn').value.trim(),
+    address: document.getElementById('cpAddressIn').value.trim(),
+    credit_limit: Math.max(0, Math.round(Number(document.getElementById('cpLimitIn').value || 0))),
+    note: document.getElementById('cpNoteIn').value.trim(),
+    is_active: Boolean(document.getElementById('cpActiveIn')?.checked),
+    updated_at: new Date().toISOString()
+  };
+  try {
+    if (partyId) {
+      const { data, error } = await sb.from('credit_parties').update(payload).eq('id', partyId).select('*').single();
+      if (error) throw error;
+      const idx = creditParties.findIndex(x => x.id === partyId);
+      if (idx >= 0 && data) creditParties[idx] = data;
+      logOwnerActivity('credit_party_edit', 'changed', `Credit Party: ${payload.full_name}`, `Updated phone: ${payload.phone || '-'}, limit: ${payload.credit_limit > 0 ? formatRs(payload.credit_limit) : 'Unlimited'}, ${payload.is_active ? 'Available' : 'Paused'}`);
+      showToast(`Updated credit party "${payload.full_name}".`, 'success');
+    } else {
+      const { data, error } = await sb.from('credit_parties').insert({ ...payload, created_by: currentUser?.id || null }).select('*').single();
+      if (error) throw error;
+      if (data) creditParties.unshift(data);
+      logOwnerActivity('credit_party_add', 'added', `Credit Party: ${payload.full_name}`, `Added approved credit party (${payload.phone || 'no phone'}, limit: ${payload.credit_limit > 0 ? formatRs(payload.credit_limit) : 'Unlimited'})`);
+      showToast(`Added credit party "${payload.full_name}".`, 'success');
+    }
+    closeModal('ownerCreditPartyModal');
+    renderOwnerTabBody();
+  } catch (err) {
+    showToast(err.message || 'Could not save credit party.', 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-check"></i> ${partyId ? 'Update Party' : 'Add Party'}`; }
+  }
+}
+
+async function ownerToggleCreditPartyActive(partyId, nextActive) {
+  if (!requirePrimaryOwnerUi('change credit party status')) return;
+  const p = creditParties.find(x => x.id === partyId);
+  if (!p) return;
+  p.is_active = nextActive;
+  renderOwnerTabBody();
+  const { error } = await sb.from('credit_parties').update({ is_active: nextActive, updated_at: new Date().toISOString() }).eq('id', partyId);
+  if (error) {
+    await refreshOwnerCreditPartiesOnly();
+    renderOwnerTabBody();
+    return showToast(error.message, 'error');
+  }
+  logOwnerActivity('credit_party_edit', 'changed', `Credit Party: ${p.full_name}`, nextActive ? 'Enabled for Credit' : 'Paused Credit availability');
+  showToast(nextActive ? `"${p.full_name}" enabled for credit.` : `"${p.full_name}" paused for credit.`, 'info');
+}
+
+async function ownerDeleteCreditParty(partyId, name) {
+  if (!requirePrimaryOwnerUi('delete a credit party')) return;
+  if (!confirm(`Delete credit party "${name}"? Existing credit orders will remain in the ledger.`)) return;
+  creditParties = creditParties.filter(x => x.id !== partyId);
+  renderOwnerTabBody();
+  const { error } = await sb.from('credit_parties').delete().eq('id', partyId);
+  if (error) {
+    await refreshOwnerCreditPartiesOnly();
+    renderOwnerTabBody();
+    return showToast(error.message, 'error');
+  }
+  logOwnerActivity('credit_party_delete', 'deleted', `Credit Party: ${name}`, 'Deleted from Approved Credit Parties directory');
+  showToast(`Deleted credit party "${name}".`, 'info');
+}
+
 function openConvertToCreditModal(orderId) {
+  if (!requirePrimaryOwnerUi('convert orders to credit')) return;
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
   ensureOwnerCreditModal();
   const dueDays = Math.max(1, Number(storeSettings.rider_credit_due_days ?? 90));
   const defaultDue = new Date(Date.now() + dueDays * 86400000).toISOString().slice(0, 10);
+  const activeParties = creditParties.filter(p => p.is_active);
   document.getElementById('ownerCreditModalTitle').innerHTML = `<i class="fa-solid fa-hand-holding-dollar" style="color:var(--crimson);"></i> Give Order on Credit`;
   document.getElementById('ownerCreditModalBody').innerHTML = `
     <form onsubmit="submitConvertToCredit(event, '${o.id}')" class="form-grid">
@@ -4845,6 +5429,15 @@ function openConvertToCreditModal(orderId) {
         • <strong>Owner Credit:</strong> Not added to Sales until paid.<br/>
         • <strong>Rider Credit:</strong> Never in Sales or Commission; deducted from rider salary if unpaid past due date.
       </div>
+      ${activeParties.length > 0 ? `
+        <div class="form-group">
+          <label class="form-label"><i class="fa-solid fa-address-book" style="color:var(--crimson);"></i> Approved Credit Party (Quick-Fill)</label>
+          <select class="form-select" onchange="applyCreditPartyToConvertModal(this.value)">
+            <option value="">-- Choose Approved Party (or type below) --</option>
+            ${activeParties.map(p => `<option value="${p.id}">${escapeHtml(p.full_name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}</option>`).join('')}
+          </select>
+        </div>
+      ` : ''}
       <div class="form-group">
         <label class="form-label">Credit Type</label>
         <select id="convCredType" class="form-select" onchange="document.getElementById('convCredRiderWrap')?.classList.toggle('hidden', this.value !== 'rider_credit')">
@@ -4988,6 +5581,7 @@ async function ownerQuickMarkCreditDone(orderId) {
 }
 
 async function ownerUndoCreditSettlement(orderId) {
+  if (!requirePrimaryOwnerUi('cancel a settled credit')) return;
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
   const label = o.credit_type === 'rider_credit' ? 'Rider Credit' : 'Owner Credit';
@@ -5169,6 +5763,7 @@ async function ownerRemoveCoOwner(userId, email) {
 
 async function ownerAddBusinessTx(e) {
   e.preventDefault();
+  if (!requirePrimaryOwnerUi('add expenses or income entries')) return;
   const payload = {
     tx_type: document.getElementById('txTypeIn').value,
     category: document.getElementById('txCatIn').value,
@@ -5183,12 +5778,15 @@ async function ownerAddBusinessTx(e) {
   if (error) return showToast(error.message, 'error');
   if (insertedTx) businessTransactions.unshift(insertedTx);
   else await refreshOwnerFinanceOnly();
+  logOwnerActivity('expense_add', 'added', `${payload.tx_type === 'expense' ? 'Expense' : 'Income'}: ${payload.title}`, `${formatRs(payload.amount)} (${payload.category} · ${payload.payment_mode})`);
   renderOwnerPortal();
   showToast(payload.tx_type === 'expense' ? 'Expense recorded!' : 'Income recorded!', 'success');
 }
 
 async function ownerDeleteBusinessTx(id) {
-  if (!confirm('Delete this entry?')) return;
+  if (!requirePrimaryOwnerUi('delete expenses or income entries')) return;
+  const existing = businessTransactions.find(t => t.id === id);
+  if (!confirm(`Delete entry "${existing?.title || ''}"?`)) return;
   businessTransactions = businessTransactions.filter(t => t.id !== id);
   renderOwnerPortal();
   const { error } = await sb.from('business_transactions').delete().eq('id', id);
@@ -5197,6 +5795,7 @@ async function ownerDeleteBusinessTx(id) {
     renderOwnerPortal();
     return showToast(error.message, 'error');
   }
+  logOwnerActivity('expense_delete', 'deleted', `Entry: ${existing?.title || id}`, `Deleted ${formatRs(existing?.amount || 0)}`);
   showToast('Entry deleted.', 'info');
 }
 
@@ -5250,6 +5849,7 @@ async function ownerConfirmOrderPaid(orderId, orderCode) {
     renderOwnerPortal();
     return showToast(error.message, 'error');
   }
+  logOwnerActivity('order_paid', 'paid', `Order ${orderCode}`, `Confirmed payment PAID (${formatRs(existing?.total || 0)})`);
   showToast(`Payment confirmed as PAID for ${orderCode}.`, 'success');
 }
 
