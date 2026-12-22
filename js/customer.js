@@ -363,7 +363,10 @@ function updateClockUI() {
     if (v2ClosedBanner) v2ClosedBanner.classList.add('hidden');
     if (coSubmitBtn && !coSubmitBtn.dataset.submitting) {
       coSubmitBtn.disabled = false;
-      coSubmitBtn.innerHTML = '<i class="fa-solid fa-check"></i> Place Order';
+      const liveCart = typeof getCartTotals === 'function' ? getCartTotals() : null;
+      coSubmitBtn.textContent = liveCart && liveCart.subtotal > 0
+        ? `Place Order · ${formatRs(liveCart.total)}`
+        : 'Place Order';
     }
   } else {
     if (badge) badge.classList.remove('is-open');
@@ -648,7 +651,7 @@ function openAuthModal(fromCheckout = false) {
     document.getElementById('authEmailInput')?.value || '',
     'authHoldNotice',
     'authPassSubmitBtn',
-    '<i class="fa-solid fa-right-to-bracket"></i> Sign In'
+    'Sign In'
   );
 }
 
@@ -659,29 +662,40 @@ function setAuthTabMode(mode) {
   document.getElementById('tabAuthSignUp')?.classList.toggle('active', isSignUp);
   document.getElementById('authNameFieldGroup')?.classList.toggle('hidden', !isSignUp);
   document.getElementById('authPhoneFieldGroup')?.classList.toggle('hidden', !isSignUp);
+  document.getElementById('authForgotRow')?.classList.toggle('hidden', isSignUp);
+  document.getElementById('authOtpToggleBtn')?.classList.toggle('hidden', isSignUp);
   const titleEl = document.getElementById('authModalTitle');
   if (titleEl) {
-    titleEl.innerHTML = isSignUp
-      ? '<i class="fa-regular fa-user"></i> Create Account'
-      : '<i class="fa-regular fa-user"></i> Sign In';
+    titleEl.textContent = isSignUp ? 'Create your account' : 'Welcome back';
+  }
+  const subEl = document.getElementById('authModalSub');
+  if (subEl) {
+    subEl.textContent = isSignUp
+      ? 'Save delivery addresses and earn reward points on every order.'
+      : 'Sign in to order fresh late-night food and track deliveries.';
+  }
+  const pwInput = document.getElementById('authPasswordInput');
+  if (pwInput) {
+    pwInput.setAttribute('autocomplete', isSignUp ? 'new-password' : 'current-password');
+    pwInput.placeholder = isSignUp ? 'At least 6 characters' : 'Enter your password';
   }
   const gText = document.getElementById('googleAuthBtnText');
-  if (gText) gText.textContent = isSignUp ? 'Sign up with Google' : 'Sign in with Google';
+  if (gText) gText.textContent = isSignUp ? 'Sign up with Google' : 'Continue with Google';
   const btn = document.getElementById('authPassSubmitBtn');
   const notice = document.getElementById('authHoldNotice');
   if (isSignUp) {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Create Account';
+      btn.textContent = 'Create Account';
     }
     if (notice) notice.classList.add('hidden');
   } else {
     const activeHold = kpGetActivePortalHold('customer', document.getElementById('authEmailInput')?.value || '');
     if (activeHold > Date.now()) {
-      kpStartHoldCountdown('customer', activeHold, 'authHoldNotice', 'authPassSubmitBtn', '<i class="fa-solid fa-right-to-bracket"></i> Sign In');
+      kpStartHoldCountdown('customer', activeHold, 'authHoldNotice', 'authPassSubmitBtn', 'Sign In');
     } else if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Sign In';
+      btn.textContent = 'Sign In';
     }
   }
 }
@@ -691,6 +705,7 @@ function toggleCustomerOtpMode(useOtp) {
   document.getElementById('emailPasswordForm')?.classList.toggle('hidden', useOtp);
   document.getElementById('emailOtpRequestForm')?.classList.toggle('hidden', !useOtp);
   document.getElementById('emailOtpVerifyForm')?.classList.add('hidden');
+  document.getElementById('authOtpToggleBtn')?.classList.toggle('hidden', useOtp || authTabMode === 'signup');
 }
 
 function resetOtpForm() {
@@ -721,8 +736,8 @@ async function submitEmailPasswordAuth(e) {
     : '<span class="spinner-inline"></span> Signing In...';
 
   const idleBtnHtml = authTabMode === 'signup'
-    ? '<i class="fa-solid fa-user-plus"></i> Create Account'
-    : '<i class="fa-solid fa-right-to-bracket"></i> Sign In';
+    ? 'Create Account'
+    : 'Sign In';
 
   let isLockedHold = false;
   try {
@@ -747,7 +762,7 @@ async function submitEmailPasswordAuth(e) {
       'success',
       authTabMode === 'signup' ? 'Account Created' : 'Signed In'
     );
-    if (authFromCheckout && cart.length > 0) openCartModal();
+    if (authFromCheckout && cart.length > 0) openCartModal(true);
   } catch (err) {
     isLockedHold = Boolean(err?.locked);
     showToast(err.message || 'Incorrect email or password.', 'error', isLockedHold ? 'Login Temporarily Paused' : 'Incorrect Password');
@@ -787,7 +802,7 @@ async function sendRealEmailOtp(e) {
     }
   } finally {
     btn.disabled = false;
-    btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Send OTP';
+    btn.textContent = 'Send OTP';
   }
 }
 
@@ -813,7 +828,7 @@ async function verifyRealEmailOtp(e) {
 
     closeModal('authModal');
     showToast('Welcome back! You are signed in.', 'success', 'Signed In');
-    if (authFromCheckout && cart.length > 0) openCartModal();
+    if (authFromCheckout && cart.length > 0) openCartModal(true);
   } catch (err) {
     showToast(err.message || 'Invalid or expired OTP.', 'error', 'Verification Failed');
   } finally {
@@ -964,7 +979,7 @@ function renderMenu() {
     const offPct = getOfferPercent(item);
     const savedRs = offPct > 0 ? Math.max(0, Number(item.price) - effPrice) : 0;
     return `
-      <article class="menu-card ${item.available ? '' : 'sold-out'} ${offPct > 0 ? 'has-offer' : ''}">
+      <article class="menu-card ${item.available ? '' : 'sold-out'} ${offPct > 0 ? 'has-offer' : ''} ${qty > 0 ? 'in-cart' : ''}">
         <div class="menu-thumb">
           <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(item.name)}" width="94" height="94" loading="lazy" decoding="async" onerror="this.style.display='none'; this.parentElement.innerHTML='<i class=\\'fa-solid ${CATEGORY_ICONS[item.category] || 'fa-utensils'}\\'></i>';" />
           ${offPct > 0 ? `<span class="menu-thumb-offer">-${offPct}%</span>` : ''}
@@ -1001,11 +1016,21 @@ function renderMenu() {
   }).join('');
 }
 
+let lastTouchedCartItemId = null;
+
+function adjustFloatingCartQty(delta) {
+  if (!cart.length) return;
+  const target = cart.find(c => c.id === lastTouchedCartItemId) || cart[cart.length - 1];
+  if (!target) return;
+  updateCartQty(target.id, delta);
+}
+
 function updateCartQty(itemId, delta) {
   if (delta > 0 && !isStoreCurrentlyOpen()) return;
   const item = menuItems.find(m => m.id === itemId);
   if (!item || !item.available) return;
   const effPrice = getEffectivePrice(item);
+  lastTouchedCartItemId = itemId;
 
   const existing = cart.find(c => c.id === itemId);
   if (existing) {
@@ -1123,7 +1148,7 @@ function getCartTotals() {
 }
 
 function updateCartBadges() {
-  const { count, total } = getCartTotals();
+  const { count, subtotal } = getCartTotals();
   const hBadge = document.getElementById('headerCartBadge');
   const v2Badge = document.getElementById('v2HeaderCartBadge');
   const mBadge = document.getElementById('mobileCartBadge');
@@ -1137,7 +1162,21 @@ function updateCartBadges() {
     if (floatBar) {
       floatBar.classList.remove('hidden');
       document.getElementById('floatCartCount').textContent = count;
-      document.getElementById('floatCartTotal').textContent = formatRs(total);
+      document.getElementById('floatCartTotal').textContent = `NRS. ${Math.round(subtotal).toLocaleString('en-IN')}`;
+      const lblEl = document.getElementById('floatCartItemLabel');
+      if (lblEl) {
+        const activeItem = cart.find(c => c.id === lastTouchedCartItemId) || cart[cart.length - 1];
+        const extraTypes = Math.max(0, cart.length - 1);
+        const itemLabel = activeItem
+          ? `${activeItem.name}${extraTypes > 0 ? ` + ${extraTypes} more` : ''}`
+          : '';
+        lblEl.textContent = itemLabel ? `${itemLabel} · ${count} ${count === 1 ? 'item' : 'items'}` : `${count} ${count === 1 ? 'item' : 'items'}`;
+      }
+    }
+    const headPill = document.getElementById('cartHeadCountPill');
+    if (headPill) {
+      headPill.textContent = `${count} ${count === 1 ? 'item' : 'items'}`;
+      headPill.classList.remove('hidden');
     }
   } else {
     document.body.classList.remove('has-floating-cart');
@@ -1145,15 +1184,38 @@ function updateCartBadges() {
     if (v2Badge) v2Badge.classList.add('hidden');
     if (mBadge) mBadge.classList.add('hidden');
     if (floatBar) floatBar.classList.add('hidden');
+    const headPill = document.getElementById('cartHeadCountPill');
+    if (headPill) headPill.classList.add('hidden');
   }
 }
 
+let cartCheckoutExpanded = false;
+let cartStoreCardCollapsed = false;
+
+function toggleCartStoreCard() {
+  cartStoreCardCollapsed = !cartStoreCardCollapsed;
+  const list = document.getElementById('kpCartItemsInner');
+  const chev = document.getElementById('kpCartStoreChev');
+  if (list) list.classList.toggle('hidden', cartStoreCardCollapsed);
+  if (chev) chev.classList.toggle('is-collapsed', cartStoreCardCollapsed);
+}
+
+function proceedToCartCheckout() {
+  if (!cart.length) return;
+  const bodyEl = document.getElementById('cartCheckoutBody');
+  if (bodyEl) {
+    bodyEl.classList.remove('hidden');
+    bodyEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  if (coMap) setTimeout(() => coMap.invalidateSize(), 200);
+}
+
 function openCartModal() {
+  cartStoreCardCollapsed = false;
   renderCartModal();
   openModal('cartModal');
   if (currentUser) refreshCustomerProfileLive();
   if (cart.length > 0) {
-    // Initialize map & trigger GPS synchronously inside the tap gesture (required by iPhone Safari!)
     initCheckoutLeafletMap();
     if (coSelectedLat === null || coSelectedLng === null) {
       autoDetectGpsCheckout(false);
@@ -1245,7 +1307,7 @@ function updateCartSummaryOnly() {
       : `Delivery Charge (${rideType === 'short' ? 'Short Ride' : 'Long Ride'})`;
 
   sumEl.innerHTML = `
-    <div class="sum-row"><span>Subtotal</span><span>${formatRs(subtotal)}</span></div>
+    <div class="sum-row"><span>Items Subtotal</span><span>${formatRs(subtotal)}</span></div>
     ${discount > 0 ? `<div class="sum-row" style="color:var(--open-text);"><span>Voucher (${escapeHtml(appliedVoucher.code)})</span><span>- ${formatRs(discount)}</span></div>` : ''}
     ${tierDiscount > 0 ? `<div class="sum-row" style="color:var(--open-text);"><span><i class="fa-solid fa-crown"></i> ${escapeHtml(tierName)} Tier (-${tierPct}%)</span><span>- ${formatRs(tierDiscount)}</span></div>` : ''}
     ${pointsDiscount > 0 ? `<div class="sum-row" style="color:var(--open-text);"><span><i class="fa-solid fa-award"></i> Reward Points Redeemed (${pointsRedeemed} pts)</span><span>- ${formatRs(pointsDiscount)}</span></div>` : ''}
@@ -1254,42 +1316,35 @@ function updateCartSummaryOnly() {
     <div class="sum-row total"><span>Total Payable</span><span>${formatRs(total)}</span></div>
   `;
 
+  const submitBtn = document.getElementById('coSubmitBtn');
+  if (submitBtn && !submitBtn.disabled && isStoreCurrentlyOpen() && subtotal > 0) {
+    submitBtn.textContent = `Place Order · ${formatRs(total)}`;
+  }
+
+  const modeSubEl = document.getElementById('checkoutModeSub');
+  if (modeSubEl && !currentUser) {
+    modeSubEl.textContent = rewardCfg.enabled && earnedPoints > 0
+      ? `Sign in to earn +${formatPoints(earnedPoints)} reward pts`
+      : 'Sign in to save addresses & earn rewards';
+  }
+
   if (rwEl) {
-    if (subtotal <= 0 || !rewardCfg.enabled) {
+    if (subtotal <= 0 || !rewardCfg.enabled || !currentUser) {
       rwEl.innerHTML = '';
-    } else if (currentUser) {
+    } else {
       const bal = Number(currentProfile?.reward_points || 0);
       const tInfo = getCustomerRewardTier(bal, storeSettings);
-      const ptsPerSpendLabel = formatPoints(rewardCfg.pointsPerSpend);
       rwEl.innerHTML = `
-        <div class="reward-checkout-box">
-          <div style="display:flex; align-items:center; gap:9px; min-width:0;">
-            ${renderRewardTierBadge(tInfo.current, 'sm')}
-            <div style="min-width:0;">
-              <strong>Earn +${formatPoints(earnedPoints)} pts after delivery</strong>
-              <div style="font-size:0.72rem; opacity:0.9;">
-                ${escapeHtml(tInfo.current.name)} Level • Balance: ${formatPoints(bal)} pts • Rs. ${rewardCfg.spendPerPoint} = ${ptsPerSpendLabel} pt
-              </div>
-            </div>
+        <div class="kp-cart-reward-bar">
+          <div class="kp-cart-reward-left">
+            ${renderRewardTierBadge(tInfo.current, 'xs')}
+            <span><strong>+${formatPoints(earnedPoints)} pts</strong> on delivery · ${formatPoints(bal)} pts available</span>
           </div>
           ${bal >= 1 && rewardCfg.pointValue > 0 ? `
-            <button type="button" class="reward-redeem-toggle" onclick="toggleRedeemPoints()">
-              <i class="fa-solid ${redeemPointsEnabled ? 'fa-circle-check' : 'fa-coins'}" style="color:var(--open-text);"></i>
-              ${redeemPointsEnabled ? `Using ${pointsRedeemed} pts (-${formatRs(pointsDiscount)})` : `Redeem (${Math.floor(bal)} pts = -${formatRs(Math.floor(bal) * rewardCfg.pointValue)})`}
+            <button type="button" class="kp-cart-redeem-btn ${redeemPointsEnabled ? 'active' : ''}" onclick="toggleRedeemPoints()">
+              ${redeemPointsEnabled ? `Using -${formatRs(pointsDiscount)}` : `Redeem (-${formatRs(Math.floor(bal) * rewardCfg.pointValue)})`}
             </button>
           ` : ''}
-        </div>
-      `;
-    } else {
-      rwEl.innerHTML = `
-        <div class="reward-checkout-box">
-          <div>
-            <strong><i class="fa-solid fa-award"></i> Sign in to earn +${formatPoints(earnedPoints)} Reward Points after delivery</strong>
-            <div style="font-size:0.72rem; opacity:0.9;">Rs. ${rewardCfg.spendPerPoint} = ${formatPoints(rewardCfg.pointsPerSpend)} pt • Calculated on every order amount</div>
-          </div>
-          <button type="button" class="reward-redeem-toggle" onclick="openAuthModal(true)">
-            <i class="fa-solid fa-right-to-bracket"></i> Sign In
-          </button>
         </div>
       `;
     }
@@ -1301,6 +1356,7 @@ function renderCartModal() {
   const bodyEl = document.getElementById('cartCheckoutBody');
 
   if (cart.length === 0) {
+    cartCheckoutExpanded = false;
     listEl.innerHTML = `
       <div class="empty-state">
         <i class="fa-solid fa-bag-shopping"></i>
@@ -1312,57 +1368,73 @@ function renderCartModal() {
     return;
   }
 
+  const { subtotal, count } = getCartTotals();
   bodyEl.classList.remove('hidden');
-  listEl.innerHTML = cart.map(c => {
+
+  const rowsHtml = cart.map(c => {
     const live = menuItems.find(m => m.id === c.id);
     const offPct = live ? getOfferPercent(live) : 0;
     const unitPrice = live ? getEffectivePrice(live) : c.price;
     const lineTotal = unitPrice * c.qty;
-    const thumb = live ? resolveMenuImage(live) : (c.image_url || 'assets/menu/momo-steam.jpg');
     return `
-      <div class="cart-row">
-        <img src="${escapeHtml(thumb)}" alt="" class="cart-row-thumb" loading="lazy" />
-        <div class="cart-row-info">
-          <div class="cart-row-title">
+      <div class="kp-cart-item-row">
+        <div class="kp-cart-item-left">
+          <div class="kp-cart-item-name">
             <span>${escapeHtml(c.name)}</span>
             ${offPct > 0 ? `<span class="offer-pill">-${offPct}%</span>` : ''}
           </div>
-          <div class="cart-row-meta">
-            <span>${formatRs(unitPrice)} each</span>
-            ${offPct > 0 ? `<span class="price-old">${formatRs(live.price)}</span>` : ''}
+          <div class="kp-cart-item-price">
+            <span>${formatRs(lineTotal)}</span>
+            ${offPct > 0 ? `<span class="price-old">${formatRs(live.price * c.qty)}</span>` : ''}
           </div>
         </div>
-        <div class="cart-row-right">
-          <div class="cart-row-sub">${formatRs(lineTotal)}</div>
-          <div class="qty-control">
-            <button type="button" class="qty-btn" onclick="updateCartQty('${c.id}', -1)" aria-label="Decrease quantity"><i class="fa-solid fa-minus"></i></button>
-            <span class="qty-val">${c.qty}</span>
-            <button type="button" class="qty-btn" onclick="updateCartQty('${c.id}', 1)" aria-label="Increase quantity"><i class="fa-solid fa-plus"></i></button>
-          </div>
+        <div class="kp-cart-pill-stepper">
+          <button type="button" class="kp-cart-pill-btn" onclick="updateCartQty('${c.id}', -1)" aria-label="Decrease quantity">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <span class="kp-cart-pill-val">${c.qty}</span>
+          <button type="button" class="kp-cart-pill-btn" onclick="updateCartQty('${c.id}', 1)" aria-label="Increase quantity">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
         </div>
       </div>
     `;
   }).join('');
 
+  listEl.innerHTML = `
+    <div class="kp-cart-store-card">
+      <div class="kp-cart-store-head-row">
+        <span class="kp-cart-store-name">Khante Pinte <small class="kp-cart-count-inline">· ${count} ${count === 1 ? 'item' : 'items'}</small></span>
+        <button type="button" class="kp-cart-add-inline" onclick="closeModal('cartModal')">+ Add more</button>
+      </div>
+
+      <div id="kpCartItemsInner" class="kp-cart-items-inner">
+        ${rowsHtml}
+      </div>
+    </div>
+  `;
+
   updateCartSummaryOnly();
 
+  const acctStrip = document.querySelector('#cartModal .cart-account-strip');
   const modeLabel = document.getElementById('checkoutModeLabel');
   const modeSub = document.getElementById('checkoutModeSub');
   const switchBtn = document.getElementById('checkoutSwitchAuthBtn');
 
   if (currentUser) {
     const fullName = currentProfile?.full_name || currentUser.user_metadata?.full_name || currentUser.email;
-    modeLabel.textContent = fullName;
-    modeSub.textContent = currentUser.email || 'Signed in';
-    switchBtn.classList.add('hidden');
+    if (acctStrip) acctStrip.classList.add('hidden');
+    if (modeLabel) modeLabel.textContent = fullName;
+    if (modeSub) modeSub.textContent = currentUser.email || 'Signed in';
+    if (switchBtn) switchBtn.classList.add('hidden');
     const nameIn = document.getElementById('coName');
     const phoneIn = document.getElementById('coPhone');
     if (nameIn && !nameIn.value) nameIn.value = fullName || '';
     if (phoneIn && !phoneIn.value && currentProfile?.phone) phoneIn.value = currentProfile.phone;
   } else {
-    modeLabel.textContent = 'Guest checkout';
-    modeSub.textContent = 'Sign in to earn rewards';
-    switchBtn.classList.remove('hidden');
+    if (acctStrip) acctStrip.classList.remove('hidden');
+    if (modeLabel) modeLabel.textContent = 'Guest checkout';
+    if (switchBtn) switchBtn.classList.remove('hidden');
   }
 
   renderCheckoutSavedAddressChips();
@@ -2951,11 +3023,13 @@ function renderAccountView() {
   if (!currentUser) {
     wrap.innerHTML = `
       <div class="acct-gate-clean">
-        <div class="acct-gate-ic"><i class="fa-regular fa-user"></i></div>
+        <div class="acct-gate-crest">
+          <img src="assets/logo.jpg" alt="Khante Pinte" />
+        </div>
         <h2 class="acct-gate-title">Sign in to your account</h2>
-        <p class="acct-gate-sub">Manage orders, saved addresses &amp; reward points.</p>
+        <p class="acct-gate-sub">Save delivery addresses, track orders, and earn reward points on every meal.</p>
         <div class="acct-gate-actions">
-          <button class="btn btn-primary btn-block" onclick="openAuthModal(false)"><i class="fa-solid fa-right-to-bracket"></i> Sign In / Sign Up</button>
+          <button class="btn btn-primary btn-block" onclick="openAuthModal(false)">Sign In / Create Account</button>
           <button class="btn btn-ghost btn-block" onclick="switchCustomerView('menu')">Browse Menu</button>
         </div>
       </div>

@@ -24,7 +24,7 @@
   </script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
-<body>
+<body class="customer-app-body">
   <!-- CHRISTMAS WINTER SNOWFALL CANVAS (Shown only when Owner enables Winter Theme) -->
   <canvas id="kpWinterSnowCanvas" class="kp-winter-snow-canvas hidden" aria-hidden="true"></canvas>
 
@@ -36,7 +36,7 @@
           <img src="assets/logo.jpg" alt="Khante Pinte Logo" />
         </div>
         <div class="brand-meta">
-          <span class="brand-title">KHANTE <span>PINTE</span></span>
+          <span class="brand-title">Khante <span>Pinte</span></span>
           <span class="brand-sub">Biratnagar • 9:00 PM – 4:00 AM NPT</span>
         </div>
       </a>
@@ -486,15 +486,25 @@
 
   </main>
 
-  <!-- FLOATING CART BAR -->
-  <div id="floatingCartBar" class="floating-cart hidden" onclick="openCartModal()">
-    <div>
-      <div style="font-weight:700; font-size:0.9rem;"><span id="floatCartCount">0</span> item(s)</div>
-      <div class="floating-cart-sub">Tap to checkout</div>
+  <!-- FLOATING CART BAR (Figma First Checkout Card: Item Label + Stepper + NRS Subtotal + Cart →) -->
+  <div id="floatingCartBar" class="floating-cart hidden" aria-label="Cart Summary">
+    <div id="floatCartItemLabel" class="fc-item-label"></div>
+    <div class="fc-stepper-row">
+      <button type="button" class="fc-qty-box" onclick="event.stopPropagation(); adjustFloatingCartQty(-1)" aria-label="Decrease quantity">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <span id="floatCartCount" class="fc-qty-num">0</span>
+      <button type="button" class="fc-qty-box" onclick="event.stopPropagation(); adjustFloatingCartQty(1)" aria-label="Increase quantity">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
     </div>
-    <div style="display:flex; align-items:center; gap:10px;">
-      <strong id="floatCartTotal" class="floating-cart-total">Rs. 0</strong>
-      <span class="btn btn-primary btn-sm">Checkout <i class="fa-solid fa-arrow-right"></i></span>
+    <div class="fc-divider"></div>
+    <div class="fc-bottom-row" onclick="openCartModal()" role="button" tabindex="0" aria-label="Open Cart">
+      <strong id="floatCartTotal" class="floating-cart-total">NRS. 0</strong>
+      <span class="fc-cart-link">
+        <span>Cart</span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="12" x2="20" y2="12"/><polyline points="14 6 20 12 14 18"/></svg>
+      </span>
     </div>
   </div>
 
@@ -506,7 +516,7 @@
           <img src="assets/logo.jpg" alt="Khante Pinte" />
         </div>
         <div>
-          <strong style="font-family:var(--font-display); letter-spacing:0.6px; font-size:1.02rem;">KHANTE PINTE — BIRATNAGAR</strong>
+          <strong style="font-family:var(--font-display); letter-spacing:-0.01em; font-size:1rem;">Khante Pinte · Biratnagar</strong>
           <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;"><i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> Biratnagar, Morang, Nepal • 9:00 PM – 4:00 AM NPT</div>
           <div class="footer-contact-row">
             <a href="tel:9822551213" class="footer-contact-pill"><i class="fa-solid fa-phone" style="color:var(--crimson);"></i> 9822551213</a>
@@ -561,9 +571,15 @@
   <div id="cartModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('cartModal')">
     <div class="modal-sheet">
       <div class="sheet-handle"></div>
-      <div class="modal-head">
-        <h3 class="modal-title"><i class="fa-solid fa-bag-shopping"></i> Cart &amp; Checkout</h3>
-        <button class="close-btn" onclick="closeModal('cartModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      <div class="modal-head kp-cart-head">
+        <div class="cart-head-left">
+          <button type="button" class="kp-cart-back-btn" onclick="closeModal('cartModal')" aria-label="Back">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          </button>
+          <h3 class="modal-title">Cart</h3>
+          <span id="cartHeadCountPill" class="hidden" aria-hidden="true"></span>
+        </div>
+        <button class="close-btn kp-cart-desktop-close" onclick="closeModal('cartModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="kp-modal-winter-lights" aria-hidden="true">
         <span class="kp-bulb kp-b-red" style="--d:0s"></span>
@@ -736,37 +752,65 @@
   </div>
 
   <!-- ======================================================================
-       MODAL: SUPPORT
+       MODAL: SUPPORT (Full-Screen Mobile Card + Clean Editorial Layout)
        ====================================================================== -->
   <div id="supportModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('supportModal')">
-    <div class="modal-sheet" style="max-width:430px;">
+    <div class="modal-sheet kp-support-sheet" style="max-width:460px;">
       <div class="sheet-handle"></div>
-      <div class="modal-head">
-        <h3 class="modal-title"><i class="fa-solid fa-headset"></i> SUPPORT</h3>
+      <div class="modal-head kp-support-head">
+        <div class="kp-auth-brand">
+          <img src="assets/logo.jpg" alt="Khante Pinte" class="kp-auth-logo" />
+          <span class="kp-auth-brand-name">Support</span>
+        </div>
         <button class="close-btn" onclick="closeModal('supportModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <p class="panel-sub" style="margin-bottom:12px;">Problem with an order, payment or delivery? Reach us any time between 9:00 PM and 4:00 AM Nepal Time.</p>
-      <div class="contact-list">
+
+      <div class="kp-support-intro">
+        <h3 class="kp-support-heading">How can we help?</h3>
+        <p class="kp-support-sub">Need help with an order, payment, or delivery in Biratnagar? Reach our team directly between 9:00 PM and 4:00 AM Nepal Time.</p>
+      </div>
+
+      <div class="kp-support-group-label">Direct contact</div>
+      <div class="contact-list kp-support-list">
         <a class="contact-row" href="https://wa.me/9779804364438" target="_blank" rel="noopener">
           <span class="contact-ic wa"><i class="fa-brands fa-whatsapp"></i></span>
-          <span class="contact-txt"><strong>WhatsApp Support</strong><small>9804364438</small></span>
+          <span class="contact-txt"><strong>WhatsApp Support</strong><small>9804364438 · Fastest reply</small></span>
           <i class="fa-solid fa-chevron-right contact-go"></i>
         </a>
         <a class="contact-row" href="tel:9822551213">
           <span class="contact-ic"><i class="fa-solid fa-phone"></i></span>
-          <span class="contact-txt"><strong>Call Us</strong><small>9822551213</small></span>
+          <span class="contact-txt"><strong>Call Kitchen Desk</strong><small>9822551213</small></span>
           <i class="fa-solid fa-chevron-right contact-go"></i>
         </a>
         <a class="contact-row" href="tel:9849073408">
           <span class="contact-ic"><i class="fa-solid fa-phone"></i></span>
-          <span class="contact-txt"><strong>Call Us</strong><small>9849073408</small></span>
+          <span class="contact-txt"><strong>Call Delivery Support</strong><small>9849073408</small></span>
           <i class="fa-solid fa-chevron-right contact-go"></i>
         </a>
+      </div>
+
+      <div class="kp-support-group-label">Quick actions</div>
+      <div class="contact-list kp-support-list">
         <button type="button" class="contact-row" onclick="closeModal('supportModal'); switchCustomerView('track');">
           <span class="contact-ic"><i class="fa-solid fa-location-crosshairs"></i></span>
-          <span class="contact-txt"><strong>Track My Order</strong><small>Check live order status</small></span>
+          <span class="contact-txt"><strong>Track My Order</strong><small>Check live kitchen &amp; delivery status</small></span>
           <i class="fa-solid fa-chevron-right contact-go"></i>
         </button>
+      </div>
+
+      <div class="kp-support-info-card">
+        <div class="kp-support-info-row">
+          <span><i class="fa-regular fa-clock"></i> Service Hours</span>
+          <strong>9:00 PM – 4:00 AM NPT</strong>
+        </div>
+        <div class="kp-support-info-row">
+          <span><i class="fa-solid fa-location-dot"></i> Coverage Area</span>
+          <strong>Biratnagar, Morang</strong>
+        </div>
+        <div class="kp-support-info-row">
+          <span><i class="fa-solid fa-wallet"></i> Payments</span>
+          <strong>eSewa · Khalti · Fonepay · Cash</strong>
+        </div>
       </div>
     </div>
   </div>
@@ -785,89 +829,104 @@
        MODAL 2: SIGN IN / SIGN UP (Email & Password, Email OTP, Google, Guest)
        ====================================================================== -->
   <div id="authModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('authModal')">
-    <div class="modal-sheet" style="max-width:430px;">
+    <div class="modal-sheet kp-auth-sheet" style="max-width:430px;">
       <div class="sheet-handle"></div>
-      <div class="modal-head">
-        <h3 class="modal-title" id="authModalTitle"><i class="fa-regular fa-user"></i> Sign In</h3>
+      <div class="kp-auth-topbar">
+        <div class="kp-auth-brand">
+          <img src="assets/logo.jpg" alt="Khante Pinte" class="kp-auth-logo" />
+          <span class="kp-auth-brand-name">Khante Pinte</span>
+        </div>
         <button class="close-btn" onclick="closeModal('authModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
-      <div class="seg-tabs" id="authModeTabs">
+      <div class="kp-auth-head">
+        <h3 class="kp-auth-heading" id="authModalTitle">Welcome back</h3>
+        <p class="kp-auth-sub" id="authModalSub">Sign in to order fresh late-night food and track deliveries.</p>
+      </div>
+
+      <div class="seg-tabs kp-auth-seg" id="authModeTabs">
         <button type="button" id="tabAuthSignIn" class="seg-tab active" onclick="setAuthTabMode('signin')">Sign In</button>
         <button type="button" id="tabAuthSignUp" class="seg-tab" onclick="setAuthTabMode('signup')">Sign Up</button>
       </div>
 
-      <button type="button" class="btn-google" onclick="signInWithRealGoogle()">
-        <i class="fa-brands fa-google" style="color:#ea4335; font-size:1.05rem;"></i>
-        <span id="googleAuthBtnText">Sign in with Google</span>
-      </button>
-
-      <div class="auth-divider">or continue with email</div>
-
       <!-- Primary Instant Email & Password Form (Zero Email Rate Limits) -->
-      <form id="emailPasswordForm" onsubmit="submitEmailPasswordAuth(event)" class="form-grid">
+      <form id="emailPasswordForm" onsubmit="submitEmailPasswordAuth(event)" class="form-grid kp-auth-form">
         <div id="authNameFieldGroup" class="form-group hidden">
-          <label class="form-label">Full Name <span class="req">*</span></label>
-          <input type="text" id="authFullName" class="form-input" placeholder="Enter your full name" />
+          <label class="form-label" for="authFullName">Full name <span class="req">*</span></label>
+          <input type="text" id="authFullName" class="form-input" placeholder="Enter your full name" autocomplete="name" />
         </div>
         <div id="authPhoneFieldGroup" class="form-group hidden">
-          <label class="form-label">Phone Number (Optional)</label>
-          <input type="tel" id="authPhoneSignup" class="form-input" placeholder="98XXXXXXXX" />
+          <label class="form-label" for="authPhoneSignup">Phone number (optional)</label>
+          <input type="tel" id="authPhoneSignup" class="form-input" placeholder="98XXXXXXXX" inputmode="tel" autocomplete="tel" />
         </div>
         <div class="form-group">
-          <label class="form-label">Email Address <span class="req">*</span></label>
-          <input type="email" id="authEmailInput" class="form-input" placeholder="name@gmail.com" required />
+          <label class="form-label" for="authEmailInput">Email address <span class="req">*</span></label>
+          <input type="email" id="authEmailInput" class="form-input" placeholder="name@gmail.com" autocomplete="email" required />
         </div>
         <div class="form-group">
-          <label class="form-label">Password <span class="req">*</span></label>
+          <label class="form-label" for="authPasswordInput">Password <span class="req">*</span></label>
           <div class="pw-input-wrap">
-            <input type="password" id="authPasswordInput" class="form-input" placeholder="Minimum 6 characters" minlength="6" required />
+            <input type="password" id="authPasswordInput" class="form-input" placeholder="At least 6 characters" minlength="6" autocomplete="current-password" required />
             <button type="button" class="pw-eye-btn" onmousedown="event.preventDefault()" onclick="kpTogglePasswordVisibility('authPasswordInput', this)" title="Show password" aria-label="Show password" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
           </div>
         </div>
+        <div class="kp-auth-forgot-row" id="authForgotRow">
+          <button type="button" id="authForgotPassBtn" class="kp-auth-link-accent" onclick="openForgotPasswordModal(document.getElementById('authEmailInput').value)">
+            Forgot password?
+          </button>
+        </div>
         <div id="authHoldNotice" class="auth-hold-notice hidden" role="alert"></div>
-        <button type="submit" id="authPassSubmitBtn" class="btn btn-primary btn-block">
-          <i class="fa-solid fa-right-to-bracket"></i> Sign In
-        </button>
-        <button type="button" id="authForgotPassBtn" class="toggle-link" style="justify-content:center;" onclick="openForgotPasswordModal(document.getElementById('authEmailInput').value)">
-          <i class="fa-solid fa-circle-question"></i> Forgot password?
-        </button>
-        <button type="button" class="toggle-link" style="justify-content:center;" onclick="toggleCustomerOtpMode(true)">
-          <i class="fa-solid fa-envelope-open-text"></i> Use Email OTP instead
+        <button type="submit" id="authPassSubmitBtn" class="btn btn-primary btn-block kp-auth-submit">
+          Sign In
         </button>
       </form>
 
       <!-- Optional Email OTP Flow -->
-      <form id="emailOtpRequestForm" onsubmit="sendRealEmailOtp(event)" class="form-grid hidden">
+      <form id="emailOtpRequestForm" onsubmit="sendRealEmailOtp(event)" class="form-grid kp-auth-form hidden">
         <div class="form-group">
-          <label class="form-label">Email Address <span class="req">*</span></label>
-          <input type="email" id="authOtpEmailInput" class="form-input" placeholder="name@gmail.com" required />
+          <label class="form-label" for="authOtpEmailInput">Email address <span class="req">*</span></label>
+          <input type="email" id="authOtpEmailInput" class="form-input" placeholder="name@gmail.com" autocomplete="email" required />
         </div>
-        <button type="submit" id="sendOtpBtn" class="btn btn-primary btn-block">
-          <i class="fa-solid fa-paper-plane"></i> Send OTP
+        <button type="submit" id="sendOtpBtn" class="btn btn-primary btn-block kp-auth-submit">
+          Send OTP
         </button>
-        <button type="button" class="toggle-link" style="justify-content:center;" onclick="toggleCustomerOtpMode(false)">
-          <i class="fa-solid fa-key"></i> Back to Email &amp; Password
+        <button type="button" class="kp-auth-quiet-link" onclick="toggleCustomerOtpMode(false)">
+          Back to Email &amp; Password
         </button>
       </form>
 
-      <form id="emailOtpVerifyForm" onsubmit="verifyRealEmailOtp(event)" class="form-grid hidden" style="margin-top:12px;">
+      <form id="emailOtpVerifyForm" onsubmit="verifyRealEmailOtp(event)" class="form-grid kp-auth-form hidden" style="margin-top:12px;">
         <div class="note-box">
           Enter the 6-digit OTP sent to <strong id="otpTargetEmail"></strong>.
         </div>
         <div class="form-group">
-          <label class="form-label">OTP Code <span class="req">*</span></label>
+          <label class="form-label" for="authOtpToken">OTP Code <span class="req">*</span></label>
           <input type="text" id="authOtpToken" class="form-input" placeholder="6-digit OTP" inputmode="numeric" required />
         </div>
-        <button type="submit" id="verifyOtpBtn" class="btn btn-primary btn-block">
-          <i class="fa-solid fa-check"></i> Verify &amp; Continue
+        <button type="submit" id="verifyOtpBtn" class="btn btn-primary btn-block kp-auth-submit">
+          Verify &amp; Continue
         </button>
-        <button type="button" class="btn btn-ghost btn-sm btn-block" onclick="resetOtpForm()">Change Email</button>
+        <button type="button" class="kp-auth-quiet-link" onclick="resetOtpForm()">Change Email</button>
       </form>
 
-      <div style="margin-top:14px;">
-        <button type="button" class="btn btn-ghost btn-block btn-sm" onclick="continueAsGuest()">
-          <i class="fa-solid fa-arrow-right"></i> Continue as Guest
+      <div class="auth-divider kp-auth-divider">or</div>
+
+      <button type="button" class="btn-google kp-auth-google" onclick="signInWithRealGoogle()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M21.8 12.23c0-.72-.06-1.41-.18-2.08H12v3.94h5.49a4.7 4.7 0 0 1-2.04 3.08v2.56h3.3c1.93-1.78 3.05-4.4 3.05-7.5Z" fill="#4285F4"/>
+          <path d="M12 22c2.76 0 5.07-.91 6.76-2.47l-3.3-2.56c-.91.61-2.08.98-3.46.98-2.66 0-4.91-1.8-5.71-4.21H2.88v2.64A10.2 10.2 0 0 0 12 22Z" fill="#34A853"/>
+          <path d="M6.29 13.74a6.13 6.13 0 0 1 0-3.48V7.62H2.88a10.2 10.2 0 0 0 0 8.76l3.41-2.64Z" fill="#FBBC05"/>
+          <path d="M12 6.05c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.06 2.99 14.76 2 12 2A10.2 10.2 0 0 0 2.88 7.62l3.41 2.64c.8-2.41 3.05-4.21 5.71-4.21Z" fill="#EA4335"/>
+        </svg>
+        <span id="googleAuthBtnText">Continue with Google</span>
+      </button>
+
+      <div class="kp-auth-footer">
+        <button type="button" id="authOtpToggleBtn" class="kp-auth-quiet-link" onclick="toggleCustomerOtpMode(true)">
+          Sign in with Email OTP instead
+        </button>
+        <button type="button" class="kp-auth-guest-btn" onclick="continueAsGuest()">
+          Continue as Guest <i class="fa-solid fa-arrow-right"></i>
         </button>
       </div>
     </div>
