@@ -315,7 +315,7 @@ function triggerNewOrderAlarm(order) {
 
   if ('Notification' in window && Notification.permission === 'granted') {
     try {
-      new Notification(`NEW ORDER: ${order.order_code}`, {
+      new Notification(`NEW ORDER: ${formatOrderTitleCode(order, orders)}`, {
         body: `${order.customer_name} • ${formatRs(order.total)} • ${order.location_address}`,
         icon: 'assets/icons/owner-192.png'
       });
@@ -354,9 +354,10 @@ function renderAlarmBanner() {
   }
   const o = ringingOrder;
   const isRiderOrder = o.source === 'rider_self';
+  const orderTitle = escapeHtml(formatOrderTitleCode(o, orders));
   const headline = isRiderOrder
-    ? `NEW RIDER ORDER — ${escapeHtml(o.order_code)} (${formatRs(o.total)})`
-    : `NEW ORDER RECEIVED — ${escapeHtml(o.order_code)} (${formatRs(o.total)})`;
+    ? `NEW RIDER ORDER — ${orderTitle} (${formatRs(o.total)})`
+    : `NEW ORDER RECEIVED — ${orderTitle} (${formatRs(o.total)})`;
   host.innerHTML = `
     <div class="new-order-alarm-banner">
       <div>
@@ -978,14 +979,20 @@ if (typeof navigator !== 'undefined' && navigator.usb) {
 }
 
 function kpBuildEscPosKOT(o, rider) {
+  const dailyNo = getOrderDailyNumber(o, orders);
   const b = kpEscPosBuilder()
     .init()
     .align(1)
     .bold(true).size(2, 2).text('KHANTE PINTE')
     .size(1, 1).text('*** KITCHEN ORDER TICKET (KOT) ***')
-    .hr('-')
-    .size(2, 2).text(o.order_code || '')
-    .size(1, 1).bold(false).text(new Date(o.created_at).toLocaleString())
+    .hr('-');
+  if (dailyNo) {
+    b.size(2, 2).text(`ORDER #${dailyNo}`)
+      .size(1, 2).text(o.order_code || '');
+  } else {
+    b.size(2, 2).text(o.order_code || '');
+  }
+  b.size(1, 1).bold(false).text(new Date(o.created_at).toLocaleString())
     .hr('-')
     .align(0)
     .wrapText('Type: ', `${o.placed_by_label || 'Delivery'} (${o.delivery_ride_type === 'short' ? 'Short Ride' : 'Long Ride'})`)
@@ -1020,6 +1027,7 @@ function kpBuildEscPosKOT(o, rider) {
 }
 
 function kpBuildEscPosBill(o, rider) {
+  const dailyNo = getOrderDailyNumber(o, orders);
   const b = kpEscPosBuilder()
     .init()
     .align(1)
@@ -1027,8 +1035,11 @@ function kpBuildEscPosBill(o, rider) {
     .size(1, 1).bold(false)
     .text('Biratnagar, Morang - 9:00 PM to 4:00 AM')
     .text('Tel: 9822551213 / 9849073408')
-    .hr('-')
-    .align(0)
+    .hr('-');
+  if (dailyNo) {
+    b.align(1).bold(true).size(1, 2).text(`ORDER NO: #${dailyNo}`).size(1, 1).bold(false).hr('-');
+  }
+  b.align(0)
     .row2(`Bill: ${o.order_code || ''}`, new Date(o.created_at).toLocaleDateString())
     .row2(`Name: ${o.customer_name || ''}`, new Date(o.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
     .wrapText('Phone: ', o.customer_phone || '')
@@ -1074,12 +1085,13 @@ async function printOrderKOT(orderId) {
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
   const rider = riders.find(r => r.id === o.rider_id);
+  const dailyNo = getOrderDailyNumber(o, orders);
 
   // 1. Direct USB ESC/POS Thermal Print (Instant 1-click, zero drivers, auto-cut!)
   if (kpUsbPrinter.device) {
     try {
       await kpSendRawEscPos(kpBuildEscPosKOT(o, rider));
-      showToast(`KOT ${o.order_code} printed directly on ${kpUsbPrinter.name}!`, 'success');
+      showToast(`KOT ${formatOrderTitleCode(o, orders)} printed directly on ${kpUsbPrinter.name}!`, 'success');
       return;
     } catch (err) {
       showToast(`USB print error: ${err?.message || 'Check printer power/cable'}. Reconnect USB Printer at top.`, 'error');
@@ -1091,13 +1103,14 @@ async function printOrderKOT(orderId) {
   const w = window.open('', '_blank', 'width=380,height=640');
   if (!w) return showToast('Allow popups to print KOT.', 'error');
 
-  w.document.write(`<!DOCTYPE html><html><head><title>KOT - ${escapeHtml(o.order_code)}</title>
+  w.document.write(`<!DOCTYPE html><html><head><title>KOT - ${dailyNo ? '#' + dailyNo + ' ' : ''}${escapeHtml(o.order_code)}</title>
   <style>
     @page { size: 80mm auto; margin: 4mm; }
     body { font-family: 'Courier New', monospace; width: 72mm; margin: 0 auto; color: #000; font-size: 12px; }
     .center { text-align: center; }
     .bold { font-weight: 700; }
     .big { font-size: 20px; font-weight: 800; letter-spacing: 1px; }
+    .sub-code { font-size: 14px; font-weight: 700; letter-spacing: 0.6px; margin-top: 2px; }
     .line { border-top: 1px dashed #000; margin: 7px 0; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 4px 0; vertical-align: top; }
@@ -1107,7 +1120,7 @@ async function printOrderKOT(orderId) {
     <div class="center bold" style="font-size:16px;">KHANTE PINTE</div>
     <div class="center bold">*** KITCHEN ORDER TICKET (KOT) ***</div>
     <div class="line"></div>
-    <div class="center big">${escapeHtml(o.order_code)}</div>
+    ${dailyNo ? `<div class="center big">ORDER #${dailyNo}</div><div class="center sub-code">${escapeHtml(o.order_code)}</div>` : `<div class="center big">${escapeHtml(o.order_code)}</div>`}
     <div class="center">${new Date(o.created_at).toLocaleString()}</div>
     <div class="line"></div>
     <div><strong>Type:</strong> ${escapeHtml(o.placed_by_label || 'Delivery')} (${o.delivery_ride_type === 'short' ? 'Short Ride' : 'Long Ride'})</div>
@@ -1143,12 +1156,13 @@ async function printOrderBill(orderId) {
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
   const rider = riders.find(r => r.id === o.rider_id);
+  const dailyNo = getOrderDailyNumber(o, orders);
 
   // 1. Direct USB ESC/POS Thermal Print (Instant 1-click, zero drivers, auto-cut!)
   if (kpUsbPrinter.device) {
     try {
       await kpSendRawEscPos(kpBuildEscPosBill(o, rider));
-      showToast(`Bill ${o.order_code} printed directly on ${kpUsbPrinter.name}!`, 'success');
+      showToast(`Bill ${formatOrderTitleCode(o, orders)} printed directly on ${kpUsbPrinter.name}!`, 'success');
       return;
     } catch (err) {
       showToast(`USB print error: ${err?.message || 'Check printer power/cable'}. Reconnect USB Printer at top.`, 'error');
@@ -1162,7 +1176,7 @@ async function printOrderBill(orderId) {
 
   const logoAbs = new URL('assets/logo.jpg', window.location.href).href;
 
-  w.document.write(`<!DOCTYPE html><html><head><title>Bill - ${escapeHtml(o.order_code)}</title>
+  w.document.write(`<!DOCTYPE html><html><head><title>Bill - ${dailyNo ? '#' + dailyNo + ' ' : ''}${escapeHtml(o.order_code)}</title>
   <style>
     @page { size: 80mm auto; margin: 4mm; }
     body { font-family: Arial, Helvetica, sans-serif; width: 74mm; margin: 0 auto; color: #111; font-size: 12px; }
@@ -1170,6 +1184,7 @@ async function printOrderBill(orderId) {
     .logo { width: 54px; height: 54px; border-radius: 50%; object-fit: contain; border: 1.5px solid #772728; margin: 0 auto 4px; display: block; }
     .brand { font-size: 17px; font-weight: 800; color: #772728; letter-spacing: 0.8px; }
     .sub { font-size: 10px; color: #444; }
+    .day-no-box { text-align: center; font-size: 15px; font-weight: 800; letter-spacing: 0.6px; border: 1.5px solid #111; padding: 3px 6px; margin: 4px 0 7px; }
     .line { border-top: 1px dashed #333; margin: 8px 0; }
     table { width: 100%; border-collapse: collapse; }
     th { border-bottom: 1px solid #333; padding: 4px 0; font-size: 11px; text-align: left; }
@@ -1184,6 +1199,7 @@ async function printOrderBill(orderId) {
     <div class="center sub">Biratnagar, Morang • 9:00 PM – 4:00 AM NPT</div>
     <div class="center sub">Tel: 9822551213 / 9849073408</div>
     <div class="line"></div>
+    ${dailyNo ? `<div class="day-no-box">ORDER NO: #${dailyNo}</div>` : ''}
     <div class="tot-row"><span><strong>Bill No:</strong> ${escapeHtml(o.order_code)}</span><span>${new Date(o.created_at).toLocaleDateString()}</span></div>
     <div class="tot-row"><span><strong>Customer:</strong> ${escapeHtml(o.customer_name)}</span><span>${new Date(o.created_at).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}</span></div>
     <div><strong>Phone:</strong> ${escapeHtml(o.customer_phone)}</div>
@@ -1647,9 +1663,9 @@ function applyCustomAnalyticsDates() {
 function exportAnalyticsCsv() {
   const list = getFilteredAnalyticsOrders();
   if (list.length === 0) return showToast('No orders in selected date range.', 'error');
-  const headers = ['Order Code', 'Date', 'Customer', 'Phone', 'Ride', 'Status', 'Payment', 'Subtotal', 'Voucher', 'Discount', 'Delivery Fee', 'Rider Tip', 'Total'];
+  const headers = ['Daily No', 'Order Code', 'Date', 'Customer', 'Phone', 'Ride', 'Status', 'Payment', 'Subtotal', 'Voucher', 'Discount', 'Delivery Fee', 'Rider Tip', 'Total'];
   const rows = list.map(o => [
-    o.order_code, new Date(o.created_at).toLocaleString(), `"${String(o.customer_name || '').replace(/"/g, '""')}"`,
+    getOrderDailyNumber(o, orders) || '', o.order_code, new Date(o.created_at).toLocaleString(), `"${String(o.customer_name || '').replace(/"/g, '""')}"`,
     o.customer_phone, o.delivery_ride_type || 'long', o.status, `"${String(o.payment_detail || '').replace(/"/g, '""')}"`,
     o.subtotal, o.voucher_code || '', o.discount, o.delivery_fee, o.rider_tip || 0, o.total
   ].join(','));
@@ -1696,24 +1712,29 @@ function _renderOwnerTabBodyCore() {
   // 1. ORDERS + KOT & BILL PRINT (With Owner Self Delivery, 1-Tap Flow, Search & Edit Sale)
   if (ownerTab === 'orders') {
     const ownerDisplayName = storeSettings.owner_display_name || currentUser?.user_metadata?.full_name || 'Owner';
+    const todayKey = getNepalDateKey();
+    const todayOrdersCount = orders.filter(x => (x.daily_order_date || getNepalDateKey(x.created_at)) === todayKey).length;
     const qOrd = (ownerOrderSearch || '').trim().toLowerCase();
     const filtered = orders.filter(o => {
       let okFilter = true;
-      if (ownerOrderFilter === 'active') okFilter = !['delivered', 'cancelled'].includes(o.status);
+      if (ownerOrderFilter === 'today') okFilter = (o.daily_order_date || getNepalDateKey(o.created_at)) === todayKey;
+      else if (ownerOrderFilter === 'active') okFilter = !['delivered', 'cancelled'].includes(o.status);
       else if (ownerOrderFilter === 'owner_delivery') okFilter = Boolean(o.delivered_by_owner);
       else if (ownerOrderFilter === 'credit') okFilter = String(o.credit_type || 'none') !== 'none';
       else if (ownerOrderFilter !== 'all') okFilter = o.status === ownerOrderFilter;
       if (!okFilter) return false;
       if (!qOrd) return true;
       const itemTxt = (o.items || []).map(i => i.name).join(' ');
-      return `${o.order_code || ''} ${o.customer_name || ''} ${o.customer_phone || ''} ${o.location_address || ''} ${itemTxt}`.toLowerCase().includes(qOrd);
+      const dailyNo = getOrderDailyNumber(o, orders);
+      const dailyTxt = dailyNo ? `#${dailyNo} ${dailyNo}` : '';
+      return `${dailyTxt} ${o.order_code || ''} ${o.customer_name || ''} ${o.customer_phone || ''} ${o.location_address || ''} ${itemTxt}`.toLowerCase().includes(qOrd);
     });
 
     body.innerHTML = `
       <div class="ow-orders-toolbar">
         <div class="self-search-wrap ow-search-box">
           <i class="fa-solid fa-magnifying-glass"></i>
-          <input type="text" id="ownerOrderSearchInput" class="form-input" placeholder="Search order ID, customer, phone, area..." value="${escapeHtml(ownerOrderSearch)}" oninput="onOwnerOrderSearchInput(this.value)" />
+          <input type="text" id="ownerOrderSearchInput" class="form-input" placeholder="Search #no, order ID, customer, phone, area..." value="${escapeHtml(ownerOrderSearch)}" oninput="onOwnerOrderSearchInput(this.value)" />
           ${ownerOrderSearch ? `<button type="button" class="v2-search-clear" onclick="ownerOrderSearch=''; renderOwnerTabBody()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>` : ''}
         </div>
         <button type="button" class="btn btn-primary btn-sm" style="min-height:40px; white-space:nowrap;" onclick="setOwnerTab('self_order')">
@@ -1723,6 +1744,7 @@ function _renderOwnerTabBodyCore() {
 
       <div class="chip-row" style="margin-bottom:12px;">
         <button class="chip ${ownerOrderFilter === 'all' ? 'active' : ''}" onclick="ownerOrderFilter='all'; renderOwnerTabBody()">All (${orders.length})</button>
+        <button class="chip ${ownerOrderFilter === 'today' ? 'active' : ''}" onclick="ownerOrderFilter='today'; renderOwnerTabBody()">This Shift (${todayOrdersCount})</button>
         <button class="chip ${ownerOrderFilter === 'active' ? 'active' : ''}" onclick="ownerOrderFilter='active'; renderOwnerTabBody()">Active (${orders.filter(x => !['delivered','cancelled'].includes(x.status)).length})</button>
         <button class="chip ${ownerOrderFilter === 'placed' ? 'active' : ''}" onclick="ownerOrderFilter='placed'; renderOwnerTabBody()">New (${orders.filter(x => x.status === 'placed').length})</button>
         <button class="chip ${ownerOrderFilter === 'delivered' ? 'active' : ''}" onclick="ownerOrderFilter='delivered'; renderOwnerTabBody()">Delivered</button>
@@ -1741,6 +1763,7 @@ function _renderOwnerTabBodyCore() {
             <div class="order-card ow-order-card ${o.status === 'placed' ? 'is-new' : o.status === 'delivered' ? 'is-done' : ''}">
               <div class="order-head">
                 <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                  ${renderDailyOrderBadge(o, orders)}
                   <strong class="ow-order-code">${escapeHtml(o.order_code)}</strong>
                   <span class="status-pill status-${o.status}">${o.status.replace(/_/g, ' ')}</span>
                   ${o.delivered_by_owner
@@ -2431,6 +2454,7 @@ function _renderOwnerTabBodyCore() {
                     <div class="order-review-summary">
                       <div class="order-review-summary-top" style="justify-content:space-between;">
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                          ${renderDailyOrderBadge(o, orders)}
                           <strong>${escapeHtml(o.order_code)}</strong>
                           <span style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(o.customer_name)}</span>
                         </div>
@@ -2477,7 +2501,8 @@ function _renderOwnerTabBodyCore() {
       if (ownerCreditRiderFilter !== 'all' && o.rider_id !== ownerCreditRiderFilter) return false;
       if (q) {
         const riderObj = riders.find(r => r.id === o.rider_id);
-        const hay = `${o.order_code} ${o.credit_party_name || ''} ${o.customer_name || ''} ${o.credit_party_phone || ''} ${o.customer_phone || ''} ${riderObj?.full_name || ''}`.toLowerCase();
+        const dailyNo = getOrderDailyNumber(o, orders);
+        const hay = `${dailyNo ? `#${dailyNo} ${dailyNo}` : ''} ${o.order_code} ${o.credit_party_name || ''} ${o.customer_name || ''} ${o.credit_party_phone || ''} ${o.customer_phone || ''} ${riderObj?.full_name || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -2664,6 +2689,7 @@ function _renderOwnerTabBodyCore() {
               <div class="order-card" style="margin-bottom:10px; ${overdue ? 'border-color:var(--closed);' : ''}">
                 <div class="order-head">
                   <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                    ${renderDailyOrderBadge(o, orders)}
                     <strong style="color:var(--crimson);">${escapeHtml(o.order_code)}</strong>
                     <span class="pay-verify-pill ${isRiderCred ? 'unpaid' : 'pending'}">
                       <i class="fa-solid ${isRiderCred ? 'fa-motorcycle' : 'fa-crown'}"></i>
@@ -4191,7 +4217,7 @@ function openOwnerCancelModal(orderId) {
   body.innerHTML = `
     <div class="form-grid">
       <div class="note-box" style="border-left-color:var(--closed);">
-        Cancelling order <strong>${escapeHtml(o.order_code)}</strong> for <strong>${escapeHtml(o.customer_name)}</strong> (${formatRs(o.total)}).
+        Cancelling order <strong>${escapeHtml(formatOrderTitleCode(o, orders))}</strong> for <strong>${escapeHtml(o.customer_name)}</strong> (${formatRs(o.total)}).
       </div>
       <div>
         <label class="form-label" style="margin-bottom:6px;">Quick Reason (Optional)</label>
@@ -4584,7 +4610,7 @@ function openEditOrderSaleModal(orderId) {
   body.innerHTML = `
     <form onsubmit="submitEditOrderSale(event, '${o.id}')" class="form-grid">
       <div class="note-box" style="margin:0; font-size:0.78rem;">
-        <strong>${escapeHtml(o.order_code)}</strong> · ${escapeHtml(o.customer_name)} · ${(o.items || []).map(i => `${i.qty}× ${escapeHtml(i.name)}`).join(', ')}
+        <strong>${escapeHtml(formatOrderTitleCode(o, orders))}</strong> · ${escapeHtml(o.customer_name)} · ${(o.items || []).map(i => `${i.qty}× ${escapeHtml(i.name)}`).join(', ')}
       </div>
 
       <div class="form-grid two-col">
@@ -5197,10 +5223,11 @@ async function submitOwnerSelfOrder(e) {
     return showToast(error.message, 'error');
   }
   if (insertedOrder) patchLocalOrder(insertedOrder.id, insertedOrder);
+  const createdOrderLabel = formatOrderTitleCode(insertedOrder || { order_code: orderCode }, orders);
   logOwnerActivity(
     isOwnerCredit ? 'credit_created' : 'order_created',
     'added',
-    `Order ${orderCode} (${custName})`,
+    `Order ${createdOrderLabel} (${custName})`,
     `Created ${isOwnerCredit ? 'Owner Credit' : paymentLabel(payMethod)} order for ${formatRs(grandTotal)}`
   );
   ownerSelfCart = {};
@@ -5208,8 +5235,8 @@ async function submitOwnerSelfOrder(e) {
   renderOwnerPortal();
   showToast(
     isOwnerCredit
-      ? `Owner Credit ${orderCode} saved & completed (excluded from Sales until paid).`
-      : `Order ${orderCode} placed for ${custName}!`,
+      ? `Owner Credit ${createdOrderLabel} saved & completed (excluded from Sales until paid).`
+      : `Order ${createdOrderLabel} placed for ${custName}!`,
     'success'
   );
 }

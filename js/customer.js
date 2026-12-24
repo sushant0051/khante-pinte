@@ -2135,7 +2135,7 @@ async function submitCustomerOrder(e) {
 
     trackedOrder = placed;
     trackedRider = null;
-    showToast(`Order ${placed.order_code} placed! Track your live delivery below.`, 'success', 'New Delivery Order');
+    showToast(`Order ${formatOrderTitleCode(placed)} placed! Track your live delivery below.`, 'success', 'New Delivery Order');
     switchCustomerView('track');
     renderTrackedOrderResult();
   } catch (err) {
@@ -2364,6 +2364,7 @@ function renderTrackedOrderResult() {
       <div class="order-head">
         <div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            ${renderDailyOrderBadge(order)}
             <strong style="font-family:var(--font-display); font-size:1.35rem; color:var(--crimson);">${escapeHtml(order.order_code)}</strong>
             <span class="status-pill status-${order.status}">${order.status.replace(/_/g, ' ')}</span>
             ${order.is_preorder ? `<span class="origin-tag">Pre-Order 9 PM</span>` : ''}
@@ -3217,7 +3218,8 @@ function renderAccountView() {
               <div class="order-card">
                 <div class="order-head">
                   <div>
-                    <strong>${escapeHtml(o.order_code)}</strong> <span class="status-pill status-${o.status}" style="margin-left:6px;">${o.status.replace(/_/g, ' ')}</span>
+                    ${renderDailyOrderBadge(o)}
+                    <strong style="margin-left:${getOrderDailyNumber(o) ? '4px' : '0'};">${escapeHtml(o.order_code)}</strong> <span class="status-pill status-${o.status}" style="margin-left:6px;">${o.status.replace(/_/g, ' ')}</span>
                     ${Number(o.reward_points_earned || 0) > 0 ? `
                       <span class="pay-verify-pill ${o.status === 'delivered' ? 'verified' : 'pending'}" style="margin-left:6px;">
                         <i class="fa-solid fa-award"></i> +${formatPoints(o.reward_points_earned)} pts
@@ -3693,6 +3695,43 @@ function updateV2SectionHeading() {
   if (resetBtn) {
     resetBtn.classList.toggle('hidden', !isFiltered);
   }
+}
+
+function scrollToMenuSearchResults(source = 'v2') {
+  const q = (document.getElementById('menuSearchInput')?.value || '').trim();
+  if (!q) return;
+
+  const isV2 = source === 'v2' || document.documentElement.dataset.customerUi === 'v2';
+  const target = isV2
+    ? document.getElementById('menuCatalog')
+    : (document.getElementById('menuGrid') || document.getElementById('menuCatalog'));
+
+  if (!target) return;
+
+  const headerH = document.querySelector('.site-header')?.getBoundingClientRect().height || 64;
+  const rect = target.getBoundingClientRect();
+  const targetY = Math.max(0, window.scrollY + rect.top - headerH - 10);
+  if (Math.abs(window.scrollY - targetY) < 24) return;
+  window.scrollTo({ top: targetY, behavior: 'smooth' });
+}
+
+function onMenuSearchKeydown(event, source = 'v2') {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  const q = (document.getElementById('menuSearchInput')?.value || '').trim();
+  if (q) {
+    event.target?.blur?.();
+    renderMenu();
+    setTimeout(() => scrollToMenuSearchResults(source), 60);
+  }
+}
+
+function onV1SearchInput(val) {
+  const v2In = document.getElementById('v2MenuSearchInput');
+  if (v2In && v2In.value !== val) v2In.value = val;
+  const clearBtn = document.getElementById('v2SearchClearBtn');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !String(val || '').trim());
+  renderMenu();
 }
 
 function onV2SearchInput(val) {

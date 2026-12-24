@@ -210,7 +210,7 @@ function triggerRiderParcelAlarm(order) {
 
   if ('Notification' in window && Notification.permission === 'granted') {
     try {
-      new Notification(`NEW PARCEL: ${order.order_code}`, {
+      new Notification(`NEW PARCEL: ${formatOrderTitleCode(order)}`, {
         body: `${order.customer_name} • ${formatRs(order.total)} • ${order.location_address}`,
         icon: 'assets/icons/rider-192.png'
       });
@@ -259,7 +259,7 @@ function renderRiderAlarmBanner() {
     <div class="new-order-alarm-banner" style="margin-bottom:12px;">
       <div>
         <div style="font-weight:800; font-size:0.96rem;">
-          <i class="fa-solid fa-bell fa-shake"></i> NEW PARCEL ASSIGNED — ${escapeHtml(o.order_code)} (${formatRs(o.total)})
+          <i class="fa-solid fa-bell fa-shake"></i> NEW PARCEL ASSIGNED — ${escapeHtml(formatOrderTitleCode(o))} (${formatRs(o.total)})
         </div>
         <div style="font-size:0.8rem; opacity:0.95;">
           ${escapeHtml(o.customer_name)} • ${escapeHtml(o.customer_phone)} • ${escapeHtml(o.location_address)}
@@ -933,6 +933,7 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
             <article class="rp-parcel-card ${isOut ? 'is-out' : 'is-assigned'}">
               <div class="rp-parcel-top">
                 <div class="rp-parcel-code-group">
+                  ${renderDailyOrderBadge(o)}
                   <span class="rp-parcel-code">${escapeHtml(o.order_code)}</span>
                   <span class="status-pill status-${o.status}">${o.status.replace(/_/g, ' ')}</span>
                   ${o.delivery_ride_type ? `<span class="origin-tag">${o.delivery_ride_type === 'short' ? 'Short Ride' : o.delivery_ride_type === 'pickup' ? 'Pickup' : 'Long Ride'}</span>` : ''}
@@ -1037,6 +1038,7 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
                 <article class="rp-parcel-card" style="${statusTone}">
                   <div class="rp-parcel-top">
                     <div class="rp-parcel-code-group">
+                      ${renderDailyOrderBadge(o)}
                       <span class="rp-parcel-code">${escapeHtml(o.order_code)}</span>
                       <span class="pay-verify-pill ${o.credit_status === 'paid' ? 'verified' : (overdue || o.credit_status === 'deducted_from_salary' ? 'unpaid' : 'pending')}">
                         ${o.credit_status === 'paid' ? 'Paid · Completed' : escapeHtml(formatCreditDueCountdown(o))}
@@ -1265,6 +1267,7 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
                 <article class="rp-parcel-card">
                   <div class="rp-parcel-top">
                     <div class="rp-parcel-code-group">
+                      ${renderDailyOrderBadge(o)}
                       <span class="rp-parcel-code">${escapeHtml(o.order_code)}</span>
                       <strong style="font-size:0.86rem; color:var(--cream);">${escapeHtml(o.customer_name)}</strong>
                       ${o.settled_payout_id
@@ -1725,10 +1728,11 @@ async function submitRiderSelfOrder(e) {
     riderSelfPayVal = 'cod';
     riderTab = isRiderCredit ? 'credits' : 'parcels';
     renderRiderPortal();
+    const createdOrderLabel = formatOrderTitleCode(insertedOrder || { order_code: orderCode });
     showToast(
       isRiderCredit
-        ? `Rider Credit ${orderCode} recorded (visible to Owner, ${riderCreditDueDays}d limit).`
-        : `Order ${orderCode} placed for ${custName}!`,
+        ? `Rider Credit ${createdOrderLabel} recorded (visible to Owner, ${riderCreditDueDays}d limit).`
+        : `Order ${createdOrderLabel} placed for ${custName}!`,
       'success'
     );
   } catch (err) {

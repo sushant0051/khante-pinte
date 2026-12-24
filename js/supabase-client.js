@@ -452,6 +452,69 @@ async function kpGenerateOrderCode() {
 }
 
 /* ==========================================================================
+   DAILY ORDER COUNTER HELPERS (1, 2, 3... per Restaurant Shift — Nepal Time)
+   Shift runs 9:00 PM – 4:00 AM NPT; counter resets at 6:00 AM NPT so the whole
+   night shift counts continuously and starts from #1 on the next day's shift.
+   Keeps existing order_code (KP-xxxxxx) intact.
+   ========================================================================== */
+const KP_SHIFT_RESET_HOUR_NPT = 6;
+
+function getNepalShiftDateKey(dateLike) {
+  const d = dateLike ? new Date(dateLike) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  // Convert to Nepal Time (UTC+5:45) and subtract 6h shift cutoff
+  const shiftMs = d.getTime() + (5 * 60 + 45 - KP_SHIFT_RESET_HOUR_NPT * 60) * 60 * 1000;
+  const shifted = new Date(shiftMs);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getNepalDateKey(dateLike) {
+  return getNepalShiftDateKey(dateLike);
+}
+
+function getOrderDailyNumber(order, allOrders = null) {
+  if (!order) return null;
+  const direct = Number(order.daily_order_number);
+  if (Number.isInteger(direct) && direct > 0) return direct;
+  if (!Array.isArray(allOrders) || allOrders.length === 0 || !order.created_at) return null;
+
+  const dayKey = order.daily_order_date || getNepalShiftDateKey(order.created_at);
+  if (!dayKey) return null;
+
+  const sameDay = allOrders
+    .filter(x => x && (x.daily_order_date || getNepalShiftDateKey(x.created_at)) === dayKey)
+    .sort((a, b) => {
+      const diff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+      if (diff !== 0) return diff;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+
+  const idx = sameDay.findIndex(x =>
+    (order.id && x.id === order.id) ||
+    (order.order_code && x.order_code === order.order_code)
+  );
+  return idx >= 0 ? idx + 1 : null;
+}
+
+function renderDailyOrderBadge(order, allOrders = null, extraClass = '') {
+  const num = getOrderDailyNumber(order, allOrders);
+  if (!num) return '';
+  return `<span class="daily-order-badge${extraClass ? ' ' + extraClass : ''}" title="Daily Order #${num}">#${num}</span>`;
+}
+
+function formatOrderTitleCode(order, allOrders = null) {
+  if (!order) return '';
+  const num = getOrderDailyNumber(order, allOrders);
+  const code = order.order_code || '';
+  if (num && code) return `#${num} (${code})`;
+  if (num) return `#${num}`;
+  return code;
+}
+
+/* ==========================================================================
    NEPAL TIME ENGINE (UTC+5:45 • Open 9:00 PM – 4:00 AM NPT)
    ========================================================================== */
 function getNepalTimeParts(hoursOverride = 'auto') {

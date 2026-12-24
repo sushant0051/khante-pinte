@@ -964,6 +964,16 @@ a {
 
 }
 
+#menuCatalog,
+#menuGrid {
+  scroll-margin-top: calc(var(--header-h, 64px) + 14px);
+}
+
+#v2MenuSearchInput::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .menu-toolbar {
   display: flex;
   flex-direction: column;
@@ -10330,6 +10340,24 @@ body.owner-app-body {
   font-weight: 800;
   color: var(--crimson);
   letter-spacing: 0.01em;
+}
+
+.daily-order-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  background: var(--crimson);
+  color: var(--on-crimson, #ffffff);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  vertical-align: middle;
 }
 
 .ow-order-total {

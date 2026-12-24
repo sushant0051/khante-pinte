@@ -255,7 +255,7 @@
           <!-- Search Pill -->
           <div class="v2-search-wrap">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="v2MenuSearchInput" placeholder="Search Momo, Chowmein, Sekuwa..." oninput="onV2SearchInput(this.value)" />
+            <input type="search" id="v2MenuSearchInput" placeholder="Search Momo, Chowmein, Sekuwa..." enterkeyhint="search" oninput="onV2SearchInput(this.value)" onkeydown="onMenuSearchKeydown(event, 'v2')" />
             <button type="button" id="v2SearchClearBtn" class="v2-search-clear hidden" onclick="clearV2Search()" aria-label="Clear search">
               <i class="fa-solid fa-xmark"></i>
             </button>
@@ -409,7 +409,7 @@
           <div class="menu-filter-bar">
             <div class="search-wrap">
               <i class="fa-solid fa-magnifying-glass"></i>
-              <input type="text" id="menuSearchInput" placeholder="Search momo, liquor, cake, coke..." oninput="renderMenu()" />
+              <input type="search" id="menuSearchInput" placeholder="Search momo, liquor, cake, coke..." enterkeyhint="search" oninput="onV1SearchInput(this.value)" onkeydown="onMenuSearchKeydown(event, 'v1')" />
             </div>
             <div class="diet-filter-row" id="dietFilterTabs">
               <button class="chip active" onclick="setDietFilter('all', this)"><i class="fa-solid fa-border-all"></i> All</button>
