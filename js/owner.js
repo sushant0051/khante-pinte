@@ -101,6 +101,9 @@ let ownerInvSearch = '';
 let ownerSelfCart = {};
 let ownerSelfSearch = '';
 let ownerSelfCategory = 'all';
+let ownerSelfStep = 'menu'; // 'menu' | 'details' (mobile 2-step; side-by-side on desktop)
+let ownerSelfDeliveryFeeVal = 0;
+let ownerSelfPayVal = 'cod';
 let ownerAuthMode = 'password';
 let pendingOwnerOtpEmail = '';
 let lastRiderOtpNote = '';
@@ -591,16 +594,16 @@ function refreshOwnerSelfMenuUI() {
     const selfCats = getOwnerSelfCategories();
     catRow.innerHTML = selfCats.map(c => `
       <button type="button" class="self-cat-pill ${ownerSelfCategory === c.id ? 'active' : ''}" data-self-cat="${escapeHtml(c.id)}" onclick="setOwnerSelfCategory('${escapeHtml(c.id)}')">
-        ${escapeHtml(c.label)}
+        <span>${escapeHtml(c.label)}</span>
+        <span class="kp-so-cat-cnt">${c.count}</span>
       </button>
     `).join('');
   }
   const grid = document.getElementById('ownerSelfMenuGrid');
   if (grid) grid.innerHTML = renderOwnerSelfMenuCardsHtml();
-  const countChip = document.getElementById('ownerSelfMenuLoadedChip');
-  if (countChip) {
-    countChip.textContent = ownerMenuLoading ? 'Loading...' : `${menuItems.length} items`;
-  }
+  const stepMenuCnt = document.getElementById('ownerStepMenuCnt');
+  if (stepMenuCnt) stepMenuCnt.textContent = String(menuItems.length);
+  renderOwnerSelfCartSummaryDOM();
 }
 
 async function loadAllOwnerData(detectNew = false, includeGateways = false) {
@@ -3943,124 +3946,215 @@ function _renderOwnerTabBodyCore() {
     `;
   }
 
-  // 6. OWNER SELF ORDER
+  // 6. OWNER SELF ORDER (Mobile 2-Step POS / Desktop 2-Column Split POS)
   else if (ownerTab === 'self_order') {
+    const shortFee = Math.max(0, Number(storeSettings.short_delivery_fee ?? 100));
+    const longFee = Math.max(0, Number(storeSettings.long_delivery_fee ?? 150));
     const subtotal = calcOwnerSelfTotal();
+    const grandTotal = subtotal + ownerSelfDeliveryFeeVal;
     const selCount = Object.values(ownerSelfCart).reduce((s, q) => s + Number(q || 0), 0);
     const selfCats = getOwnerSelfCategories();
+    const isDetailsStep = ownerSelfStep === 'details';
+    const isCreditSelected = ownerSelfPayVal === 'owner_credit';
+    const ownerPayOptions = [
+      { id: 'cod', label: 'Cash (COD)', icon: 'fa-money-bill-wave' },
+      { id: 'owner_credit', label: 'Owner Credit', icon: 'fa-hand-holding-dollar' },
+      { id: 'mobile_bank', label: 'Fonepay', icon: 'fa-qrcode' },
+      { id: 'esewa', label: 'eSewa', icon: 'fa-wallet' },
+      { id: 'khalti', label: 'Khalti', icon: 'fa-wallet' },
+      { id: 'owner_comp', label: 'Owner Comp', icon: 'fa-crown' }
+    ];
+
     body.innerHTML = `
-      <form onsubmit="submitOwnerSelfOrder(event)" class="form-grid">
-        <div class="note-box" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-          <span><strong>Owner Self Order / Customer Order Entry:</strong> Enter customer full name, phone, location, delivery fee &amp; payment method.</span>
-          <button type="button" class="btn btn-outline btn-sm" onclick="fillOwnerWalkinDetails()"><i class="fa-solid fa-store"></i> Walk-in Customer</button>
-        </div>
+      <div class="kp-so-page-head">
         <div>
-          <div class="self-order-head">
-            <label class="form-label" style="margin:0; gap:6px; flex-wrap:wrap;">
-              <span>Select Items</span>
-              <span id="ownerSelfMenuLoadedChip" class="rp-count-chip">${ownerMenuLoading ? 'Loading...' : `${menuItems.length} items`}</span>
-            </label>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <span style="font-size:0.8rem; font-weight:700; color:var(--text-secondary);">
-                <span id="ownerSelfCountLabel">${selCount}</span> selected · <strong id="ownerSelfTotalLabel" style="color:var(--crimson); font-variant-numeric:tabular-nums;">${formatRs(subtotal)}</strong>
-              </span>
-              <button type="button" id="ownerSelfClearBtn" class="btn btn-ghost btn-sm ${selCount > 0 ? '' : 'hidden'}" style="padding:4px 9px; font-size:0.74rem; min-height:30px;" onclick="ownerSelfCart={}; renderOwnerTabBody()">Clear</button>
-            </div>
-          </div>
-          <div class="self-order-toolbar">
-            <div class="self-search-wrap">
+          <h3 class="rp-sec-title"><i class="fa-solid fa-file-invoice"></i> Self Order / Sales Bill</h3>
+          <p class="kp-so-page-sub">Walk-in, phone, or credit order · Instant KOT &amp; Bill</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm kp-so-sync-btn" onclick="loadOwnerMenuItems(true)" title="Sync latest menu">
+          <i class="fa-solid fa-rotate ${ownerMenuLoading ? 'fa-spin' : ''}"></i> Sync
+        </button>
+      </div>
+
+      <div class="kp-so-mobile-steps" role="tablist" aria-label="Order Steps">
+        <button type="button" id="ownerStepBtnMenu" class="kp-so-step-btn ${!isDetailsStep ? 'active' : ''}" onclick="setOwnerSelfStep('menu')">
+          <span class="kp-so-step-num">1</span>
+          <span>Menu</span>
+          <span id="ownerStepMenuCnt" class="kp-so-step-badge">${menuItems.length}</span>
+        </button>
+        <button type="button" id="ownerStepBtnDetails" class="kp-so-step-btn ${isDetailsStep ? 'active' : ''}" onclick="setOwnerSelfStep('details')">
+          <span class="kp-so-step-num">2</span>
+          <span>Bill &amp; Details</span>
+          <span id="ownerStepCartCnt" class="kp-so-step-badge ${selCount > 0 ? 'has-items' : ''}">${selCount}</span>
+        </button>
+      </div>
+
+      <form onsubmit="submitOwnerSelfOrder(event)" id="ownerSelfOrderShell" class="kp-so-shell ${isDetailsStep ? 'is-checkout-step' : ''}">
+        <!-- LEFT / STEP 1: MENU BROWSER -->
+        <section class="kp-so-menu-pane">
+          <div class="kp-so-sticky-bar">
+            <div class="self-search-wrap kp-so-search-wrap">
               <i class="fa-solid fa-magnifying-glass"></i>
-              <input type="text" id="ownerSelfSearchInput" class="form-input" placeholder="Search momo, biryani, whisky, coke..." value="${escapeHtml(ownerSelfSearch)}" oninput="onOwnerSelfSearch(this.value)" />
+              <input type="search" id="ownerSelfSearchInput" class="form-input" placeholder="Search momo, biryani, whisky, coke..." value="${escapeHtml(ownerSelfSearch)}" oninput="onOwnerSelfSearch(this.value)" autocomplete="off" />
               <button type="button" id="ownerSelfSearchClear" class="v2-search-clear ${ownerSelfSearch ? '' : 'hidden'}" onclick="clearOwnerSelfSearch()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div class="self-cat-row" id="ownerSelfCatRow">
+            <div class="self-cat-row kp-so-cat-rail" id="ownerSelfCatRow">
               ${selfCats.map(c => `
                 <button type="button" class="self-cat-pill ${ownerSelfCategory === c.id ? 'active' : ''}" data-self-cat="${escapeHtml(c.id)}" onclick="setOwnerSelfCategory('${escapeHtml(c.id)}')">
-                  ${escapeHtml(c.label)}
+                  <span>${escapeHtml(c.label)}</span>
+                  <span class="kp-so-cat-cnt">${c.count}</span>
                 </button>
               `).join('')}
             </div>
           </div>
-          <div class="mini-menu-grid" id="ownerSelfMenuGrid">
+
+          <div class="kp-so-menu-grid" id="ownerSelfMenuGrid">
             ${renderOwnerSelfMenuCardsHtml()}
           </div>
-        </div>
-        <div class="form-grid two-col">
-          <div class="form-group">
-            <label class="form-label">Customer Full Name <span class="req">*</span></label>
-            <input type="text" id="ownerSelfName" class="form-input" placeholder="Enter customer full name" required />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Customer Phone Number <span class="req">*</span></label>
-            <input type="tel" id="ownerSelfPhone" class="form-input" placeholder="98XXXXXXXX" required />
-          </div>
-        </div>
+        </section>
 
-        <div class="form-grid two-col">
-          <div class="form-group">
-            <label class="form-label">Delivery Location / Area <span class="req">*</span></label>
-            <input type="text" id="ownerSelfAddress" class="form-input" placeholder="e.g. Buspark, Janapath, Biratnagar" required />
+        <!-- RIGHT / STEP 2: SELECTED ITEMS + CUSTOMER, PAYMENT & BILL -->
+        <section class="kp-so-checkout-pane">
+          <div class="rp-card-box kp-so-card">
+            <div class="kp-so-card-head">
+              <span class="rp-form-section-title" style="padding:0;">
+                <i class="fa-solid fa-basket-shopping"></i> Order Items
+                <span id="ownerSelfCountLabel" class="rp-count-chip">${selCount}</span>
+              </span>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button type="button" class="btn btn-outline btn-sm kp-so-addmore-btn" onclick="setOwnerSelfStep('menu')">
+                  <i class="fa-solid fa-plus"></i> Add Items
+                </button>
+                <button type="button" id="ownerSelfClearBtn" class="btn btn-ghost btn-sm ${selCount > 0 ? '' : 'hidden'}" style="padding:4px 9px; font-size:0.74rem; min-height:32px;" onclick="clearOwnerSelfCart()">Clear</button>
+              </div>
+            </div>
+            <div id="ownerSelfCartList" class="kp-so-cart-list">
+              ${renderOwnerSelfCartSummaryHtml()}
+            </div>
           </div>
-          <div class="form-group">
-            <label class="form-label">Delivery Charge</label>
-            <select id="ownerSelfDeliveryFee" class="form-select" onchange="refreshOwnerSelfTotalUI()">
-              <option value="0">Free / Walk-in (Rs. 0)</option>
-              <option value="${storeSettings.short_delivery_fee ?? 100}">Short Ride — ${formatRs(storeSettings.short_delivery_fee ?? 100)}</option>
-              <option value="${storeSettings.long_delivery_fee ?? 150}">Long Ride — ${formatRs(storeSettings.long_delivery_fee ?? 150)}</option>
-            </select>
-          </div>
-        </div>
 
-        <div class="form-grid two-col">
-          <div class="form-group">
-            <label class="form-label">Payment Method <span class="req">*</span></label>
-            <select id="ownerSelfPay" class="form-select" onchange="onOwnerSelfPayChange(this.value)">
-              <option value="cod">Cash on Delivery</option>
-              <option value="owner_credit">Owner Credit (Udharo — Not in Sales until Paid)</option>
-              <option value="mobile_bank">Fonepay (Any Mobile Banking)</option>
-              <option value="esewa">eSewa</option>
-              <option value="khalti">Khalti</option>
-              <option value="owner_comp">Owner Self Account</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Delivery Assignment</label>
-            <select id="ownerSelfRider" class="form-select">
-              <option value="__OWNER__">👑 Owner Self Delivery (${escapeHtml(storeSettings.owner_display_name || 'Owner')})</option>
-              <option value="">-- Assign Later --</option>
-              ${riders.map(r => `<option value="${r.id}">${escapeHtml(r.full_name)}</option>`).join('')}
-            </select>
-          </div>
-        </div>
+          <div class="rp-card-box kp-so-card">
+            <div class="kp-so-card-head">
+              <span class="rp-form-section-title" style="padding:0;"><i class="fa-solid fa-address-card"></i> Customer Details</span>
+              <button type="button" class="btn btn-outline btn-sm" style="min-height:32px; padding:4px 10px; font-size:0.74rem;" onclick="fillOwnerWalkinDetails()"><i class="fa-solid fa-store"></i> Walk-in</button>
+            </div>
 
-        <div id="ownerSelfCreditPartyWrap" class="form-group hidden">
-          <label class="form-label"><i class="fa-solid fa-address-book" style="color:var(--crimson);"></i> Pick Approved Credit Party (Optional Quick-Fill)</label>
-          <select id="ownerSelfCreditPartySel" class="form-select" onchange="applyCreditPartyToSelfOrder(this.value)">
-            <option value="">-- Select Approved Credit Party (or type manually above) --</option>
-            ${creditParties.filter(p => p.is_active).map(p => `<option value="${p.id}">${escapeHtml(p.full_name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}${Number(p.credit_limit || 0) > 0 ? ` · Limit ${formatRs(p.credit_limit)}` : ''}</option>`).join('')}
-          </select>
-        </div>
+            <div class="form-grid two-col">
+              <div class="form-group">
+                <label class="form-label">Customer Full Name <span class="req">*</span></label>
+                <input type="text" id="ownerSelfName" class="form-input" placeholder="Enter customer full name" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Phone Number <span class="req">*</span></label>
+                <input type="tel" id="ownerSelfPhone" class="form-input" placeholder="98XXXXXXXX" inputmode="tel" required />
+              </div>
+            </div>
 
-        <div class="form-group">
-          <label class="form-label"><i class="fa-solid fa-fire-flame-curved" style="color:var(--crimson);"></i> Kitchen / Cooking Note <span style="font-size:0.72rem; color:var(--text-muted); font-weight:500;">(Optional · Printed on KOT)</span></label>
-          <div class="chip-row" style="margin-bottom:7px;">
-            ${KP_KITCHEN_NOTE_CHIPS.map(tag => `<button type="button" class="chip" onclick="kpToggleKitchenNoteChip('ownerSelfKitchenNote', '${escapeHtml(tag)}', this)">${escapeHtml(tag)}</button>`).join('')}
+            <div class="form-group">
+              <label class="form-label">Delivery Location / Area <span class="req">*</span></label>
+              <input type="text" id="ownerSelfAddress" class="form-input" placeholder="e.g. Buspark, Janapath, Biratnagar" required />
+            </div>
           </div>
-          <input type="text" id="ownerSelfKitchenNote" class="form-input" placeholder="e.g. Extra spicy, hot &amp; crispy, less oil, no onion..." />
-        </div>
 
-        <div class="form-grid two-col">
-          <div class="form-group">
-            <label class="form-label">Landmark / Delivery Note</label>
-            <input type="text" id="ownerSelfNote" class="form-input" placeholder="Landmark, floor, or credit note" />
+          <div class="rp-card-box kp-so-card">
+            <span class="rp-form-section-title" style="padding:0;"><i class="fa-solid fa-wallet"></i> Delivery, Payment &amp; Rider</span>
+
+            <div class="form-group">
+              <label class="form-label">Delivery Charge</label>
+              <input type="hidden" id="ownerSelfDeliveryFee" value="${ownerSelfDeliveryFeeVal}" />
+              <div class="rp-fee-chips" id="ownerSelfFeeChips">
+                <button type="button" class="rp-fee-chip ${ownerSelfDeliveryFeeVal === 0 ? 'active' : ''}" data-fee="0" onclick="setOwnerSelfDeliveryFee(0)">
+                  <span>Free / Walk-in</span><small>Rs. 0</small>
+                </button>
+                <button type="button" class="rp-fee-chip ${ownerSelfDeliveryFeeVal === shortFee ? 'active' : ''}" data-fee="${shortFee}" onclick="setOwnerSelfDeliveryFee(${shortFee})">
+                  <span>Short Ride</span><small>${formatRs(shortFee)}</small>
+                </button>
+                <button type="button" class="rp-fee-chip ${ownerSelfDeliveryFeeVal === longFee ? 'active' : ''}" data-fee="${longFee}" onclick="setOwnerSelfDeliveryFee(${longFee})">
+                  <span>Long Ride</span><small>${formatRs(longFee)}</small>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Payment Method <span class="req">*</span></label>
+              <input type="hidden" id="ownerSelfPay" value="${escapeHtml(ownerSelfPayVal)}" />
+              <div class="kp-so-pay-grid" id="ownerSelfPayChips">
+                ${ownerPayOptions.map(opt => `
+                  <button type="button" class="rp-fee-chip kp-so-pay-chip ${ownerSelfPayVal === opt.id ? 'active' : ''}" data-pay="${opt.id}" onclick="setOwnerSelfPay('${opt.id}')">
+                    <span><i class="fa-solid ${opt.icon}"></i> ${opt.label}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div id="ownerSelfCreditPartyWrap" class="form-group ${isCreditSelected ? '' : 'hidden'}">
+              <label class="form-label"><i class="fa-solid fa-address-book" style="color:var(--crimson);"></i> Approved Credit Party (Optional Quick-Fill)</label>
+              <select id="ownerSelfCreditPartySel" class="form-select" onchange="applyCreditPartyToSelfOrder(this.value)">
+                <option value="">-- Select Approved Credit Party (or type manually above) --</option>
+                ${creditParties.filter(p => p.is_active).map(p => `<option value="${p.id}">${escapeHtml(p.full_name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}${Number(p.credit_limit || 0) > 0 ? ` · Limit ${formatRs(p.credit_limit)}` : ''}</option>`).join('')}
+              </select>
+            </div>
+
+            <div id="ownerSelfCreditDueWrap" class="form-group ${isCreditSelected ? '' : 'hidden'}">
+              <label class="form-label">Credit Due Date (Optional)</label>
+              <input type="date" id="ownerSelfCreditDue" class="form-input" value="${new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)}" />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Delivery Assignment</label>
+              <select id="ownerSelfRider" class="form-select">
+                <option value="__OWNER__">👑 Owner Self Delivery (${escapeHtml(storeSettings.owner_display_name || 'Owner')})</option>
+                <option value="">-- Assign Later --</option>
+                ${riders.map(r => `<option value="${r.id}">${escapeHtml(r.full_name)} (${r.is_online ? 'Online' : 'Offline'})</option>`).join('')}
+              </select>
+            </div>
           </div>
-          <div id="ownerSelfCreditDueWrap" class="form-group hidden">
-            <label class="form-label">Credit Due Date (Optional)</label>
-            <input type="date" id="ownerSelfCreditDue" class="form-input" value="${new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)}" />
+
+          <div class="rp-card-box kp-so-card">
+            <span class="rp-form-section-title" style="padding:0;"><i class="fa-solid fa-fire-flame-curved"></i> Kitchen &amp; Delivery Notes</span>
+
+            <div class="form-group">
+              <label class="form-label">Kitchen / Cooking Note <span style="font-size:0.72rem; color:var(--text-muted); font-weight:500;">(Printed on KOT)</span></label>
+              <div class="chip-row" style="margin-bottom:6px;">
+                ${KP_KITCHEN_NOTE_CHIPS.map(tag => `<button type="button" class="chip" onclick="kpToggleKitchenNoteChip('ownerSelfKitchenNote', '${escapeHtml(tag)}', this)">${escapeHtml(tag)}</button>`).join('')}
+              </div>
+              <input type="text" id="ownerSelfKitchenNote" class="form-input" placeholder="e.g. Extra spicy, hot &amp; crispy, less oil, no onion..." />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Landmark / Delivery Note</label>
+              <input type="text" id="ownerSelfNote" class="form-input" placeholder="Landmark, floor, or credit note" />
+            </div>
           </div>
-        </div>
-        <div class="rp-submit-bar ow-submit-bar">
-          <button type="submit" id="ownerSelfSubmitBtn" class="btn btn-primary rp-submit-btn">Place Customer Order (${formatRs(subtotal)})</button>
+
+          <div class="rp-card-box kp-so-card kp-so-bill-card">
+            <div class="kp-so-bill-row">
+              <span>Items Subtotal</span>
+              <strong id="ownerSelfSubtotalLabel">${formatRs(subtotal)}</strong>
+            </div>
+            <div class="kp-so-bill-row">
+              <span>Delivery Charge</span>
+              <strong id="ownerSelfFeeLabel">${formatRs(ownerSelfDeliveryFeeVal)}</strong>
+            </div>
+            <div class="kp-so-bill-row total">
+              <span>Grand Total</span>
+              <strong id="ownerSelfTotalLabel">${formatRs(grandTotal)}</strong>
+            </div>
+            <button type="submit" id="ownerSelfSubmitBtn" class="btn btn-primary rp-submit-btn">
+              <i class="fa-solid fa-paper-plane"></i> Place Order · ${formatRs(grandTotal)}
+            </button>
+          </div>
+        </section>
+
+        <!-- MOBILE FLOATING CONTINUE DOCK (Step 1 only) -->
+        <div id="ownerSelfMobileDock" class="kp-so-mobile-dock ${selCount > 0 ? '' : 'is-empty'}">
+          <div class="kp-so-dock-meta">
+            <span id="ownerDockCount">${selCount} item${selCount === 1 ? '' : 's'}</span>
+            <strong id="ownerDockTotal">${formatRs(grandTotal)}</strong>
+          </div>
+          <button type="button" class="btn btn-primary kp-so-dock-cta" onclick="proceedOwnerSelfToDetails()">
+            <span>Continue</span> <i class="fa-solid fa-arrow-right"></i>
+          </button>
         </div>
       </form>
     `;
@@ -5237,12 +5331,31 @@ const KP_SELF_ORDER_CAT_META = [
   { id: 'cigarettes', label: 'Cigarettes' }
 ];
 
+function formatOwnerCategoryLabel(cat) {
+  const key = String(cat || '').trim().toLowerCase();
+  const known = KP_SELF_ORDER_CAT_META.find(c => c.id === key);
+  if (known) return known.label;
+  return key
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, ch => ch.toUpperCase()) || 'Other';
+}
+
 function getOwnerSelfCategories() {
-  const present = new Set(menuItems.map(m => String(m.category || '').toLowerCase()).filter(Boolean));
-  const list = KP_SELF_ORDER_CAT_META.filter(c => c.id === 'all' || present.has(c.id));
-  for (const cat of present) {
-    if (!list.some(c => c.id === cat)) {
-      list.push({ id: cat, label: cat.charAt(0).toUpperCase() + cat.slice(1) });
+  const counts = {};
+  for (const m of menuItems) {
+    const key = String(m.category || '').trim().toLowerCase();
+    if (!key) continue;
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  const list = [{ id: 'all', label: 'All', count: menuItems.length }];
+  for (const meta of KP_SELF_ORDER_CAT_META) {
+    if (meta.id !== 'all' && counts[meta.id] > 0) {
+      list.push({ id: meta.id, label: meta.label, count: counts[meta.id] });
+    }
+  }
+  for (const key of Object.keys(counts)) {
+    if (!list.some(c => c.id === key)) {
+      list.push({ id: key, label: formatOwnerCategoryLabel(key), count: counts[key] });
     }
   }
   return list;
@@ -5250,11 +5363,11 @@ function getOwnerSelfCategories() {
 
 function renderOwnerSelfMenuCardsHtml() {
   if (ownerMenuLoading && menuItems.length === 0) {
-    return `<div class="empty-state" style="grid-column:1/-1; padding:22px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading live menu items...</div>`;
+    return `<div class="empty-state" style="grid-column:1/-1; padding:26px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading live menu items...</div>`;
   }
   if (menuItems.length === 0) {
     return `
-      <div class="empty-state" style="grid-column:1/-1; padding:20px;">
+      <div class="empty-state" style="grid-column:1/-1; padding:22px;">
         <i class="fa-solid fa-utensils"></i>
         <div>${ownerMenuError ? escapeHtml(ownerMenuError) : 'No menu items loaded yet.'}</div>
         <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="loadOwnerMenuItems(true)">
@@ -5265,18 +5378,18 @@ function renderOwnerSelfMenuCardsHtml() {
   }
   const q = (ownerSelfSearch || '').trim().toLowerCase();
   const filtered = menuItems.filter(m => {
-    if (ownerSelfCategory !== 'all' && String(m.category || '').toLowerCase() !== ownerSelfCategory) return false;
+    if (ownerSelfCategory !== 'all' && String(m.category || '').trim().toLowerCase() !== ownerSelfCategory) return false;
     if (!q) return true;
     return `${m.name || ''} ${m.category || ''} ${m.description || ''}`.toLowerCase().includes(q);
   });
   if (filtered.length === 0) {
-    return `<div class="empty-state" style="grid-column:1/-1; padding:18px;">No matching items found.</div>`;
+    return `<div class="empty-state" style="grid-column:1/-1; padding:20px;"><i class="fa-solid fa-magnifying-glass"></i>No matching items found.</div>`;
   }
   return filtered.map(m => {
     const qty = ownerSelfCart[m.id] || 0;
     const eff = getEffectivePrice(m);
     const pct = getOfferPercent(m);
-    const catLabel = KP_SELF_ORDER_CAT_META.find(c => c.id === String(m.category || '').toLowerCase())?.label || m.category || '';
+    const catLabel = formatOwnerCategoryLabel(m.category);
     return `
       <div class="mini-item kp-self-item ${qty > 0 ? 'is-selected' : ''} ${m.available === false ? 'is-soldout' : ''}" id="ownerSelfCard_${m.id}">
         <div class="kp-self-item-left">
@@ -5311,6 +5424,99 @@ function renderOwnerSelfMenuCardsHtml() {
       </div>
     `;
   }).join('');
+}
+
+function renderOwnerSelfCartSummaryHtml() {
+  const entries = Object.entries(ownerSelfCart).filter(([, q]) => Number(q) > 0);
+  if (entries.length === 0) {
+    return `
+      <div class="kp-so-cart-empty">
+        <i class="fa-solid fa-basket-shopping"></i>
+        <span>No items added yet. Tap <strong>+ Add</strong> from the menu.</span>
+      </div>
+    `;
+  }
+  return entries.map(([id, qty]) => {
+    const m = menuItems.find(x => x.id === id);
+    if (!m) return '';
+    const eff = getEffectivePrice(m);
+    const lineTotal = eff * Number(qty);
+    return `
+      <div class="kp-so-cart-row">
+        <div class="kp-so-cart-info">
+          <strong>${escapeHtml(m.name)}</strong>
+          <span>${formatRs(eff)} × ${qty} = <b>${formatRs(lineTotal)}</b></span>
+        </div>
+        <div class="qty-control">
+          <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${m.id}', -1)" aria-label="Decrease"><i class="fa-solid fa-minus"></i></button>
+          <span class="qty-val">${qty}</span>
+          <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${m.id}', 1)" aria-label="Increase"><i class="fa-solid fa-plus"></i></button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderOwnerSelfCartSummaryDOM() {
+  const listEl = document.getElementById('ownerSelfCartList');
+  if (listEl) listEl.innerHTML = renderOwnerSelfCartSummaryHtml();
+}
+
+function setOwnerSelfStep(step) {
+  ownerSelfStep = step === 'details' ? 'details' : 'menu';
+  const shell = document.getElementById('ownerSelfOrderShell');
+  if (shell) shell.classList.toggle('is-checkout-step', ownerSelfStep === 'details');
+  const bMenu = document.getElementById('ownerStepBtnMenu');
+  const bDet = document.getElementById('ownerStepBtnDetails');
+  if (bMenu) bMenu.classList.toggle('active', ownerSelfStep === 'menu');
+  if (bDet) bDet.classList.toggle('active', ownerSelfStep === 'details');
+  try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
+}
+
+function proceedOwnerSelfToDetails() {
+  const selCount = Object.values(ownerSelfCart).reduce((s, q) => s + Number(q || 0), 0);
+  if (selCount <= 0) {
+    showToast('Select at least 1 menu item first.', 'info');
+    return;
+  }
+  setOwnerSelfStep('details');
+}
+
+function setOwnerSelfDeliveryFee(fee) {
+  ownerSelfDeliveryFeeVal = Math.max(0, Number(fee || 0));
+  const hiddenInput = document.getElementById('ownerSelfDeliveryFee');
+  if (hiddenInput) hiddenInput.value = String(ownerSelfDeliveryFeeVal);
+  document.querySelectorAll('#ownerSelfFeeChips .rp-fee-chip').forEach(btn => {
+    btn.classList.toggle('active', Number(btn.dataset.fee) === ownerSelfDeliveryFeeVal);
+  });
+  refreshOwnerSelfTotalUI();
+}
+
+function setOwnerSelfPay(mode) {
+  ownerSelfPayVal = mode || 'cod';
+  const hiddenInput = document.getElementById('ownerSelfPay');
+  if (hiddenInput) hiddenInput.value = ownerSelfPayVal;
+  document.querySelectorAll('#ownerSelfPayChips .kp-so-pay-chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.pay === ownerSelfPayVal);
+  });
+  onOwnerSelfPayChange(ownerSelfPayVal);
+}
+
+function clearOwnerSelfCart() {
+  const prevIds = Object.keys(ownerSelfCart);
+  ownerSelfCart = {};
+  for (const id of prevIds) {
+    const ctrlEl = document.getElementById(`ownerSelfCtrl_${id}`);
+    if (ctrlEl) {
+      ctrlEl.innerHTML = `<button type="button" class="kp-self-add-btn" onclick="updateOwnerSelfCart('${id}', 1)" aria-label="Add item"><i class="fa-solid fa-plus"></i> Add</button>`;
+    }
+    const cardEl = document.getElementById(`ownerSelfCard_${id}`);
+    if (cardEl) cardEl.classList.remove('is-selected');
+  }
+  const clearBtn = document.getElementById('ownerSelfClearBtn');
+  if (clearBtn) clearBtn.classList.add('hidden');
+  renderOwnerSelfCartSummaryDOM();
+  refreshOwnerSelfTotalUI();
 }
 
 function onOwnerSelfSearch(val) {
@@ -5354,7 +5560,7 @@ function fillOwnerWalkinDetails() {
 }
 
 function getOwnerSelfDeliveryFee() {
-  return Math.max(0, Number(document.getElementById('ownerSelfDeliveryFee')?.value || 0));
+  return Math.max(0, Number(document.getElementById('ownerSelfDeliveryFee')?.value ?? ownerSelfDeliveryFeeVal ?? 0));
 }
 
 function refreshOwnerSelfTotalUI() {
@@ -5363,11 +5569,26 @@ function refreshOwnerSelfTotalUI() {
   const grand = subtotal + fee;
   const selCount = Object.values(ownerSelfCart).reduce((s, q) => s + Number(q || 0), 0);
   const cEl = document.getElementById('ownerSelfCountLabel');
-  if (cEl) cEl.textContent = selCount;
+  if (cEl) cEl.textContent = String(selCount);
+  const sEl = document.getElementById('ownerSelfSubtotalLabel');
+  if (sEl) sEl.textContent = formatRs(subtotal);
+  const fEl = document.getElementById('ownerSelfFeeLabel');
+  if (fEl) fEl.textContent = formatRs(fee);
   const lEl = document.getElementById('ownerSelfTotalLabel');
   if (lEl) lEl.textContent = formatRs(grand);
   const bEl = document.getElementById('ownerSelfSubmitBtn');
-  if (bEl) bEl.textContent = `Place Customer Order (${formatRs(grand)})`;
+  if (bEl) bEl.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Place Order · ${formatRs(grand)}`;
+  const stepCnt = document.getElementById('ownerStepCartCnt');
+  if (stepCnt) {
+    stepCnt.textContent = String(selCount);
+    stepCnt.classList.toggle('has-items', selCount > 0);
+  }
+  const dock = document.getElementById('ownerSelfMobileDock');
+  if (dock) dock.classList.toggle('is-empty', selCount <= 0);
+  const dCnt = document.getElementById('ownerDockCount');
+  if (dCnt) dCnt.textContent = `${selCount} item${selCount === 1 ? '' : 's'}`;
+  const dTot = document.getElementById('ownerDockTotal');
+  if (dTot) dTot.textContent = formatRs(grand);
 }
 
 function updateOwnerSelfCart(itemId, delta) {
@@ -5400,13 +5621,17 @@ function updateOwnerSelfCart(itemId, delta) {
     const selCount = Object.values(ownerSelfCart).reduce((s, q) => s + Number(q || 0), 0);
     clearBtn.classList.toggle('hidden', selCount <= 0);
   }
+  renderOwnerSelfCartSummaryDOM();
   refreshOwnerSelfTotalUI();
 }
 
 async function submitOwnerSelfOrder(e) {
   e.preventDefault();
   const entries = Object.entries(ownerSelfCart);
-  if (entries.length === 0) return showToast('Select at least 1 item.', 'error');
+  if (entries.length === 0) {
+    setOwnerSelfStep('menu');
+    return showToast('Select at least 1 item.', 'error');
+  }
   const items = entries.map(([id, qty]) => {
     const m = menuItems.find(x => x.id === id);
     return { id: m.id, name: m.name, price: getEffectivePrice(m), qty };
@@ -5477,6 +5702,9 @@ async function submitOwnerSelfOrder(e) {
     `Created ${isOwnerCredit ? 'Owner Credit' : paymentLabel(payMethod)} order for ${formatRs(grandTotal)}`
   );
   ownerSelfCart = {};
+  ownerSelfStep = 'menu';
+  ownerSelfDeliveryFeeVal = 0;
+  ownerSelfPayVal = 'cod';
   ownerTab = isOwnerCredit ? 'credits' : 'orders';
   renderOwnerPortal();
   showToast(

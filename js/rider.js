@@ -13,11 +13,14 @@ let riderPayouts = [];
 let menuItems = [];
 let approvedCreditParties = [];
 let riderCreditDueDays = 90;
+let riderShortDeliveryFee = 100;
+let riderLongDeliveryFee = 150;
 let riderTab = 'parcels';
 let riderParcelFilter = 'all';
 let riderSelfCart = {};
 let riderSelfSearch = '';
 let riderSelfCategory = 'all';
+let riderSelfStep = 'menu'; // 'menu' | 'details' (mobile 2-step; both visible on desktop)
 let riderSelfDeliveryFeeVal = 0;
 let riderSelfPayVal = 'cod';
 let riderMenuLoaded = false;
@@ -415,15 +418,13 @@ async function loadRiderMenuItems(force = false) {
     let res = await sb
       .from('menu_items')
       .select('id, name, category, price, offer_price, description, available, sort_order, image_url, is_veg')
-      .eq('available', true)
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: false });
 
     if (res.error) {
       res = await sb
         .from('menu_items')
-        .select('*')
-        .eq('available', true);
+        .select('*');
     }
     if (res.error) throw res.error;
 
@@ -447,7 +448,8 @@ function refreshRiderSelfMenuUI() {
     const selfCats = getRiderSelfCategories();
     catRow.innerHTML = selfCats.map(c => `
       <button type="button" class="self-cat-pill ${riderSelfCategory === c.id ? 'active' : ''}" data-self-cat="${escapeHtml(c.id)}" onclick="setRiderSelfCategory('${escapeHtml(c.id)}')">
-        ${escapeHtml(c.label)}
+        <span>${escapeHtml(c.label)}</span>
+        <span class="kp-so-cat-cnt">${c.count}</span>
       </button>
     `).join('');
   }
@@ -455,8 +457,11 @@ function refreshRiderSelfMenuUI() {
   if (grid) grid.innerHTML = renderRiderSelfMenuCardsHtml();
   const countChip = document.getElementById('riderSelfMenuLoadedChip');
   if (countChip) {
-    countChip.textContent = riderMenuLoading ? 'Loading...' : `${menuItems.length} items`;
+    countChip.textContent = riderMenuLoading ? 'Loading...' : `${menuItems.length}`;
   }
+  const stepMenuCnt = document.getElementById('riderStepMenuCnt');
+  if (stepMenuCnt) stepMenuCnt.textContent = String(menuItems.length);
+  renderRiderSelfCartSummaryDOM();
 }
 
 async function loadRiderData(forceMenu = false) {
@@ -466,7 +471,7 @@ async function loadRiderData(forceMenu = false) {
     sb.from('orders').select('*').eq('rider_id', riderProfile.id).order('created_at', { ascending: false }).limit(150),
     sb.from('riders').select('*').eq('id', riderProfile.id).maybeSingle(),
     sb.from('rider_payouts').select('*').eq('rider_id', riderProfile.id).order('paid_at', { ascending: false }).limit(30),
-    sb.from('store_settings').select('rider_credit_due_days').eq('id', 1).maybeSingle(),
+    sb.from('store_settings').select('rider_credit_due_days, short_delivery_fee, long_delivery_fee').eq('id', 1).maybeSingle(),
     sb.from('credit_parties').select('id, full_name, phone, address, credit_limit').eq('is_active', true).order('full_name', { ascending: true })
   ];
   if (needMenu) {
@@ -484,6 +489,8 @@ async function loadRiderData(forceMenu = false) {
   if (rRes?.data) riderProfile = rRes.data;
   if (payRes?.data) riderPayouts = payRes.data;
   if (cfgRes?.data?.rider_credit_due_days) riderCreditDueDays = Math.max(1, Number(cfgRes.data.rider_credit_due_days));
+  if (cfgRes?.data?.short_delivery_fee != null) riderShortDeliveryFee = Math.max(0, Number(cfgRes.data.short_delivery_fee));
+  if (cfgRes?.data?.long_delivery_fee != null) riderLongDeliveryFee = Math.max(0, Number(cfgRes.data.long_delivery_fee));
   if (cpRes?.data) approvedCreditParties = cpRes.data;
 }
 
@@ -1141,121 +1148,184 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
     const grandTotal = subtotal + riderSelfDeliveryFeeVal;
     const selCount = Object.values(riderSelfCart).reduce((s, q) => s + Number(q || 0), 0);
     const selfCats = getRiderSelfCategories();
+    const isDetailsStep = riderSelfStep === 'details';
 
     body.innerHTML = `
-      <div class="rp-sec-bar" style="margin-bottom:10px;">
-        <h3 class="rp-sec-title"><i class="fa-solid fa-bag-shopping"></i> Rider Self Order</h3>
-        <button type="button" class="btn btn-outline btn-sm" onclick="fillRiderSelfOwnDetails()"><i class="fa-solid fa-user-check"></i> Fill My Details</button>
+      <div class="kp-so-page-head">
+        <div>
+          <h3 class="rp-sec-title"><i class="fa-solid fa-bag-shopping"></i> New Order</h3>
+          <p class="kp-so-page-sub">All owner menu items &amp; categories · Instant dispatch</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm kp-so-sync-btn" onclick="loadRiderMenuItems(true)" title="Sync latest owner menu">
+          <i class="fa-solid fa-rotate ${riderMenuLoading ? 'fa-spin' : ''}"></i> Sync
+        </button>
       </div>
 
-      <form onsubmit="submitRiderSelfOrder(event)" class="rp-list-stack">
-        <div class="rp-card-box">
-          <div class="rp-self-head-row">
-            <span class="rp-form-section-title" style="padding:0;">
-              <i class="fa-solid fa-utensils"></i> 1. Select Items
-              <span id="riderSelfMenuLoadedChip" class="rp-count-chip">${riderMenuLoading ? 'Loading...' : `${menuItems.length} items`}</span>
-            </span>
-            <div class="rp-self-head-meta">
-              <span class="rp-self-summary-text">
-                <span id="riderSelfCountLabel">${selCount}</span> selected · <strong id="riderSelfTotalLabel" style="color:var(--crimson); font-variant-numeric:tabular-nums;">${formatRs(grandTotal)}</strong>
-              </span>
-              <button type="button" id="riderSelfClearBtn" class="btn btn-ghost btn-sm ${selCount > 0 ? '' : 'hidden'}" style="padding:4px 9px; font-size:0.74rem; min-height:30px;" onclick="riderSelfCart={}; renderRiderPortal()">Clear</button>
-            </div>
-          </div>
+      <div class="kp-so-mobile-steps" role="tablist" aria-label="Order Steps">
+        <button type="button" id="riderStepBtnMenu" class="kp-so-step-btn ${!isDetailsStep ? 'active' : ''}" onclick="setRiderSelfStep('menu')">
+          <span class="kp-so-step-num">1</span>
+          <span>Menu</span>
+          <span id="riderStepMenuCnt" class="kp-so-step-badge">${menuItems.length}</span>
+        </button>
+        <button type="button" id="riderStepBtnDetails" class="kp-so-step-btn ${isDetailsStep ? 'active' : ''}" onclick="setRiderSelfStep('details')">
+          <span class="kp-so-step-num">2</span>
+          <span>Details &amp; Place</span>
+          <span id="riderStepCartCnt" class="kp-so-step-badge ${selCount > 0 ? 'has-items' : ''}">${selCount}</span>
+        </button>
+      </div>
 
-          <div class="self-order-toolbar">
-            <div class="self-search-wrap">
+      <form onsubmit="submitRiderSelfOrder(event)" id="riderSelfOrderShell" class="kp-so-shell ${isDetailsStep ? 'is-checkout-step' : ''}">
+        <!-- LEFT / STEP 1: MENU BROWSER -->
+        <section class="kp-so-menu-pane">
+          <div class="kp-so-sticky-bar">
+            <div class="self-search-wrap kp-so-search-wrap">
               <i class="fa-solid fa-magnifying-glass"></i>
-              <input type="text" id="riderSelfSearchInput" class="form-input" placeholder="Search momo, biryani, drinks..." value="${escapeHtml(riderSelfSearch)}" oninput="onRiderSelfSearch(this.value)" />
+              <input type="search" id="riderSelfSearchInput" class="form-input" placeholder="Search momo, biryani, drinks..." value="${escapeHtml(riderSelfSearch)}" oninput="onRiderSelfSearch(this.value)" autocomplete="off" />
               <button type="button" id="riderSelfSearchClear" class="v2-search-clear ${riderSelfSearch ? '' : 'hidden'}" onclick="clearRiderSelfSearch()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div class="self-cat-row" id="riderSelfCatRow">
+            <div class="self-cat-row kp-so-cat-rail" id="riderSelfCatRow">
               ${selfCats.map(c => `
                 <button type="button" class="self-cat-pill ${riderSelfCategory === c.id ? 'active' : ''}" data-self-cat="${escapeHtml(c.id)}" onclick="setRiderSelfCategory('${escapeHtml(c.id)}')">
-                  ${escapeHtml(c.label)}
+                  <span>${escapeHtml(c.label)}</span>
+                  <span class="kp-so-cat-cnt">${c.count}</span>
                 </button>
               `).join('')}
             </div>
           </div>
 
-          <div class="mini-menu-grid" id="riderSelfMenuGrid">
+          <div class="kp-so-menu-grid" id="riderSelfMenuGrid">
             ${renderRiderSelfMenuCardsHtml()}
           </div>
-        </div>
+        </section>
 
-        <div class="rp-card-box">
-          <span class="rp-form-section-title"><i class="fa-solid fa-address-card"></i> 2. Customer &amp; Delivery Details</span>
+        <!-- RIGHT / STEP 2: SELECTED ITEMS + CUSTOMER & PAYMENT -->
+        <section class="kp-so-checkout-pane">
+          <div class="rp-card-box kp-so-card">
+            <div class="kp-so-card-head">
+              <span class="rp-form-section-title" style="padding:0;">
+                <i class="fa-solid fa-basket-shopping"></i> Order Items
+                <span id="riderSelfCountLabel" class="rp-count-chip">${selCount}</span>
+              </span>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button type="button" class="btn btn-outline btn-sm kp-so-addmore-btn" onclick="setRiderSelfStep('menu')">
+                  <i class="fa-solid fa-plus"></i> Add Items
+                </button>
+                <button type="button" id="riderSelfClearBtn" class="btn btn-ghost btn-sm ${selCount > 0 ? '' : 'hidden'}" style="padding:4px 9px; font-size:0.74rem; min-height:32px;" onclick="clearRiderSelfCart()">Clear</button>
+              </div>
+            </div>
+            <div id="riderSelfCartList" class="kp-so-cart-list">
+              ${renderRiderSelfCartSummaryHtml()}
+            </div>
+          </div>
 
-          <div class="form-grid two-col">
+          <div class="rp-card-box kp-so-card">
+            <div class="kp-so-card-head">
+              <span class="rp-form-section-title" style="padding:0;"><i class="fa-solid fa-address-card"></i> Customer &amp; Drop Location</span>
+              <button type="button" class="btn btn-outline btn-sm" style="min-height:32px; padding:4px 10px; font-size:0.74rem;" onclick="fillRiderSelfOwnDetails()"><i class="fa-solid fa-user-check"></i> Fill Mine</button>
+            </div>
+
+            <div class="form-grid two-col">
+              <div class="form-group">
+                <label class="form-label">Customer Full Name <span class="req">*</span></label>
+                <input type="text" id="riderSelfName" class="form-input" placeholder="Enter customer full name" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Phone Number <span class="req">*</span></label>
+                <input type="tel" id="riderSelfPhone" class="form-input" placeholder="98XXXXXXXX" inputmode="tel" required />
+              </div>
+            </div>
+
             <div class="form-group">
-              <label class="form-label">Customer Full Name <span class="req">*</span></label>
-              <input type="text" id="riderSelfName" class="form-input" placeholder="Enter customer full name" required />
+              <label class="form-label">Delivery Location / Area <span class="req">*</span></label>
+              <input type="text" id="riderSelfAddress" class="form-input" placeholder="e.g. Shanti Chowk, Buspark, Biratnagar" required />
             </div>
+          </div>
+
+          <div class="rp-card-box kp-so-card">
+            <span class="rp-form-section-title" style="padding:0;"><i class="fa-solid fa-wallet"></i> Delivery Charge &amp; Payment</span>
+
             <div class="form-group">
-              <label class="form-label">Customer Phone Number <span class="req">*</span></label>
-              <input type="tel" id="riderSelfPhone" class="form-input" placeholder="98XXXXXXXX" inputmode="tel" required />
+              <label class="form-label">Delivery Charge</label>
+              <input type="hidden" id="riderSelfDeliveryFee" value="${riderSelfDeliveryFeeVal}" />
+              <div class="rp-fee-chips" id="riderSelfFeeChips">
+                <button type="button" class="rp-fee-chip ${riderSelfDeliveryFeeVal === 0 ? 'active' : ''}" data-fee="0" onclick="setRiderSelfDeliveryFee(0)">
+                  <span>Free</span><small>Rs. 0</small>
+                </button>
+                <button type="button" class="rp-fee-chip ${riderSelfDeliveryFeeVal === riderShortDeliveryFee ? 'active' : ''}" data-fee="${riderShortDeliveryFee}" onclick="setRiderSelfDeliveryFee(${riderShortDeliveryFee})">
+                  <span>Short Ride</span><small>${formatRs(riderShortDeliveryFee)}</small>
+                </button>
+                <button type="button" class="rp-fee-chip ${riderSelfDeliveryFeeVal === riderLongDeliveryFee ? 'active' : ''}" data-fee="${riderLongDeliveryFee}" onclick="setRiderSelfDeliveryFee(${riderLongDeliveryFee})">
+                  <span>Long Ride</span><small>${formatRs(riderLongDeliveryFee)}</small>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Payment Method <span class="req">*</span></label>
+              <input type="hidden" id="riderSelfPay" value="${riderSelfPayVal}" />
+              <div class="rp-fee-chips" id="riderSelfPayChips" style="grid-template-columns: repeat(2, 1fr);">
+                <button type="button" class="rp-fee-chip ${riderSelfPayVal === 'cod' ? 'active' : ''}" data-pay="cod" onclick="setRiderSelfPay('cod')">
+                  <span><i class="fa-solid fa-money-bill-wave"></i> Cash on Delivery</span><small>Collect cash on drop</small>
+                </button>
+                <button type="button" class="rp-fee-chip ${riderSelfPayVal === 'rider_credit' ? 'active' : ''}" data-pay="rider_credit" onclick="setRiderSelfPay('rider_credit')">
+                  <span><i class="fa-solid fa-hand-holding-dollar"></i> Rider Credit</span><small>${riderCreditDueDays}d limit · Excl. sales</small>
+                </button>
+              </div>
+            </div>
+
+            <div id="riderSelfCreditPartyWrap" class="form-group ${riderSelfPayVal === 'rider_credit' && approvedCreditParties.length > 0 ? '' : 'hidden'}">
+              <label class="form-label"><i class="fa-solid fa-address-book" style="color:var(--crimson);"></i> Approved Credit Party (Quick-Fill)</label>
+              <select class="form-select" onchange="applyApprovedPartyToRiderSelf(this.value)">
+                <option value="">-- Choose Approved Party (or type manually above) --</option>
+                ${approvedCreditParties.map(p => `<option value="${p.id}">${escapeHtml(p.full_name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}</option>`).join('')}
+              </select>
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Delivery Location / Area <span class="req">*</span></label>
-            <input type="text" id="riderSelfAddress" class="form-input" placeholder="e.g. Shanti Chowk, Buspark, Biratnagar" required />
-          </div>
+          <div class="rp-card-box kp-so-card">
+            <span class="rp-form-section-title" style="padding:0;"><i class="fa-solid fa-fire-flame-curved"></i> Kitchen &amp; Delivery Notes</span>
 
-          <div class="form-group">
-            <label class="form-label">Delivery Charge</label>
-            <input type="hidden" id="riderSelfDeliveryFee" value="${riderSelfDeliveryFeeVal}" />
-            <div class="rp-fee-chips" id="riderSelfFeeChips">
-              <button type="button" class="rp-fee-chip ${riderSelfDeliveryFeeVal === 0 ? 'active' : ''}" data-fee="0" onclick="setRiderSelfDeliveryFee(0)">
-                <span>Free / None</span><small>Rs. 0</small>
-              </button>
-              <button type="button" class="rp-fee-chip ${riderSelfDeliveryFeeVal === 100 ? 'active' : ''}" data-fee="100" onclick="setRiderSelfDeliveryFee(100)">
-                <span>Short Ride</span><small>Rs. 100</small>
-              </button>
-              <button type="button" class="rp-fee-chip ${riderSelfDeliveryFeeVal === 150 ? 'active' : ''}" data-fee="150" onclick="setRiderSelfDeliveryFee(150)">
-                <span>Long Ride</span><small>Rs. 150</small>
-              </button>
+            <div class="form-group">
+              <label class="form-label">Kitchen / Cooking Note <span style="font-size:0.72rem; color:var(--text-muted); font-weight:500;">(Printed on KOT)</span></label>
+              <div class="chip-row" style="margin-bottom:6px;">
+                ${KP_KITCHEN_NOTE_CHIPS.map(tag => `<button type="button" class="chip" onclick="kpToggleKitchenNoteChip('riderSelfKitchenNote', '${escapeHtml(tag)}', this)">${escapeHtml(tag)}</button>`).join('')}
+              </div>
+              <input type="text" id="riderSelfKitchenNote" class="form-input" placeholder="e.g. Extra spicy, hot &amp; crispy, less oil..." />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Landmark / Delivery Note</label>
+              <input type="text" id="riderSelfNote" class="form-input" placeholder="Landmark, gate color, floor..." />
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Payment Method <span class="req">*</span></label>
-            <input type="hidden" id="riderSelfPay" value="${riderSelfPayVal}" />
-            <div class="rp-fee-chips" id="riderSelfPayChips" style="grid-template-columns: repeat(2, 1fr);">
-              <button type="button" class="rp-fee-chip ${riderSelfPayVal === 'cod' ? 'active' : ''}" data-pay="cod" onclick="setRiderSelfPay('cod')">
-                <span><i class="fa-solid fa-money-bill-wave"></i> Cash on Delivery</span><small>Collect cash on drop</small>
-              </button>
-              <button type="button" class="rp-fee-chip ${riderSelfPayVal === 'rider_credit' ? 'active' : ''}" data-pay="rider_credit" onclick="setRiderSelfPay('rider_credit')">
-                <span><i class="fa-solid fa-hand-holding-dollar"></i> Rider Credit</span><small>${riderCreditDueDays}d limit · Excl. sales</small>
-              </button>
+          <div class="rp-card-box kp-so-card kp-so-bill-card">
+            <div class="kp-so-bill-row">
+              <span>Items Subtotal</span>
+              <strong id="riderSelfSubtotalLabel">${formatRs(subtotal)}</strong>
             </div>
-          </div>
-
-          <div id="riderSelfCreditPartyWrap" class="form-group ${riderSelfPayVal === 'rider_credit' && approvedCreditParties.length > 0 ? '' : 'hidden'}">
-            <label class="form-label"><i class="fa-solid fa-address-book" style="color:var(--crimson);"></i> Approved Credit Party (Quick-Fill)</label>
-            <select class="form-select" onchange="applyApprovedPartyToRiderSelf(this.value)">
-              <option value="">-- Choose Approved Party (or type manually above) --</option>
-              ${approvedCreditParties.map(p => `<option value="${p.id}">${escapeHtml(p.full_name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}</option>`).join('')}
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label"><i class="fa-solid fa-fire-flame-curved" style="color:var(--crimson);"></i> Kitchen / Cooking Note <span style="font-size:0.72rem; color:var(--text-muted); font-weight:500;">(Optional · Printed on KOT)</span></label>
-            <div class="chip-row" style="margin-bottom:7px;">
-              ${KP_KITCHEN_NOTE_CHIPS.map(tag => `<button type="button" class="chip" onclick="kpToggleKitchenNoteChip('riderSelfKitchenNote', '${escapeHtml(tag)}', this)">${escapeHtml(tag)}</button>`).join('')}
+            <div class="kp-so-bill-row">
+              <span>Delivery Charge</span>
+              <strong id="riderSelfFeeLabel">${formatRs(riderSelfDeliveryFeeVal)}</strong>
             </div>
-            <input type="text" id="riderSelfKitchenNote" class="form-input" placeholder="e.g. Extra spicy, hot &amp; crispy, less oil..." />
+            <div class="kp-so-bill-row total">
+              <span>Grand Total</span>
+              <strong id="riderSelfTotalLabel">${formatRs(grandTotal)}</strong>
+            </div>
+            <button type="submit" id="riderSelfSubmitBtn" class="btn btn-primary rp-submit-btn">
+              <i class="fa-solid fa-paper-plane"></i> Place Order · ${formatRs(grandTotal)}
+            </button>
           </div>
+        </section>
 
-          <div class="form-group">
-            <label class="form-label">Landmark / Delivery Note</label>
-            <input type="text" id="riderSelfNote" class="form-input" placeholder="Landmark or delivery note" />
+        <!-- MOBILE FLOATING CONTINUE DOCK (Step 1 only) -->
+        <div id="riderSelfMobileDock" class="kp-so-mobile-dock ${selCount > 0 ? '' : 'is-empty'}">
+          <div class="kp-so-dock-meta">
+            <span id="riderDockCount">${selCount} item${selCount === 1 ? '' : 's'}</span>
+            <strong id="riderDockTotal">${formatRs(grandTotal)}</strong>
           </div>
-        </div>
-
-        <div class="rp-submit-bar">
-          <button type="submit" id="riderSelfSubmitBtn" class="btn btn-primary rp-submit-btn">
-            <i class="fa-solid fa-paper-plane"></i> Place Order (${formatRs(grandTotal)})
+          <button type="button" class="btn btn-primary kp-so-dock-cta" onclick="proceedRiderSelfToDetails()">
+            <span>Continue</span> <i class="fa-solid fa-arrow-right"></i>
           </button>
         </div>
       </form>
@@ -1563,12 +1633,31 @@ const KP_RIDER_CAT_META = [
   { id: 'cigarettes', label: 'Cigarettes' }
 ];
 
+function formatRiderCategoryLabel(cat) {
+  const key = String(cat || '').trim().toLowerCase();
+  const known = KP_RIDER_CAT_META.find(c => c.id === key);
+  if (known) return known.label;
+  return key
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, ch => ch.toUpperCase()) || 'Other';
+}
+
 function getRiderSelfCategories() {
-  const present = new Set(menuItems.map(m => String(m.category || '').toLowerCase()).filter(Boolean));
-  const list = KP_RIDER_CAT_META.filter(c => c.id === 'all' || present.has(c.id));
-  for (const cat of present) {
-    if (!list.some(c => c.id === cat)) {
-      list.push({ id: cat, label: cat.charAt(0).toUpperCase() + cat.slice(1) });
+  const counts = {};
+  for (const m of menuItems) {
+    const key = String(m.category || '').trim().toLowerCase();
+    if (!key) continue;
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  const list = [{ id: 'all', label: 'All', count: menuItems.length }];
+  for (const meta of KP_RIDER_CAT_META) {
+    if (meta.id !== 'all' && counts[meta.id] > 0) {
+      list.push({ id: meta.id, label: meta.label, count: counts[meta.id] });
+    }
+  }
+  for (const key of Object.keys(counts)) {
+    if (!list.some(c => c.id === key)) {
+      list.push({ id: key, label: formatRiderCategoryLabel(key), count: counts[key] });
     }
   }
   return list;
@@ -1576,11 +1665,11 @@ function getRiderSelfCategories() {
 
 function renderRiderSelfMenuCardsHtml() {
   if (riderMenuLoading && menuItems.length === 0) {
-    return `<div class="empty-state" style="grid-column:1/-1; padding:22px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading live menu items...</div>`;
+    return `<div class="empty-state" style="grid-column:1/-1; padding:26px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading all owner menu items...</div>`;
   }
   if (menuItems.length === 0) {
     return `
-      <div class="empty-state" style="grid-column:1/-1; padding:20px;">
+      <div class="empty-state" style="grid-column:1/-1; padding:22px;">
         <i class="fa-solid fa-utensils"></i>
         <div>${riderMenuError ? escapeHtml(riderMenuError) : 'Menu items could not be loaded yet.'}</div>
         <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="loadRiderMenuItems(true)">
@@ -1591,26 +1680,27 @@ function renderRiderSelfMenuCardsHtml() {
   }
   const q = (riderSelfSearch || '').trim().toLowerCase();
   const filtered = menuItems.filter(m => {
-    if (riderSelfCategory !== 'all' && String(m.category || '').toLowerCase() !== riderSelfCategory) return false;
+    if (riderSelfCategory !== 'all' && String(m.category || '').trim().toLowerCase() !== riderSelfCategory) return false;
     if (!q) return true;
     return `${m.name || ''} ${m.category || ''} ${m.description || ''}`.toLowerCase().includes(q);
   });
   if (filtered.length === 0) {
-    return `<div class="empty-state" style="grid-column:1/-1; padding:18px;">No matching items found.</div>`;
+    return `<div class="empty-state" style="grid-column:1/-1; padding:20px;"><i class="fa-solid fa-magnifying-glass"></i>No matching items found.</div>`;
   }
   return filtered.map(m => {
     const qty = riderSelfCart[m.id] || 0;
     const eff = getEffectivePrice(m);
     const pct = getOfferPercent(m);
-    const catLabel = KP_RIDER_CAT_META.find(c => c.id === String(m.category || '').toLowerCase())?.label || m.category || '';
+    const catLabel = formatRiderCategoryLabel(m.category);
     return `
-      <div class="mini-item kp-self-item ${qty > 0 ? 'is-selected' : ''}" id="riderSelfCard_${m.id}">
+      <div class="mini-item kp-self-item ${qty > 0 ? 'is-selected' : ''} ${m.available === false ? 'is-soldout' : ''}" id="riderSelfCard_${m.id}">
         <div class="kp-self-item-left">
           <img class="kp-self-thumb" src="${escapeHtml(resolveMenuImage(m))}" alt="" loading="lazy" />
           <div class="kp-self-item-info">
             <div class="kp-self-item-title-row">
               <span class="kp-veg-dot ${m.is_veg ? 'veg' : 'nonveg'}" title="${m.is_veg ? 'Veg' : 'Non-Veg'}"></span>
               <strong class="kp-self-item-name">${escapeHtml(m.name)}</strong>
+              ${m.available === false ? `<span class="verify-badge pending" style="font-size:0.6rem; padding:1px 5px;">Sold Out</span>` : ''}
             </div>
             <div class="kp-self-item-meta">
               <span class="kp-self-price">${formatRs(eff)}</span>
@@ -1636,6 +1726,79 @@ function renderRiderSelfMenuCardsHtml() {
       </div>
     `;
   }).join('');
+}
+
+function renderRiderSelfCartSummaryHtml() {
+  const entries = Object.entries(riderSelfCart).filter(([, q]) => Number(q) > 0);
+  if (entries.length === 0) {
+    return `
+      <div class="kp-so-cart-empty">
+        <i class="fa-solid fa-basket-shopping"></i>
+        <span>No items added yet. Tap <strong>+ Add</strong> from the menu.</span>
+      </div>
+    `;
+  }
+  return entries.map(([id, qty]) => {
+    const m = menuItems.find(x => x.id === id);
+    if (!m) return '';
+    const eff = getEffectivePrice(m);
+    const lineTotal = eff * Number(qty);
+    return `
+      <div class="kp-so-cart-row">
+        <div class="kp-so-cart-info">
+          <strong>${escapeHtml(m.name)}</strong>
+          <span>${formatRs(eff)} × ${qty} = <b>${formatRs(lineTotal)}</b></span>
+        </div>
+        <div class="qty-control">
+          <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${m.id}', -1)" aria-label="Decrease"><i class="fa-solid fa-minus"></i></button>
+          <span class="qty-val">${qty}</span>
+          <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${m.id}', 1)" aria-label="Increase"><i class="fa-solid fa-plus"></i></button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderRiderSelfCartSummaryDOM() {
+  const listEl = document.getElementById('riderSelfCartList');
+  if (listEl) listEl.innerHTML = renderRiderSelfCartSummaryHtml();
+}
+
+function setRiderSelfStep(step) {
+  riderSelfStep = step === 'details' ? 'details' : 'menu';
+  const shell = document.getElementById('riderSelfOrderShell');
+  if (shell) shell.classList.toggle('is-checkout-step', riderSelfStep === 'details');
+  const bMenu = document.getElementById('riderStepBtnMenu');
+  const bDet = document.getElementById('riderStepBtnDetails');
+  if (bMenu) bMenu.classList.toggle('active', riderSelfStep === 'menu');
+  if (bDet) bDet.classList.toggle('active', riderSelfStep === 'details');
+  try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
+}
+
+function proceedRiderSelfToDetails() {
+  const selCount = Object.values(riderSelfCart).reduce((s, q) => s + Number(q || 0), 0);
+  if (selCount <= 0) {
+    showToast('Select at least 1 menu item first.', 'info');
+    return;
+  }
+  setRiderSelfStep('details');
+}
+
+function clearRiderSelfCart() {
+  const prevIds = Object.keys(riderSelfCart);
+  riderSelfCart = {};
+  for (const id of prevIds) {
+    const ctrlEl = document.getElementById(`riderSelfCtrl_${id}`);
+    if (ctrlEl) {
+      ctrlEl.innerHTML = `<button type="button" class="kp-self-add-btn" onclick="updateRiderSelfCart('${id}', 1)" aria-label="Add item"><i class="fa-solid fa-plus"></i> Add</button>`;
+    }
+    const cardEl = document.getElementById(`riderSelfCard_${id}`);
+    if (cardEl) cardEl.classList.remove('is-selected');
+  }
+  const clearBtn = document.getElementById('riderSelfClearBtn');
+  if (clearBtn) clearBtn.classList.add('hidden');
+  renderRiderSelfCartSummaryDOM();
+  refreshRiderSelfTotalUI();
 }
 
 function onRiderSelfSearch(val) {
@@ -1730,11 +1893,26 @@ function refreshRiderSelfTotalUI() {
   const grand = subtotal + fee;
   const selCount = Object.values(riderSelfCart).reduce((s, q) => s + Number(q || 0), 0);
   const cEl = document.getElementById('riderSelfCountLabel');
-  if (cEl) cEl.textContent = selCount;
+  if (cEl) cEl.textContent = String(selCount);
+  const sEl = document.getElementById('riderSelfSubtotalLabel');
+  if (sEl) sEl.textContent = formatRs(subtotal);
+  const fEl = document.getElementById('riderSelfFeeLabel');
+  if (fEl) fEl.textContent = formatRs(fee);
   const lEl = document.getElementById('riderSelfTotalLabel');
   if (lEl) lEl.textContent = formatRs(grand);
   const bEl = document.getElementById('riderSelfSubmitBtn');
-  if (bEl) bEl.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Place Order (${formatRs(grand)})`;
+  if (bEl) bEl.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Place Order · ${formatRs(grand)}`;
+  const stepCnt = document.getElementById('riderStepCartCnt');
+  if (stepCnt) {
+    stepCnt.textContent = String(selCount);
+    stepCnt.classList.toggle('has-items', selCount > 0);
+  }
+  const dock = document.getElementById('riderSelfMobileDock');
+  if (dock) dock.classList.toggle('is-empty', selCount <= 0);
+  const dCnt = document.getElementById('riderDockCount');
+  if (dCnt) dCnt.textContent = `${selCount} item${selCount === 1 ? '' : 's'}`;
+  const dTot = document.getElementById('riderDockTotal');
+  if (dTot) dTot.textContent = formatRs(grand);
 }
 
 function updateRiderSelfCart(itemId, delta) {
@@ -1767,13 +1945,17 @@ function updateRiderSelfCart(itemId, delta) {
     const selCount = Object.values(riderSelfCart).reduce((s, q) => s + Number(q || 0), 0);
     clearBtn.classList.toggle('hidden', selCount <= 0);
   }
+  renderRiderSelfCartSummaryDOM();
   refreshRiderSelfTotalUI();
 }
 
 async function submitRiderSelfOrder(e) {
   e.preventDefault();
   const entries = Object.entries(riderSelfCart);
-  if (entries.length === 0) return showToast('Select at least 1 item.', 'error');
+  if (entries.length === 0) {
+    setRiderSelfStep('menu');
+    return showToast('Select at least 1 item.', 'error');
+  }
 
   const btn = document.getElementById('riderSelfSubmitBtn');
   if (btn) {
@@ -1843,6 +2025,7 @@ async function submitRiderSelfOrder(e) {
       patchLocalRiderOrder(insertedOrder.id, insertedOrder);
     }
     riderSelfCart = {};
+    riderSelfStep = 'menu';
     riderSelfDeliveryFeeVal = 0;
     riderSelfPayVal = 'cod';
     riderTab = isRiderCredit ? 'credits' : 'parcels';

@@ -16802,3 +16802,545 @@ body.owner-app-body .owner-inv-controls .ow-menu-save-btn {
     padding: 14px 16px calc(22px + var(--safe-bottom));
   }
 }
+
+/* ==========================================================================
+   11. UNIFIED SELF ORDER POS (MOBILE 2-STEP ANDROID/iPHONE + DESKTOP SPLIT)
+   Simple, clean, smooth, zero-overflow experience for Owner & Rider both
+   ========================================================================== */
+.kp-so-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.kp-so-page-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin: 2px 0 0;
+  line-height: 1.3;
+}
+
+.kp-so-sync-btn {
+  min-height: 36px;
+  padding: 0 11px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* Mobile 2-Step Switcher (Hidden on Desktop >= 960px) */
+.kp-so-mobile-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 13px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.kp-so-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.kp-so-step-btn.active {
+  background-color: var(--surface);
+  color: var(--crimson);
+  box-shadow: 0 1px 4px rgba(24, 20, 18, 0.08);
+}
+
+.kp-so-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--border);
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kp-so-step-btn.active .kp-so-step-num {
+  background-color: var(--crimson);
+  color: #ffffff;
+}
+
+.kp-so-step-badge {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kp-so-step-badge.has-items {
+  background-color: var(--crimson);
+  border-color: var(--crimson);
+  color: #ffffff;
+}
+
+/* Main Self Order Layout Shell */
+.kp-so-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.kp-so-menu-pane,
+.kp-so-checkout-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+
+/* Mobile Step Visibility */
+@media (max-width: 959px) {
+  .kp-so-shell:not(.is-checkout-step) .kp-so-checkout-pane {
+    display: none;
+  }
+
+  .kp-so-shell.is-checkout-step .kp-so-menu-pane {
+    display: none;
+  }
+
+  .kp-so-shell.is-checkout-step .kp-so-mobile-dock {
+    display: none !important;
+  }
+}
+
+/* Sticky Search + Category Pill Rail */
+.kp-so-sticky-bar {
+  position: sticky;
+  top: 56px;
+  z-index: 18;
+  background-color: var(--bg);
+  padding: 6px 0 8px;
+  margin: -4px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+body.owner-app-body .kp-so-sticky-bar {
+  background-color: var(--surface);
+}
+
+.kp-so-search-wrap input {
+  min-height: 44px;
+  border-radius: 12px;
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+  font-size: 0.92rem;
+}
+
+body.owner-app-body .kp-so-search-wrap input {
+  background-color: var(--bg);
+}
+
+@media (max-width: 767px) {
+  .kp-so-search-wrap input {
+    font-size: 16px;
+  }
+}
+
+.kp-so-cat-rail {
+  gap: 6px;
+  padding: 2px 0 2px;
+}
+
+.kp-so-cat-rail .self-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.kp-so-cat-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.self-cat-pill.active .kp-so-cat-cnt {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* Smooth Natural-Scrolling Menu Grid (No Nested Scroll Trap on Mobile!) */
+.kp-so-menu-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 9px;
+  padding-bottom: 76px;
+}
+
+@media (min-width: 600px) {
+  .kp-so-menu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.kp-so-menu-grid .kp-self-item {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 11px 12px;
+  box-shadow: 0 1px 2px rgba(24, 20, 18, 0.025);
+}
+
+body.owner-app-body .kp-so-menu-grid .kp-self-item {
+  background-color: var(--bg);
+}
+
+.kp-so-menu-grid .kp-self-item.is-selected {
+  border-color: var(--crimson);
+  background-color: var(--crimson-soft);
+}
+
+.kp-so-menu-grid .kp-self-thumb {
+  width: 52px;
+  height: 52px;
+  border-radius: 11px;
+}
+
+.kp-so-menu-grid .kp-self-add-btn {
+  min-height: 38px;
+  min-width: 74px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+}
+
+.kp-so-menu-grid .qty-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.kp-so-menu-grid .qty-val {
+  min-width: 24px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mobile Floating Continue Dock (Step 1 -> Step 2) */
+.kp-so-mobile-dock {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--bottom-nav-h) + var(--safe-bottom) + 10px);
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 15px;
+  border-radius: 15px;
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 28px rgba(18, 14, 12, 0.16);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+}
+
+html[data-theme="dark"] .kp-so-mobile-dock {
+  background-color: #1f1b1a;
+  border-color: #3a3330;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+
+.kp-so-mobile-dock.is-empty {
+  transform: translateY(18px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kp-so-dock-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.kp-so-dock-meta span {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1.15;
+}
+
+.kp-so-dock-meta strong {
+  font-family: var(--font-display);
+  font-size: 1.06rem;
+  font-weight: 800;
+  color: var(--cream);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.kp-so-dock-cta {
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 11px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+/* Checkout Cards & Selected Items List */
+.kp-so-card {
+  border-radius: 15px;
+  padding: 14px;
+  gap: 11px;
+}
+
+body.owner-app-body .kp-so-card {
+  background-color: var(--bg);
+}
+
+.kp-so-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kp-so-addmore-btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+}
+
+.kp-so-cart-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kp-so-cart-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 11px;
+  background-color: var(--bg);
+  border: 1px dashed var(--border-strong);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+body.owner-app-body .kp-so-cart-empty {
+  background-color: var(--surface);
+}
+
+.kp-so-cart-empty i {
+  color: var(--crimson);
+  font-size: 0.96rem;
+}
+
+.kp-so-cart-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+}
+
+body.owner-app-body .kp-so-cart-row {
+  background-color: var(--surface);
+}
+
+.kp-so-cart-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kp-so-cart-info strong {
+  font-size: 0.84rem;
+  color: var(--cream);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kp-so-cart-info span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-so-cart-info b {
+  color: var(--crimson);
+  font-weight: 800;
+}
+
+.kp-so-cart-row .qty-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.kp-so-cart-row .qty-val {
+  min-width: 22px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Owner Payment Chips Grid */
+.kp-so-pay-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+@media (min-width: 480px) {
+  .kp-so-pay-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.kp-so-pay-chip {
+  min-height: 42px;
+  padding: 6px 8px;
+  font-size: 0.76rem;
+}
+
+/* Bill Breakdown & Primary CTA */
+.kp-so-bill-card {
+  gap: 8px;
+}
+
+.kp-so-bill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.kp-so-bill-row strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--cream);
+}
+
+.kp-so-bill-row.total {
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border);
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--cream);
+}
+
+.kp-so-bill-row.total strong {
+  font-family: var(--font-display);
+  font-size: 1.14rem;
+  font-weight: 800;
+  color: var(--crimson);
+}
+
+.kp-so-bill-card .rp-submit-btn {
+  margin-top: 6px;
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 0.92rem;
+}
+
+/* Desktop Split POS Layout (>= 960px): Menu on Left + Sticky Cart & Checkout on Right */
+@media (min-width: 960px) {
+  .kp-so-mobile-steps,
+  .kp-so-mobile-dock,
+  .kp-so-addmore-btn {
+    display: none !important;
+  }
+
+  .kp-so-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.32fr) minmax(350px, 0.92fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .kp-so-menu-pane,
+  .kp-so-checkout-pane {
+    display: flex !important;
+  }
+
+  .kp-so-sticky-bar {
+    position: sticky;
+    top: 58px;
+    padding: 4px 0 10px;
+  }
+
+  .kp-so-menu-grid {
+    grid-template-columns: 1fr;
+    padding-bottom: 12px;
+  }
+
+  .kp-so-checkout-pane {
+    position: sticky;
+    top: 72px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .kp-so-menu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
