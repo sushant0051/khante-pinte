@@ -86,6 +86,12 @@ let ownerCreditRiderFilter = 'all';
 let ownerCreditSearch = '';
 let ownerFinanceFilter = 'all';
 let ownerMenuSearch = '';
+let ownerMenuSubTab = 'items';
+let ownerMenuCatFilter = 'all';
+let ownerShowAddDishForm = false;
+let ownerShowBulkOfferForm = false;
+let ownerMenuLoading = false;
+let ownerMenuError = '';
 let ownerZoneFilter = 'all';
 let ownerZoneGpsLat = null;
 let ownerZoneGpsLng = null;
@@ -550,6 +556,53 @@ function scheduleOwnerDebounced(key, fn, delayMs = 280) {
   }, delayMs);
 }
 
+async function loadOwnerMenuItems(force = false) {
+  if (ownerMenuLoading && !force) return menuItems;
+  ownerMenuLoading = true;
+  ownerMenuError = '';
+  try {
+    let res = await sb
+      .from('menu_items')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: false });
+    if (res.error) {
+      res = await sb.from('menu_items').select('*');
+    }
+    if (res.error) throw res.error;
+    menuItems = Array.isArray(res.data) ? res.data : [];
+    ownerMenuError = '';
+  } catch (err) {
+    ownerMenuError = err?.message || 'Could not load menu items.';
+  } finally {
+    ownerMenuLoading = false;
+    if (ownerTab === 'menu' || ownerTab === 'inventory') {
+      renderOwnerTabBody();
+    } else if (ownerTab === 'self_order') {
+      refreshOwnerSelfMenuUI();
+    }
+  }
+  return menuItems;
+}
+
+function refreshOwnerSelfMenuUI() {
+  const catRow = document.getElementById('ownerSelfCatRow');
+  if (catRow) {
+    const selfCats = getOwnerSelfCategories();
+    catRow.innerHTML = selfCats.map(c => `
+      <button type="button" class="self-cat-pill ${ownerSelfCategory === c.id ? 'active' : ''}" data-self-cat="${escapeHtml(c.id)}" onclick="setOwnerSelfCategory('${escapeHtml(c.id)}')">
+        ${escapeHtml(c.label)}
+      </button>
+    `).join('');
+  }
+  const grid = document.getElementById('ownerSelfMenuGrid');
+  if (grid) grid.innerHTML = renderOwnerSelfMenuCardsHtml();
+  const countChip = document.getElementById('ownerSelfMenuLoadedChip');
+  if (countChip) {
+    countChip.textContent = ownerMenuLoading ? 'Loading...' : `${menuItems.length} items`;
+  }
+}
+
 async function loadAllOwnerData(detectNew = false, includeGateways = false) {
   const tasks = [
     sb.from('orders').select('*').order('created_at', { ascending: false }).limit(350),
@@ -580,7 +633,12 @@ async function loadAllOwnerData(detectNew = false, includeGateways = false) {
     ordersInitialized = true;
   }
   if (ridRes.data) riders = ridRes.data;
-  if (menuRes.data) menuItems = menuRes.data;
+  if (menuRes?.data) {
+    menuItems = menuRes.data;
+    ownerMenuError = '';
+  } else if (menuRes?.error) {
+    await loadOwnerMenuItems(true);
+  }
   if (cfgRes.data) storeSettings = cfgRes.data;
   if (vRes.data) vouchers = vRes.data;
   if (vendRes.data) vendors = vendRes.data;
@@ -664,6 +722,11 @@ function setupOwnerRealtime() {
         storeSettings = payload.new;
         renderOwnerPortal();
       }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => {
+      scheduleOwnerDebounced('menu', async () => {
+        await loadOwnerMenuItems(true);
+      }, 350);
     })
     .subscribe();
 
@@ -1553,6 +1616,12 @@ function renderOwnerPortal() {
 
   renderAlarmBanner();
   renderOwnerTabBody();
+
+  // Keep active mobile tab pill centered in view
+  const activeMobileTab = wrap.querySelector('.kb-mobile-tabs .tab-btn.active');
+  if (activeMobileTab && typeof activeMobileTab.scrollIntoView === 'function') {
+    try { activeMobileTab.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'auto' }); } catch (_) {}
+  }
 }
 
 function setOwnerTab(tab) {
@@ -1560,6 +1629,9 @@ function setOwnerTab(tab) {
     return requirePrimaryOwnerUi('access this section');
   }
   ownerTab = tab;
+  if (['menu', 'inventory', 'self_order'].includes(tab) && menuItems.length === 0) {
+    loadOwnerMenuItems(true);
+  }
   if (tab === 'payments' && !ownerGatewaysLoaded) {
     ensureOwnerGatewaysLoaded().then(() => {
       if (ownerTab === 'payments') renderOwnerTabBody();
@@ -1621,6 +1693,120 @@ function onOwnerCreditSearchInput(val) {
     const len = inp.value.length;
     try { inp.setSelectionRange(len, len); } catch (_) {}
   }
+}
+
+function onOwnerMenuSearchInput(val) {
+  ownerMenuSearch = String(val || '');
+  const wrap = document.getElementById('ownerMenuListWrap');
+  if (wrap) {
+    wrap.innerHTML = renderOwnerMenuItemsListHtml();
+  } else {
+    renderOwnerTabBody();
+  }
+  const clearBtn = document.getElementById('ownerMenuSearchClear');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !ownerMenuSearch.trim());
+}
+
+function clearOwnerMenuSearch() {
+  ownerMenuSearch = '';
+  const inp = document.getElementById('ownerMenuSearchInput');
+  if (inp) { inp.value = ''; inp.focus(); }
+  onOwnerMenuSearchInput('');
+}
+
+function onOwnerInvSearchInput(val) {
+  ownerInvSearch = String(val || '');
+  renderOwnerTabBody();
+  const inp = document.getElementById('ownerInvSearchInput');
+  if (inp) {
+    inp.focus();
+    const len = inp.value.length;
+    try { inp.setSelectionRange(len, len); } catch (_) {}
+  }
+}
+
+function renderOwnerMenuItemsListHtml() {
+  if (ownerMenuLoading && menuItems.length === 0) {
+    return `<div class="empty-state"><i class="fa-solid fa-spinner fa-spin"></i> Loading menu items...</div>`;
+  }
+  if (menuItems.length === 0) {
+    return `
+      <div class="empty-state">
+        <i class="fa-solid fa-utensils"></i>
+        <div>${ownerMenuError ? escapeHtml(ownerMenuError) : 'No menu items loaded yet.'}</div>
+        <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="loadOwnerMenuItems(true)">
+          <i class="fa-solid fa-rotate"></i> Reload Menu
+        </button>
+      </div>
+    `;
+  }
+  const q = ownerMenuSearch.trim().toLowerCase();
+  const offerOnly = window.ownerMenuOfferFilter === 'offers';
+  const catFilter = ownerMenuCatFilter || 'all';
+  const list = menuItems.filter(m => {
+    const okQ = !q || (m.name || '').toLowerCase().includes(q) || (m.category || '').toLowerCase().includes(q) || (m.description || '').toLowerCase().includes(q);
+    const okOff = !offerOnly || getOfferPercent(m) > 0;
+    const okCat = catFilter === 'all' || String(m.category || '').toLowerCase() === catFilter;
+    return okQ && okOff && okCat;
+  });
+  if (list.length === 0) {
+    return `<div class="empty-state"><i class="fa-solid fa-tag"></i>No menu items match this filter.</div>`;
+  }
+  return list.map(m => {
+    const pct = getOfferPercent(m);
+    const eff = getEffectivePrice(m);
+    return `
+      <div class="owner-menu-item ${pct > 0 ? 'has-offer' : ''}">
+        <div class="owner-menu-top">
+          <div class="ow-menu-id">
+            <img src="${escapeHtml(resolveMenuImage(m))}" alt="" class="ow-menu-thumb" loading="lazy" />
+            <div style="min-width:0; flex:1;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span class="kp-veg-dot ${m.is_veg ? 'veg' : 'nonveg'}" title="${m.is_veg ? 'Veg' : 'Non-Veg'}"></span>
+                <strong class="ow-menu-name">${escapeHtml(m.name)}</strong>
+                ${pct > 0 ? `<span class="offer-pill">-${pct}% OFF</span>` : ''}
+              </div>
+              <div class="ow-menu-meta">
+                <span>${escapeHtml(m.category)}</span>
+                <span>·</span>
+                <strong style="color:var(--crimson); font-variant-numeric:tabular-nums;">${formatRs(eff)}</strong>
+                ${pct > 0 ? `<span class="price-old">${formatRs(m.price)}</span>` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="ow-menu-head-actions">
+            <button class="btn btn-sm ${m.available ? 'btn-success' : 'btn-outline'}" onclick="toggleDishAvailability('${m.id}', ${!m.available})">${m.available ? 'In Stock' : 'Sold Out'}</button>
+            <button class="btn btn-danger btn-sm" onclick="ownerDeleteMenuItem('${m.id}', '${escapeHtml(m.name).replace(/'/g, '')}')" title="Delete Item" aria-label="Delete ${escapeHtml(m.name)}"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </div>
+
+        <div class="owner-offer-controls">
+          <div class="owner-field-mini">
+            <label>Regular (Rs.)</label>
+            <input type="number" id="mpPrice_${m.id}" class="form-input ow-mini-input" value="${m.price}" min="1" oninput="ownerSyncItemOfferFromPct('${m.id}')" />
+          </div>
+          <div class="owner-field-mini">
+            <label>Offer (%)</label>
+            <input type="number" id="mpPct_${m.id}" class="form-input ow-mini-input" value="${pct > 0 ? pct : ''}" min="0" max="90" placeholder="-10%" oninput="ownerSyncItemOfferFromPct('${m.id}')" />
+          </div>
+          <div class="owner-field-mini">
+            <label>Offer (Rs.)</label>
+            <input type="number" id="mpOffer_${m.id}" class="form-input ow-mini-input" value="${m.offer_price || ''}" min="1" placeholder="None" oninput="ownerSyncItemPctFromOffer('${m.id}')" />
+          </div>
+          <button class="btn btn-primary btn-sm ow-menu-save-btn" onclick="ownerUpdateItemPriceOffer('${m.id}')">
+            <i class="fa-solid fa-check"></i> Save
+          </button>
+
+          <div class="offer-quick-row">
+            ${[5, 10, 15, 20, 25].map(p => `
+              <button type="button" class="offer-quick-btn ${pct === p ? 'active' : ''}" onclick="ownerQuickSetItemPct('${m.id}', ${p})">-${p}%</button>
+            `).join('')}
+            ${pct > 0 ? `<button type="button" class="offer-quick-btn clear-btn" onclick="ownerQuickSetItemPct('${m.id}', 0)">Clear</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 /* ==========================================================================
@@ -1939,13 +2125,14 @@ function _renderOwnerTabBodyCore() {
             <button class="chip ${ownerInvCatFilter === 'cigarettes' ? 'active' : ''}" onclick="ownerInvCatFilter='cigarettes'; renderOwnerTabBody()"><i class="fa-solid fa-smoking"></i> Cigarettes</button>
             <button class="chip ${ownerInvCatFilter === 'all' ? 'active' : ''}" onclick="ownerInvCatFilter='all'; renderOwnerTabBody()">All (${menuItems.length})</button>
           </div>
-          <div class="search-wrap" style="min-width:220px; max-width:340px;">
+          <div class="self-search-wrap ow-inv-search">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" value="${escapeHtml(ownerInvSearch)}" placeholder="Search liquor, cigarette, cake..." oninput="ownerInvSearch=this.value; renderOwnerTabBody()" />
+            <input type="text" id="ownerInvSearchInput" class="form-input" value="${escapeHtml(ownerInvSearch)}" placeholder="Search liquor, cigarette, cake..." oninput="onOwnerInvSearchInput(this.value)" />
+            ${ownerInvSearch ? `<button type="button" class="v2-search-clear" onclick="ownerInvSearch=''; renderOwnerTabBody()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>` : ''}
           </div>
         </div>
 
-        <div style="display:flex; flex-direction:column; gap:10px; max-height:580px; overflow-y:auto;">
+        <div class="ow-list-scroll">
           ${invItems.length === 0
             ? `<div class="empty-state"><i class="fa-solid fa-boxes-stacked"></i>No items in this inventory category yet.</div>`
             : invItems.map(m => {
@@ -1959,54 +2146,56 @@ function _renderOwnerTabBodyCore() {
                 return `
                   <div class="owner-menu-item ${pct > 0 ? 'has-offer' : ''}">
                     <div class="owner-menu-top">
-                      <div style="display:flex; align-items:center; gap:10px; min-width:210px; flex:1;">
-                        <img src="${escapeHtml(resolveMenuImage(m))}" alt="" style="width:46px; height:46px; border-radius:8px; object-fit:cover; border:1px solid var(--border);" />
-                        <div>
+                      <div class="ow-menu-id">
+                        <img src="${escapeHtml(resolveMenuImage(m))}" alt="" class="ow-menu-thumb" loading="lazy" />
+                        <div style="min-width:0; flex:1;">
                           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                            <strong>${escapeHtml(m.name)}</strong>
+                            <strong class="ow-menu-name">${escapeHtml(m.name)}</strong>
                             ${pct > 0 ? `<span class="offer-pill">-${pct}% OFF</span>` : ''}
                             <span class="stock-pill ${stkCls}"><i class="fa-solid fa-cubes"></i> Stock: ${stk}</span>
                             ${profit !== null ? `<span class="margin-pill"><i class="fa-solid fa-arrow-trend-up"></i> Margin: ${formatRs(profit)}</span>` : ''}
                           </div>
-                          <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
-                            ${escapeHtml(m.category)} • Selling: <strong style="color:var(--crimson);">${formatRs(eff)}</strong>
-                            ${cost > 0 ? ` • Vendor Cost: <strong>${formatRs(cost)}</strong>` : ''}
-                            ${vend ? ` • Vendor: ${escapeHtml(vend.name)}` : ''}
+                          <div class="ow-menu-meta">
+                            <span>${escapeHtml(m.category)}</span>
+                            <span>·</span>
+                            <span>Selling: <strong style="color:var(--crimson);">${formatRs(eff)}</strong></span>
+                            ${cost > 0 ? `<span>· Cost: <strong>${formatRs(cost)}</strong></span>` : ''}
+                            ${vend ? `<span>· ${escapeHtml(vend.name)}</span>` : ''}
                           </div>
                         </div>
                       </div>
-                      <div style="display:flex; gap:6px; align-items:center;">
+                      <div class="ow-menu-head-actions">
                         <button class="btn btn-sm ${m.available ? 'btn-success' : 'btn-outline'}" onclick="toggleDishAvailability('${m.id}', ${!m.available})">${m.available ? 'In Stock' : 'Sold Out'}</button>
-                        <button class="btn btn-danger btn-sm" onclick="ownerDeleteMenuItem('${m.id}', '${escapeHtml(m.name).replace(/'/g, '')}')" title="Delete Item"><i class="fa-solid fa-trash"></i></button>
+                        <button class="btn btn-danger btn-sm" onclick="ownerDeleteMenuItem('${m.id}', '${escapeHtml(m.name).replace(/'/g, '')}')" title="Delete Item" aria-label="Delete"><i class="fa-solid fa-trash"></i></button>
                       </div>
                     </div>
 
-                    <div class="owner-offer-controls">
+                    <div class="owner-offer-controls owner-inv-controls">
                       <div class="owner-field-mini">
                         <label>Cost (Rs.)</label>
-                        <input type="number" id="invCost_${m.id}" class="form-input" style="width:86px; padding:6px 8px; font-size:0.82rem;" value="${cost}" min="0" />
+                        <input type="number" id="invCost_${m.id}" class="form-input ow-mini-input" value="${cost}" min="0" />
                       </div>
                       <div class="owner-field-mini">
                         <label>Stock Qty</label>
-                        <input type="number" id="invStk_${m.id}" class="form-input" style="width:74px; padding:6px 8px; font-size:0.82rem;" value="${stk}" min="0" />
+                        <input type="number" id="invStk_${m.id}" class="form-input ow-mini-input" value="${stk}" min="0" />
                       </div>
                       <div class="owner-field-mini">
                         <label>Sell (Rs.)</label>
-                        <input type="number" id="invPrice_${m.id}" class="form-input" style="width:88px; padding:6px 8px; font-size:0.82rem;" value="${m.price}" min="1" oninput="syncInvRowFromPct('${m.id}')" />
+                        <input type="number" id="invPrice_${m.id}" class="form-input ow-mini-input" value="${m.price}" min="1" oninput="syncInvRowFromPct('${m.id}')" />
                       </div>
                       <div class="owner-field-mini">
                         <label>Offer (%)</label>
-                        <input type="number" id="invPct_${m.id}" class="form-input" style="width:70px; padding:6px 8px; font-size:0.82rem;" value="${pct > 0 ? pct : ''}" min="0" max="90" placeholder="-10%" oninput="syncInvRowFromPct('${m.id}')" />
+                        <input type="number" id="invPct_${m.id}" class="form-input ow-mini-input" value="${pct > 0 ? pct : ''}" min="0" max="90" placeholder="-10%" oninput="syncInvRowFromPct('${m.id}')" />
                       </div>
                       <div class="owner-field-mini">
                         <label>Offer (Rs.)</label>
-                        <input type="number" id="invOffer_${m.id}" class="form-input" style="width:88px; padding:6px 8px; font-size:0.82rem;" value="${m.offer_price || ''}" min="1" placeholder="None" />
+                        <input type="number" id="invOffer_${m.id}" class="form-input ow-mini-input" value="${m.offer_price || ''}" min="1" placeholder="None" />
                       </div>
-                      <button class="btn btn-primary btn-sm" style="min-height:36px;" onclick="ownerSaveInventoryRow('${m.id}')">
+                      <button class="btn btn-primary btn-sm ow-menu-save-btn" onclick="ownerSaveInventoryRow('${m.id}')">
                         <i class="fa-solid fa-floppy-disk"></i> Save
                       </button>
 
-                      <div class="offer-quick-row" style="margin-left:auto;">
+                      <div class="offer-quick-row">
                         ${[5, 10, 15, 20].map(p => `
                           <button type="button" class="offer-quick-btn ${pct === p ? 'active' : ''}" onclick="ownerQuickSetItemPct('${m.id}', ${p})">-${p}%</button>
                         `).join('')}
@@ -3270,16 +3459,12 @@ function _renderOwnerTabBodyCore() {
     `;
   }
 
-  // 4. MENU MANAGER (Offers %, Price Edit, Delete Items + Short/Long Delivery Fees)
+  // 4. MENU MANAGER (Segmented Mobile-First: Menu Items | Delivery Charges | Storefront & Theme)
   else if (ownerTab === 'menu') {
-    const q = ownerMenuSearch.trim().toLowerCase();
     const offerOnly = window.ownerMenuOfferFilter === 'offers';
     const activeOffersCount = menuItems.filter(m => getOfferPercent(m) > 0).length;
-    const list = menuItems.filter(m => {
-      const okQ = !q || m.name.toLowerCase().includes(q) || (m.category || '').toLowerCase().includes(q);
-      const okOff = !offerOnly || getOfferPercent(m) > 0;
-      return okQ && okOff;
-    });
+    const inStockCount = menuItems.filter(m => m.available).length;
+    const menuCats = getOwnerSelfCategories();
 
     const z100Count = deliveryZones.filter(z => Number(z.charge) === 100).length;
     const z150Count = deliveryZones.filter(z => Number(z.charge) === 150).length;
@@ -3293,319 +3478,312 @@ function _renderOwnerTabBodyCore() {
 
     const activeUiMode = storeSettings.customer_ui_mode === 'v2' ? 'v2' : 'v1';
     const winterOn = Boolean(storeSettings.christmas_theme_enabled);
+    const subTab = ownerMenuSubTab || 'items';
 
     body.innerHTML = `
-      <div class="order-card" style="margin-bottom:14px;">
-        <div class="order-head">
-          <div>
-            <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-mobile-screen-button"></i> Customer Storefront Layout (1st View vs 2nd View)</h3>
-            <p class="panel-sub">Switch live between the Classic storefront and the Modern App view with banner slideshow.</p>
-          </div>
-          <span class="pay-verify-pill verified"><i class="fa-solid fa-circle-check"></i> ${activeUiMode === 'v2' ? '2nd View Active' : '1st View Active'}</span>
-        </div>
-        <div class="ui-mode-grid">
-          <button type="button" class="ui-mode-card ${activeUiMode === 'v1' ? 'active' : ''}" onclick="changeCustomerUiMode('v1')">
-            <div class="ui-mode-top">
-              <strong><i class="fa-solid fa-store"></i> 1st View — Classic Storefront</strong>
-              <span class="ui-mode-badge">${activeUiMode === 'v1' ? 'Active' : 'Select'}</span>
-            </div>
-            <p>Original Khante Pinte view with hero status card, delivery info strip, and category tabs.</p>
-          </button>
-          <button type="button" class="ui-mode-card ${activeUiMode === 'v2' ? 'active' : ''}" onclick="changeCustomerUiMode('v2')">
-            <div class="ui-mode-top">
-              <strong><i class="fa-solid fa-wand-magic-sparkles"></i> 2nd View — Modern App UI</strong>
-              <span class="ui-mode-badge">${activeUiMode === 'v2' ? 'Active' : 'Select'}</span>
-            </div>
-            <p>App greeting header, search bar, Offer / Top Menu / Liquors banner slideshow &amp; "What's on your mind?" visual grid.</p>
-          </button>
-        </div>
+      <div class="seg-tabs ow-menu-subtabs" style="margin-bottom:14px;">
+        <button type="button" class="seg-tab ${subTab === 'items' ? 'active' : ''}" onclick="ownerMenuSubTab='items'; renderOwnerTabBody()">
+          <i class="fa-solid fa-utensils"></i> Menu (${menuItems.length})
+        </button>
+        <button type="button" class="seg-tab ${subTab === 'delivery' ? 'active' : ''}" onclick="ownerMenuSubTab='delivery'; renderOwnerTabBody()">
+          <i class="fa-solid fa-map-location-dot"></i> Delivery (${deliveryZones.length})
+        </button>
+        <button type="button" class="seg-tab ${subTab === 'storefront' ? 'active' : ''}" onclick="ownerMenuSubTab='storefront'; renderOwnerTabBody()">
+          <i class="fa-solid fa-mobile-screen-button"></i> Storefront
+        </button>
       </div>
 
-      <div class="order-card" style="margin-bottom:14px;">
-        <div class="order-head">
-          <div>
-            <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-regular fa-snowflake"></i> Christmas Winter Theme (Customer UI)</h3>
-            <p class="panel-sub">Turn on snowfall, Winter Arc header UI, and Santa holding the WhatsApp button in customer view.</p>
+      ${subTab === 'items' ? `
+        <div class="ow-menu-action-bar">
+          <div class="ow-menu-summary-pills">
+            <span class="origin-tag"><i class="fa-solid fa-check" style="color:var(--open-text);"></i> ${inStockCount}/${menuItems.length} In Stock</span>
+            <span class="origin-tag"><i class="fa-solid fa-tag" style="color:var(--crimson);"></i> ${activeOffersCount} Offers</span>
           </div>
-          <span class="pay-verify-pill ${winterOn ? 'verified' : ''}"><i class="fa-regular fa-snowflake"></i> ${winterOn ? 'Winter Theme ON' : 'OFF'}</span>
-        </div>
-        <div class="ui-mode-grid">
-          <button type="button" class="ui-mode-card ${!winterOn ? 'active' : ''}" onclick="changeChristmasTheme(false)">
-            <div class="ui-mode-top">
-              <strong><i class="fa-regular fa-circle"></i> Standard Theme (OFF)</strong>
-              <span class="ui-mode-badge">${!winterOn ? 'Active' : 'Turn Off'}</span>
-            </div>
-            <p>Clean year-round Khante Pinte storefront without snowfall or seasonal overlays.</p>
-          </button>
-          <button type="button" class="ui-mode-card ${winterOn ? 'active' : ''}" onclick="changeChristmasTheme(true)">
-            <div class="ui-mode-top">
-              <strong><i class="fa-regular fa-snowflake"></i> Christmas Winter Theme (ON)</strong>
-              <span class="ui-mode-badge">${winterOn ? 'Active' : 'Turn On'}</span>
-            </div>
-            <p>Smooth snowfall animation, Winter Arc header strip, and Santa holding the WhatsApp shortcut.</p>
-          </button>
-        </div>
-      </div>
-
-      <div class="delivery-mgr-grid">
-        <!-- PART 1: SHORT RIDE & LONG RIDE BASE CHARGES -->
-        <div class="order-card delivery-mgr-card" style="margin:0;">
-          <div class="order-head">
-            <div>
-              <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-motorcycle"></i> Short Ride &amp; Long Ride Charges</h3>
-              <p class="panel-sub">Automatic distance-based delivery charge from your kitchen.</p>
-            </div>
-            <button type="button" class="btn btn-outline btn-sm" onclick="ownerSetKitchenGps()"><i class="fa-solid fa-location-crosshairs"></i> Set Kitchen GPS</button>
+          <div class="ow-menu-action-btns">
+            <button type="button" class="btn ${ownerShowAddDishForm ? 'btn-outline' : 'btn-primary'} btn-sm" onclick="ownerShowAddDishForm=!ownerShowAddDishForm; ownerShowBulkOfferForm=false; renderOwnerTabBody()">
+              <i class="fa-solid ${ownerShowAddDishForm ? 'fa-chevron-up' : 'fa-plus'}"></i> ${ownerShowAddDishForm ? 'Hide Form' : 'Add Item'}
+            </button>
+            <button type="button" class="btn ${ownerShowBulkOfferForm ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="ownerShowBulkOfferForm=!ownerShowBulkOfferForm; ownerShowAddDishForm=false; renderOwnerTabBody()">
+              <i class="fa-solid fa-percent"></i> Bulk Offer
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="loadOwnerMenuItems(true)" title="Reload live menu">
+              <i class="fa-solid fa-rotate ${ownerMenuLoading ? 'fa-spin' : ''}"></i>
+            </button>
           </div>
-
-          <div class="delivery-rate-summary">
-            <div class="delivery-rate-pill short">
-              <span>Short Ride (≤ ${storeSettings.short_ride_km ?? 3} km)</span>
-              <strong>${formatRs(storeSettings.short_delivery_fee ?? 100)}</strong>
-            </div>
-            <div class="delivery-rate-pill long">
-              <span>Long Ride (&gt; ${storeSettings.short_ride_km ?? 3} km)</span>
-              <strong>${formatRs(storeSettings.long_delivery_fee ?? 150)}</strong>
-            </div>
-          </div>
-
-          <form onsubmit="updateDeliverySettings(event)" class="form-grid">
-            <div class="form-grid two-col">
-              <div class="form-group">
-                <label class="form-label">Short Ride Charge (Rs.)</label>
-                <input type="number" id="setShortFee" class="form-input" value="${storeSettings.short_delivery_fee ?? 100}" min="0" required />
-                <div class="preset-btn-row">
-                  ${[80, 100, 120].map(v => `<button type="button" class="offer-quick-btn ${Number(storeSettings.short_delivery_fee ?? 100) === v ? 'active' : ''}" onclick="ownerSetRidePreset('setShortFee', ${v})">Rs. ${v}</button>`).join('')}
-                </div>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Long Ride Charge (Rs.)</label>
-                <input type="number" id="setLongFee" class="form-input" value="${storeSettings.long_delivery_fee ?? 150}" min="0" required />
-                <div class="preset-btn-row">
-                  ${[150, 180, 200].map(v => `<button type="button" class="offer-quick-btn ${Number(storeSettings.long_delivery_fee ?? 150) === v ? 'active' : ''}" onclick="ownerSetRidePreset('setLongFee', ${v})">Rs. ${v}</button>`).join('')}
-                </div>
-              </div>
-            </div>
-            <div class="form-grid two-col">
-              <div class="form-group">
-                <label class="form-label">Short Ride Max Distance (km)</label>
-                <input type="number" id="setShortKm" class="form-input" value="${storeSettings.short_ride_km ?? 3}" step="0.5" min="0.5" required />
-              </div>
-              <div class="form-group" style="justify-content:flex-end;">
-                <button type="submit" class="btn btn-primary btn-block"><i class="fa-solid fa-floppy-disk"></i> Save Ride Charges</button>
-              </div>
-            </div>
-          </form>
         </div>
 
-        <!-- PART 2: SPECIFIC LOCATION CHARGES (Rs. 100 / Rs. 150 ZONES) -->
-        <div class="order-card delivery-mgr-card" style="margin:0;">
-          <div class="order-head">
-            <div>
-              <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-map-location-dot"></i> Specific Location Delivery Charges</h3>
-              <p class="panel-sub">Assign fixed Rs. 100, Rs. 150, or custom charges to specific areas/chowks.</p>
+        ${ownerShowBulkOfferForm ? `
+          <div class="order-card" style="margin-bottom:14px;">
+            <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:8px;"><i class="fa-solid fa-percent"></i> Quick Bulk Category Offer</h3>
+            <div class="ow-bulk-offer-grid">
+              <div class="form-group">
+                <label class="form-label">Category</label>
+                <select id="bulkOfferCat" class="form-select">
+                  <option value="all">All Menu Items</option>
+                  <option value="liquors">Liquors</option><option value="beverages">Beverages</option>
+                  <option value="sweets">Cakes &amp; Sweets</option><option value="party">Party</option><option value="cigarettes">Cigarettes</option>
+                  <option value="momo">Momo</option><option value="khaja">Khaja</option><option value="starter">Starter</option>
+                  <option value="shitan">Shitan</option><option value="bhojan">Bhojan</option><option value="curry">Curry &amp; Gravy</option>
+                  <option value="pizza">Pizza</option><option value="burger">Burger</option><option value="salad">Salad</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Discount (%)</label>
+                <input type="number" id="bulkOfferPct" class="form-input" placeholder="e.g. 10" min="1" max="80" value="10" />
+              </div>
+              <div class="ow-bulk-offer-btns">
+                <button type="button" class="btn btn-primary btn-sm" style="min-height:42px; flex:1;" onclick="ownerApplyBulkOffer()">
+                  <i class="fa-solid fa-tag"></i> Apply -% Offer
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" style="min-height:42px;" onclick="ownerClearBulkOffer()">
+                  <i class="fa-solid fa-xmark"></i> Clear
+                </button>
+              </div>
             </div>
-            <span class="origin-tag">${deliveryZones.length} Location${deliveryZones.length === 1 ? '' : 's'}</span>
           </div>
+        ` : ''}
 
-          <form onsubmit="ownerAddDeliveryZone(event)" class="form-grid">
-            <div class="form-grid two-col">
-              <div class="form-group">
-                <label class="form-label">Location / Area Name <span class="req">*</span></label>
-                <input type="text" id="zoneAddName" class="form-input" placeholder="e.g. Main Road, Tankisinuwari, Duhabi" required />
-              </div>
-              <div class="form-group">
-                <label class="form-label">Delivery Charge (Rs.) <span class="req">*</span></label>
-                <div style="display:flex; gap:6px; align-items:center;">
-                  <button type="button" id="zonePreset100" class="zone-preset-btn active" onclick="ownerSetZoneChargePreset(100)">Rs. 100</button>
-                  <button type="button" id="zonePreset150" class="zone-preset-btn" onclick="ownerSetZoneChargePreset(150)">Rs. 150</button>
-                  <input type="number" id="zoneAddCharge" class="form-input" value="100" min="0" style="padding:8px 10px;" required oninput="syncZonePresetButtons()" />
-                </div>
-              </div>
-            </div>
-
-            <div class="form-grid two-col">
-              <div class="form-group">
-                <label class="form-label">Keywords / Nearby Chowks (Optional)</label>
-                <input type="text" id="zoneAddKeywords" class="form-input" placeholder="e.g. buspark, hospital chowk, ward 4" />
-              </div>
-              <div class="form-group">
-                <label class="form-label">
-                  <span>GPS Radius (Optional)</span>
-                  <button type="button" class="toggle-link" style="font-size:0.72rem; padding:0;" onclick="ownerCaptureZoneGps()">
-                    <i class="fa-solid fa-location-crosshairs"></i> Use Current GPS
-                  </button>
-                </label>
-                <div style="display:flex; gap:6px; align-items:center;">
-                  <input type="number" id="zoneAddRadius" class="form-input" placeholder="Radius km (e.g. 1.5)" step="0.5" min="0.5" />
-                  <button type="submit" class="btn btn-primary btn-sm" style="min-height:42px; white-space:nowrap;">
-                    <i class="fa-solid fa-plus"></i> Add Location
-                  </button>
-                </div>
-                <div id="zoneGpsReadout" style="font-size:0.72rem; color:var(--open-text); display:${ownerZoneGpsLat ? 'block' : 'none'};">
-                  ${ownerZoneGpsLat ? `GPS pinned: ${ownerZoneGpsLat}, ${ownerZoneGpsLng}` : ''}
-                </div>
-              </div>
-            </div>
-          </form>
-
-          <div class="chip-row" style="padding-top:4px; border-top:1px solid var(--border);">
-            <button type="button" class="chip ${ownerZoneFilter === 'all' ? 'active' : ''}" onclick="ownerZoneFilter='all'; renderOwnerTabBody()">All (${deliveryZones.length})</button>
-            <button type="button" class="chip ${ownerZoneFilter === '100' ? 'active' : ''}" onclick="ownerZoneFilter='100'; renderOwnerTabBody()">Rs. 100 Locations (${z100Count})</button>
-            <button type="button" class="chip ${ownerZoneFilter === '150' ? 'active' : ''}" onclick="ownerZoneFilter='150'; renderOwnerTabBody()">Rs. 150 Locations (${z150Count})</button>
-            ${zCustomCount > 0 ? `<button type="button" class="chip ${ownerZoneFilter === 'custom' ? 'active' : ''}" onclick="ownerZoneFilter='custom'; renderOwnerTabBody()">Custom (${zCustomCount})</button>` : ''}
+        ${ownerShowAddDishForm ? `
+          <div class="order-card" style="margin-bottom:14px;">
+            <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:8px;"><i class="fa-solid fa-plus"></i> Add New Menu Item</h3>
+            <form onsubmit="ownerAddMenuItem(event)" class="form-grid two-col">
+              <input type="text" id="addDishName" class="form-input" placeholder="Item Name" required />
+              <input type="number" id="addDishPrice" class="form-input" placeholder="Regular Price (Rs.)" min="10" required oninput="syncAddDishOfferFromPct()" />
+              <input type="number" id="addDishOfferPct" class="form-input" placeholder="Offer % (e.g. 10 for -10%)" min="0" max="90" oninput="syncAddDishOfferFromPct()" />
+              <input type="number" id="addDishOffer" class="form-input" placeholder="Offer Price (Rs., auto or custom)" min="1" oninput="syncAddDishPctFromOffer()" />
+              <select id="addDishCat" class="form-select">
+                <option value="liquors">Liquors</option><option value="beverages">Beverages</option>
+                <option value="sweets">Cakes &amp; Sweets</option><option value="party">Party</option><option value="cigarettes">Cigarettes</option>
+                <option value="momo">Momo</option><option value="khaja">Khaja</option><option value="starter">Starter</option>
+                <option value="shitan">Shitan</option><option value="bhojan">Bhojan</option><option value="curry">Curry &amp; Gravy</option>
+                <option value="pizza">Pizza</option><option value="burger">Burger</option><option value="salad">Salad</option>
+              </select>
+              <select id="addDishVeg" class="form-select">
+                <option value="false">Non-Veg</option><option value="true">Veg</option>
+              </select>
+              <input type="text" id="addDishImg" class="form-input" style="grid-column:1/-1;" placeholder="Image URL (optional)" />
+              <input type="text" id="addDishDesc" class="form-input" style="grid-column:1/-1;" placeholder="Short description" required />
+              <button type="submit" class="btn btn-primary" style="grid-column:1/-1; min-height:44px;">Add Item to Menu</button>
+            </form>
           </div>
+        ` : ''}
 
-          <div class="zone-list-scroll">
-            ${filteredZones.length === 0
-              ? `<div class="empty-state" style="padding:18px 10px;"><i class="fa-solid fa-map-pin"></i>No specific locations added yet. Add Biratnagar areas above for Rs. 100 or Rs. 150 delivery.</div>`
-              : filteredZones.map(z => `
-                  <div class="zone-row-card ${z.is_active ? '' : 'is-paused'}">
-                    <div style="min-width:0; flex:1;">
-                      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                        <strong>${escapeHtml(z.name)}</strong>
-                        <span class="zone-charge-pill ${Number(z.charge) <= 100 ? 'short' : 'long'}">${formatRs(z.charge)}</span>
-                        ${!z.is_active ? `<span class="verify-badge pending">Paused</span>` : ''}
-                      </div>
-                      <div style="font-size:0.73rem; color:var(--text-muted); margin-top:2px;">
-                        ${z.keywords ? `Keywords: ${escapeHtml(z.keywords)}` : 'Matches location name automatically'}
-                        ${z.center_lat && z.radius_km ? ` • GPS ${z.radius_km} km` : ''}
-                      </div>
-                    </div>
-                    <div class="zone-row-actions">
-                      <button type="button" class="offer-quick-btn ${Number(z.charge) === 100 ? 'active' : ''}" onclick="ownerQuickSetZoneCharge('${z.id}', 100)">Rs. 100</button>
-                      <button type="button" class="offer-quick-btn ${Number(z.charge) === 150 ? 'active' : ''}" onclick="ownerQuickSetZoneCharge('${z.id}', 150)">Rs. 150</button>
-                      <input type="number" id="zoneFee_${z.id}" class="form-input" value="${z.charge}" min="0" style="width:74px; padding:4px 7px; font-size:0.78rem;" title="Custom Charge Rs." />
-                      <button type="button" class="btn btn-outline btn-sm" style="min-height:30px; padding:3px 9px;" onclick="ownerSaveZoneCharge('${z.id}')" title="Save Custom Amount"><i class="fa-solid fa-check"></i></button>
-                      <button type="button" class="btn btn-ghost btn-sm" style="min-height:30px; padding:3px 9px;" onclick="ownerToggleZoneActive('${z.id}', ${!z.is_active})">${z.is_active ? 'Pause' : 'Enable'}</button>
-                      <button type="button" class="btn btn-danger btn-sm" style="min-height:30px; padding:3px 9px;" onclick="ownerDeleteDeliveryZone('${z.id}', '${escapeHtml(z.name).replace(/'/g, '')}')" title="Delete Location"><i class="fa-solid fa-trash"></i></button>
-                    </div>
+        <div class="ow-menu-filter-bar">
+          <div class="self-search-wrap ow-menu-search-box">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="ownerMenuSearchInput" class="form-input" value="${escapeHtml(ownerMenuSearch)}" placeholder="Search item to edit price, set -% offer, or delete..." oninput="onOwnerMenuSearchInput(this.value)" />
+            <button type="button" id="ownerMenuSearchClear" class="v2-search-clear ${ownerMenuSearch ? '' : 'hidden'}" onclick="clearOwnerMenuSearch()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div class="chip-row" style="margin-bottom:0;">
+            <button class="chip ${!offerOnly ? 'active' : ''}" onclick="window.ownerMenuOfferFilter='all'; renderOwnerTabBody()">All (${menuItems.length})</button>
+            <button class="chip ${offerOnly ? 'active' : ''}" onclick="window.ownerMenuOfferFilter='offers'; renderOwnerTabBody()"><i class="fa-solid fa-tag"></i> Offers (${activeOffersCount})</button>
+          </div>
+        </div>
+
+        <div class="self-cat-row" style="margin-bottom:12px;">
+          ${menuCats.map(c => `
+            <button type="button" class="self-cat-pill ${ownerMenuCatFilter === c.id ? 'active' : ''}" onclick="ownerMenuCatFilter='${escapeHtml(c.id)}'; renderOwnerTabBody()">
+              ${escapeHtml(c.label)}
+            </button>
+          `).join('')}
+        </div>
+
+        <div id="ownerMenuListWrap" class="ow-list-scroll">
+          ${renderOwnerMenuItemsListHtml()}
+        </div>
+      ` : subTab === 'delivery' ? `
+        <div class="delivery-mgr-grid">
+          <!-- PART 1: SHORT RIDE & LONG RIDE BASE CHARGES -->
+          <div class="order-card delivery-mgr-card" style="margin:0;">
+            <div class="order-head">
+              <div>
+                <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-motorcycle"></i> Short Ride &amp; Long Ride Charges</h3>
+                <p class="panel-sub">Automatic distance-based delivery charge from your kitchen.</p>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="ownerSetKitchenGps()"><i class="fa-solid fa-location-crosshairs"></i> Set Kitchen GPS</button>
+            </div>
+
+            <div class="delivery-rate-summary">
+              <div class="delivery-rate-pill short">
+                <span>Short Ride (≤ ${storeSettings.short_ride_km ?? 3} km)</span>
+                <strong>${formatRs(storeSettings.short_delivery_fee ?? 100)}</strong>
+              </div>
+              <div class="delivery-rate-pill long">
+                <span>Long Ride (&gt; ${storeSettings.short_ride_km ?? 3} km)</span>
+                <strong>${formatRs(storeSettings.long_delivery_fee ?? 150)}</strong>
+              </div>
+            </div>
+
+            <form onsubmit="updateDeliverySettings(event)" class="form-grid">
+              <div class="form-grid two-col">
+                <div class="form-group">
+                  <label class="form-label">Short Ride Charge (Rs.)</label>
+                  <input type="number" id="setShortFee" class="form-input" value="${storeSettings.short_delivery_fee ?? 100}" min="0" required />
+                  <div class="preset-btn-row">
+                    ${[80, 100, 120].map(v => `<button type="button" class="offer-quick-btn ${Number(storeSettings.short_delivery_fee ?? 100) === v ? 'active' : ''}" onclick="ownerSetRidePreset('setShortFee', ${v})">Rs. ${v}</button>`).join('')}
                   </div>
-                `).join('')
-            }
-          </div>
-        </div>
-      </div>
-
-      <div class="order-card" style="margin-bottom:14px;">
-        <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-percent"></i> Quick Bulk Category Offer</h3>
-        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end;">
-          <div class="form-group" style="flex:1; min-width:150px;">
-            <label class="form-label">Category</label>
-            <select id="bulkOfferCat" class="form-select">
-              <option value="all">All Menu Items</option>
-              <option value="liquors">Liquors</option><option value="beverages">Beverages</option>
-              <option value="sweets">Cakes &amp; Sweets</option><option value="party">Party</option><option value="cigarettes">Cigarettes</option>
-              <option value="momo">Momo</option><option value="khaja">Khaja</option><option value="starter">Starter</option>
-              <option value="shitan">Shitan</option><option value="bhojan">Bhojan</option><option value="curry">Curry &amp; Gravy</option>
-              <option value="pizza">Pizza</option><option value="burger">Burger</option><option value="salad">Salad</option>
-            </select>
-          </div>
-          <div class="form-group" style="width:130px;">
-            <label class="form-label">Discount (%)</label>
-            <input type="number" id="bulkOfferPct" class="form-input" placeholder="e.g. 10" min="1" max="80" value="10" />
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" style="min-height:42px;" onclick="ownerApplyBulkOffer()">
-            <i class="fa-solid fa-tag"></i> Apply -% Offer
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" style="min-height:42px;" onclick="ownerClearBulkOffer()">
-            <i class="fa-solid fa-xmark"></i> Clear Offers
-          </button>
-        </div>
-      </div>
-
-      <div class="order-card" style="margin-bottom:14px;">
-        <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-plus"></i> Add New Menu Item</h3>
-        <form onsubmit="ownerAddMenuItem(event)" class="form-grid two-col">
-          <input type="text" id="addDishName" class="form-input" placeholder="Item Name" required />
-          <input type="number" id="addDishPrice" class="form-input" placeholder="Regular Price (Rs.)" min="10" required oninput="syncAddDishOfferFromPct()" />
-          <input type="number" id="addDishOfferPct" class="form-input" placeholder="Offer % (e.g. 10 for -10%)" min="0" max="90" oninput="syncAddDishOfferFromPct()" />
-          <input type="number" id="addDishOffer" class="form-input" placeholder="Offer Price (Rs., auto or custom)" min="1" oninput="syncAddDishPctFromOffer()" />
-          <select id="addDishCat" class="form-select">
-            <option value="liquors">Liquors</option><option value="beverages">Beverages</option>
-            <option value="sweets">Cakes &amp; Sweets</option><option value="party">Party</option><option value="cigarettes">Cigarettes</option>
-            <option value="momo">Momo</option><option value="khaja">Khaja</option><option value="starter">Starter</option>
-            <option value="shitan">Shitan</option><option value="bhojan">Bhojan</option><option value="curry">Curry &amp; Gravy</option>
-            <option value="pizza">Pizza</option><option value="burger">Burger</option><option value="salad">Salad</option>
-          </select>
-          <select id="addDishVeg" class="form-select">
-            <option value="false">Non-Veg</option><option value="true">Veg</option>
-          </select>
-          <input type="text" id="addDishImg" class="form-input" style="grid-column:1/-1;" placeholder="Image URL (optional)" />
-          <input type="text" id="addDishDesc" class="form-input" style="grid-column:1/-1;" placeholder="Short description" required />
-          <button type="submit" class="btn btn-primary" style="grid-column:1/-1;">Add Item to Menu</button>
-        </form>
-      </div>
-
-      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:12px;">
-        <div class="search-wrap" style="flex:1; min-width:220px; max-width:380px;">
-          <i class="fa-solid fa-magnifying-glass"></i>
-          <input type="text" value="${escapeHtml(ownerMenuSearch)}" placeholder="Search item to edit price, set -% offer, or delete..." oninput="ownerMenuSearch=this.value; renderOwnerTabBody()" />
-        </div>
-        <div class="chip-row">
-          <button class="chip ${!offerOnly ? 'active' : ''}" onclick="window.ownerMenuOfferFilter='all'; renderOwnerTabBody()">All (${menuItems.length})</button>
-          <button class="chip ${offerOnly ? 'active' : ''}" onclick="window.ownerMenuOfferFilter='offers'; renderOwnerTabBody()"><i class="fa-solid fa-tag"></i> Active Offers (${activeOffersCount})</button>
-        </div>
-      </div>
-
-      <div style="display:flex; flex-direction:column; gap:10px; max-height:560px; overflow-y:auto;">
-        ${list.length === 0
-          ? `<div class="empty-state"><i class="fa-solid fa-tag"></i>No items match this filter.</div>`
-          : list.map(m => {
-              const pct = getOfferPercent(m);
-              const eff = getEffectivePrice(m);
-              return `
-                <div class="owner-menu-item ${pct > 0 ? 'has-offer' : ''}">
-                  <div class="owner-menu-top">
-                    <div style="display:flex; align-items:center; gap:10px; min-width:200px; flex:1;">
-                      <img src="${escapeHtml(resolveMenuImage(m))}" alt="" style="width:44px; height:44px; border-radius:8px; object-fit:cover; border:1px solid var(--border);" />
-                      <div>
-                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                          <strong>${escapeHtml(m.name)}</strong>
-                          ${pct > 0 ? `<span class="offer-pill">-${pct}% OFF</span>` : ''}
-                        </div>
-                        <div style="font-size:0.75rem; color:var(--text-muted);">
-                          ${escapeHtml(m.category)} • ${m.is_veg ? 'Veg' : 'Non-Veg'} • Live Price:
-                          <strong style="color:var(--crimson);">${formatRs(eff)}</strong>
-                          ${pct > 0 ? `<span class="price-old">${formatRs(m.price)}</span>` : ''}
-                        </div>
-                      </div>
-                    </div>
-                    <div style="display:flex; gap:6px; align-items:center;">
-                      <button class="btn btn-sm ${m.available ? 'btn-success' : 'btn-outline'}" onclick="toggleDishAvailability('${m.id}', ${!m.available})">${m.available ? 'In Stock' : 'Sold Out'}</button>
-                      <button class="btn btn-danger btn-sm" onclick="ownerDeleteMenuItem('${m.id}', '${escapeHtml(m.name).replace(/'/g, '')}')" title="Delete Item"><i class="fa-solid fa-trash"></i></button>
-                    </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Long Ride Charge (Rs.)</label>
+                  <input type="number" id="setLongFee" class="form-input" value="${storeSettings.long_delivery_fee ?? 150}" min="0" required />
+                  <div class="preset-btn-row">
+                    ${[150, 180, 200].map(v => `<button type="button" class="offer-quick-btn ${Number(storeSettings.long_delivery_fee ?? 150) === v ? 'active' : ''}" onclick="ownerSetRidePreset('setLongFee', ${v})">Rs. ${v}</button>`).join('')}
                   </div>
+                </div>
+              </div>
+              <div class="form-grid two-col">
+                <div class="form-group">
+                  <label class="form-label">Short Ride Max Distance (km)</label>
+                  <input type="number" id="setShortKm" class="form-input" value="${storeSettings.short_ride_km ?? 3}" step="0.5" min="0.5" required />
+                </div>
+                <div class="form-group" style="justify-content:flex-end;">
+                  <button type="submit" class="btn btn-primary btn-block"><i class="fa-solid fa-floppy-disk"></i> Save Ride Charges</button>
+                </div>
+              </div>
+            </form>
+          </div>
 
-                  <div class="owner-offer-controls">
-                    <div class="owner-field-mini">
-                      <label>Regular (Rs.)</label>
-                      <input type="number" id="mpPrice_${m.id}" class="form-input" style="width:92px; padding:6px 8px; font-size:0.82rem;" value="${m.price}" min="1" oninput="ownerSyncItemOfferFromPct('${m.id}')" />
-                    </div>
-                    <div class="owner-field-mini">
-                      <label>Offer (%)</label>
-                      <input type="number" id="mpPct_${m.id}" class="form-input" style="width:78px; padding:6px 8px; font-size:0.82rem;" value="${pct > 0 ? pct : ''}" min="0" max="90" placeholder="-10%" oninput="ownerSyncItemOfferFromPct('${m.id}')" />
-                    </div>
-                    <div class="owner-field-mini">
-                      <label>Offer Price (Rs.)</label>
-                      <input type="number" id="mpOffer_${m.id}" class="form-input" style="width:98px; padding:6px 8px; font-size:0.82rem;" value="${m.offer_price || ''}" min="1" placeholder="No offer" oninput="ownerSyncItemPctFromOffer('${m.id}')" />
-                    </div>
-                    <button class="btn btn-primary btn-sm" style="min-height:36px;" onclick="ownerUpdateItemPriceOffer('${m.id}')">
-                      <i class="fa-solid fa-check"></i> Save
+          <!-- PART 2: SPECIFIC LOCATION CHARGES (Rs. 100 / Rs. 150 ZONES) -->
+          <div class="order-card delivery-mgr-card" style="margin:0;">
+            <div class="order-head">
+              <div>
+                <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-map-location-dot"></i> Specific Location Delivery Charges</h3>
+                <p class="panel-sub">Assign fixed Rs. 100, Rs. 150, or custom charges to specific areas/chowks.</p>
+              </div>
+              <span class="origin-tag">${deliveryZones.length} Location${deliveryZones.length === 1 ? '' : 's'}</span>
+            </div>
+
+            <form onsubmit="ownerAddDeliveryZone(event)" class="form-grid">
+              <div class="form-grid two-col">
+                <div class="form-group">
+                  <label class="form-label">Location / Area Name <span class="req">*</span></label>
+                  <input type="text" id="zoneAddName" class="form-input" placeholder="e.g. Main Road, Tankisinuwari, Duhabi" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Delivery Charge (Rs.) <span class="req">*</span></label>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <button type="button" id="zonePreset100" class="zone-preset-btn active" onclick="ownerSetZoneChargePreset(100)">Rs. 100</button>
+                    <button type="button" id="zonePreset150" class="zone-preset-btn" onclick="ownerSetZoneChargePreset(150)">Rs. 150</button>
+                    <input type="number" id="zoneAddCharge" class="form-input" value="100" min="0" style="padding:8px 10px; min-width:74px;" required oninput="syncZonePresetButtons()" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-grid two-col">
+                <div class="form-group">
+                  <label class="form-label">Keywords / Nearby Chowks (Optional)</label>
+                  <input type="text" id="zoneAddKeywords" class="form-input" placeholder="e.g. buspark, hospital chowk, ward 4" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">
+                    <span>GPS Radius (Optional)</span>
+                    <button type="button" class="toggle-link" style="font-size:0.72rem; padding:0;" onclick="ownerCaptureZoneGps()">
+                      <i class="fa-solid fa-location-crosshairs"></i> Use Current GPS
                     </button>
-
-                    <div class="offer-quick-row" style="margin-left:auto;">
-                      ${[5, 10, 15, 20, 25].map(p => `
-                        <button type="button" class="offer-quick-btn ${pct === p ? 'active' : ''}" onclick="ownerQuickSetItemPct('${m.id}', ${p})">-${p}%</button>
-                      `).join('')}
-                      ${pct > 0 ? `<button type="button" class="offer-quick-btn clear-btn" onclick="ownerQuickSetItemPct('${m.id}', 0)">Clear</button>` : ''}
-                    </div>
+                  </label>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <input type="number" id="zoneAddRadius" class="form-input" placeholder="Radius km (e.g. 1.5)" step="0.5" min="0.5" />
+                    <button type="submit" class="btn btn-primary btn-sm" style="min-height:42px; white-space:nowrap;">
+                      <i class="fa-solid fa-plus"></i> Add
+                    </button>
+                  </div>
+                  <div id="zoneGpsReadout" style="font-size:0.72rem; color:var(--open-text); display:${ownerZoneGpsLat ? 'block' : 'none'};">
+                    ${ownerZoneGpsLat ? `GPS pinned: ${ownerZoneGpsLat}, ${ownerZoneGpsLng}` : ''}
                   </div>
                 </div>
-              `;
-            }).join('')
-        }
-      </div>
+              </div>
+            </form>
+
+            <div class="chip-row" style="padding-top:4px; border-top:1px solid var(--border);">
+              <button type="button" class="chip ${ownerZoneFilter === 'all' ? 'active' : ''}" onclick="ownerZoneFilter='all'; renderOwnerTabBody()">All (${deliveryZones.length})</button>
+              <button type="button" class="chip ${ownerZoneFilter === '100' ? 'active' : ''}" onclick="ownerZoneFilter='100'; renderOwnerTabBody()">Rs. 100 (${z100Count})</button>
+              <button type="button" class="chip ${ownerZoneFilter === '150' ? 'active' : ''}" onclick="ownerZoneFilter='150'; renderOwnerTabBody()">Rs. 150 (${z150Count})</button>
+              ${zCustomCount > 0 ? `<button type="button" class="chip ${ownerZoneFilter === 'custom' ? 'active' : ''}" onclick="ownerZoneFilter='custom'; renderOwnerTabBody()">Custom (${zCustomCount})</button>` : ''}
+            </div>
+
+            <div class="zone-list-scroll">
+              ${filteredZones.length === 0
+                ? `<div class="empty-state" style="padding:18px 10px;"><i class="fa-solid fa-map-pin"></i>No specific locations added yet. Add Biratnagar areas above for Rs. 100 or Rs. 150 delivery.</div>`
+                : filteredZones.map(z => `
+                    <div class="zone-row-card ${z.is_active ? '' : 'is-paused'}">
+                      <div style="min-width:0; flex:1;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                          <strong>${escapeHtml(z.name)}</strong>
+                          <span class="zone-charge-pill ${Number(z.charge) <= 100 ? 'short' : 'long'}">${formatRs(z.charge)}</span>
+                          ${!z.is_active ? `<span class="verify-badge pending">Paused</span>` : ''}
+                        </div>
+                        <div style="font-size:0.73rem; color:var(--text-muted); margin-top:2px;">
+                          ${z.keywords ? `Keywords: ${escapeHtml(z.keywords)}` : 'Matches location name automatically'}
+                          ${z.center_lat && z.radius_km ? ` • GPS ${z.radius_km} km` : ''}
+                        </div>
+                      </div>
+                      <div class="zone-row-actions">
+                        <button type="button" class="offer-quick-btn ${Number(z.charge) === 100 ? 'active' : ''}" onclick="ownerQuickSetZoneCharge('${z.id}', 100)">Rs. 100</button>
+                        <button type="button" class="offer-quick-btn ${Number(z.charge) === 150 ? 'active' : ''}" onclick="ownerQuickSetZoneCharge('${z.id}', 150)">Rs. 150</button>
+                        <input type="number" id="zoneFee_${z.id}" class="form-input" value="${z.charge}" min="0" style="width:74px; padding:4px 7px; font-size:0.78rem; min-height:34px;" title="Custom Charge Rs." />
+                        <button type="button" class="btn btn-outline btn-sm" style="min-height:34px; padding:3px 9px;" onclick="ownerSaveZoneCharge('${z.id}')" title="Save Custom Amount"><i class="fa-solid fa-check"></i></button>
+                        <button type="button" class="btn btn-ghost btn-sm" style="min-height:34px; padding:3px 9px;" onclick="ownerToggleZoneActive('${z.id}', ${!z.is_active})">${z.is_active ? 'Pause' : 'Enable'}</button>
+                        <button type="button" class="btn btn-danger btn-sm" style="min-height:34px; padding:3px 9px;" onclick="ownerDeleteDeliveryZone('${z.id}', '${escapeHtml(z.name).replace(/'/g, '')}')" title="Delete Location"><i class="fa-solid fa-trash"></i></button>
+                      </div>
+                    </div>
+                  `).join('')
+              }
+            </div>
+          </div>
+        </div>
+      ` : `
+        <div class="order-card" style="margin-bottom:14px;">
+          <div class="order-head">
+            <div>
+              <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-mobile-screen-button"></i> Customer Storefront Layout (1st View vs 2nd View)</h3>
+              <p class="panel-sub">Switch live between the Classic storefront and the Modern App view with banner slideshow.</p>
+            </div>
+            <span class="pay-verify-pill verified"><i class="fa-solid fa-circle-check"></i> ${activeUiMode === 'v2' ? '2nd View Active' : '1st View Active'}</span>
+          </div>
+          <div class="ui-mode-grid">
+            <button type="button" class="ui-mode-card ${activeUiMode === 'v1' ? 'active' : ''}" onclick="changeCustomerUiMode('v1')">
+              <div class="ui-mode-top">
+                <strong><i class="fa-solid fa-store"></i> 1st View — Classic Storefront</strong>
+                <span class="ui-mode-badge">${activeUiMode === 'v1' ? 'Active' : 'Select'}</span>
+              </div>
+              <p>Original Khante Pinte view with hero status card, delivery info strip, and category tabs.</p>
+            </button>
+            <button type="button" class="ui-mode-card ${activeUiMode === 'v2' ? 'active' : ''}" onclick="changeCustomerUiMode('v2')">
+              <div class="ui-mode-top">
+                <strong><i class="fa-solid fa-wand-magic-sparkles"></i> 2nd View — Modern App UI</strong>
+                <span class="ui-mode-badge">${activeUiMode === 'v2' ? 'Active' : 'Select'}</span>
+              </div>
+              <p>App greeting header, search bar, Offer / Top Menu / Liquors banner slideshow &amp; "What's on your mind?" visual grid.</p>
+            </button>
+          </div>
+        </div>
+
+        <div class="order-card" style="margin-bottom:0;">
+          <div class="order-head">
+            <div>
+              <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-regular fa-snowflake"></i> Christmas Winter Theme (Customer UI)</h3>
+              <p class="panel-sub">Turn on snowfall, Winter Arc header UI, and Santa holding the WhatsApp button in customer view.</p>
+            </div>
+            <span class="pay-verify-pill ${winterOn ? 'verified' : ''}"><i class="fa-regular fa-snowflake"></i> ${winterOn ? 'Winter Theme ON' : 'OFF'}</span>
+          </div>
+          <div class="ui-mode-grid">
+            <button type="button" class="ui-mode-card ${!winterOn ? 'active' : ''}" onclick="changeChristmasTheme(false)">
+              <div class="ui-mode-top">
+                <strong><i class="fa-regular fa-circle"></i> Standard Theme (OFF)</strong>
+                <span class="ui-mode-badge">${!winterOn ? 'Active' : 'Turn Off'}</span>
+              </div>
+              <p>Clean year-round Khante Pinte storefront without snowfall or seasonal overlays.</p>
+            </button>
+            <button type="button" class="ui-mode-card ${winterOn ? 'active' : ''}" onclick="changeChristmasTheme(true)">
+              <div class="ui-mode-top">
+                <strong><i class="fa-regular fa-snowflake"></i> Christmas Winter Theme (ON)</strong>
+                <span class="ui-mode-badge">${winterOn ? 'Active' : 'Turn On'}</span>
+              </div>
+              <p>Smooth snowfall animation, Winter Arc header strip, and Santa holding the WhatsApp shortcut.</p>
+            </button>
+          </div>
+        </div>
+      `}
     `;
   }
 
@@ -3778,7 +3956,16 @@ function _renderOwnerTabBodyCore() {
         </div>
         <div>
           <div class="self-order-head">
-            <label class="form-label" style="margin:0;">Select Items (<span id="ownerSelfCountLabel">${selCount}</span> selected · Total: <strong id="ownerSelfTotalLabel" style="color:var(--crimson);">${formatRs(subtotal)}</strong>)</label>
+            <label class="form-label" style="margin:0; gap:6px; flex-wrap:wrap;">
+              <span>Select Items</span>
+              <span id="ownerSelfMenuLoadedChip" class="rp-count-chip">${ownerMenuLoading ? 'Loading...' : `${menuItems.length} items`}</span>
+            </label>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:0.8rem; font-weight:700; color:var(--text-secondary);">
+                <span id="ownerSelfCountLabel">${selCount}</span> selected · <strong id="ownerSelfTotalLabel" style="color:var(--crimson); font-variant-numeric:tabular-nums;">${formatRs(subtotal)}</strong>
+              </span>
+              <button type="button" id="ownerSelfClearBtn" class="btn btn-ghost btn-sm ${selCount > 0 ? '' : 'hidden'}" style="padding:4px 9px; font-size:0.74rem; min-height:30px;" onclick="ownerSelfCart={}; renderOwnerTabBody()">Clear</button>
+            </div>
           </div>
           <div class="self-order-toolbar">
             <div class="self-search-wrap">
@@ -3872,7 +4059,9 @@ function _renderOwnerTabBodyCore() {
             <input type="date" id="ownerSelfCreditDue" class="form-input" value="${new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)}" />
           </div>
         </div>
-        <button type="submit" id="ownerSelfSubmitBtn" class="btn btn-primary btn-block">Place Customer Order (${formatRs(subtotal)})</button>
+        <div class="rp-submit-bar ow-submit-bar">
+          <button type="submit" id="ownerSelfSubmitBtn" class="btn btn-primary rp-submit-btn">Place Customer Order (${formatRs(subtotal)})</button>
+        </div>
       </form>
     `;
   }
@@ -5060,6 +5249,20 @@ function getOwnerSelfCategories() {
 }
 
 function renderOwnerSelfMenuCardsHtml() {
+  if (ownerMenuLoading && menuItems.length === 0) {
+    return `<div class="empty-state" style="grid-column:1/-1; padding:22px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading live menu items...</div>`;
+  }
+  if (menuItems.length === 0) {
+    return `
+      <div class="empty-state" style="grid-column:1/-1; padding:20px;">
+        <i class="fa-solid fa-utensils"></i>
+        <div>${ownerMenuError ? escapeHtml(ownerMenuError) : 'No menu items loaded yet.'}</div>
+        <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="loadOwnerMenuItems(true)">
+          <i class="fa-solid fa-rotate"></i> Reload Menu
+        </button>
+      </div>
+    `;
+  }
   const q = (ownerSelfSearch || '').trim().toLowerCase();
   const filtered = menuItems.filter(m => {
     if (ownerSelfCategory !== 'all' && String(m.category || '').toLowerCase() !== ownerSelfCategory) return false;
@@ -5072,17 +5275,38 @@ function renderOwnerSelfMenuCardsHtml() {
   return filtered.map(m => {
     const qty = ownerSelfCart[m.id] || 0;
     const eff = getEffectivePrice(m);
+    const pct = getOfferPercent(m);
     const catLabel = KP_SELF_ORDER_CAT_META.find(c => c.id === String(m.category || '').toLowerCase())?.label || m.category || '';
     return `
-      <div class="mini-item ${qty > 0 ? 'is-selected' : ''}" id="ownerSelfCard_${m.id}">
-        <div style="font-size:0.82rem; min-width:0;">
-          <strong>${escapeHtml(m.name)}</strong>
-          <div style="font-size:0.72rem; color:var(--crimson); font-weight:700;">${formatRs(eff)}${eff < m.price ? ` <span class="price-old">${formatRs(m.price)}</span>` : ''}${catLabel ? ` <span style="color:var(--text-muted); font-weight:500;">· ${escapeHtml(catLabel)}</span>` : ''}</div>
+      <div class="mini-item kp-self-item ${qty > 0 ? 'is-selected' : ''} ${m.available === false ? 'is-soldout' : ''}" id="ownerSelfCard_${m.id}">
+        <div class="kp-self-item-left">
+          <img class="kp-self-thumb" src="${escapeHtml(resolveMenuImage(m))}" alt="" loading="lazy" />
+          <div class="kp-self-item-info">
+            <div class="kp-self-item-title-row">
+              <span class="kp-veg-dot ${m.is_veg ? 'veg' : 'nonveg'}" title="${m.is_veg ? 'Veg' : 'Non-Veg'}"></span>
+              <strong class="kp-self-item-name">${escapeHtml(m.name)}</strong>
+              ${m.available === false ? `<span class="verify-badge pending" style="font-size:0.6rem; padding:1px 5px;">Sold Out</span>` : ''}
+            </div>
+            <div class="kp-self-item-meta">
+              <span class="kp-self-price">${formatRs(eff)}</span>
+              ${eff < m.price ? `<span class="price-old">${formatRs(m.price)}</span>` : ''}
+              ${pct > 0 ? `<span class="offer-pill" style="font-size:0.62rem; padding:1px 5px;">-${pct}%</span>` : ''}
+              ${catLabel ? `<span class="kp-self-cat-tag">${escapeHtml(catLabel)}</span>` : ''}
+            </div>
+          </div>
         </div>
-        <div class="qty-control">
-          <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${m.id}', -1)"><i class="fa-solid fa-minus"></i></button>
-          <span class="qty-val" id="ownerSelfQty_${m.id}">${qty}</span>
-          <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${m.id}', 1)"><i class="fa-solid fa-plus"></i></button>
+        <div class="kp-self-ctrl" id="ownerSelfCtrl_${m.id}">
+          ${qty > 0 ? `
+            <div class="qty-control">
+              <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${m.id}', -1)" aria-label="Decrease quantity"><i class="fa-solid fa-minus"></i></button>
+              <span class="qty-val" id="ownerSelfQty_${m.id}">${qty}</span>
+              <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${m.id}', 1)" aria-label="Increase quantity"><i class="fa-solid fa-plus"></i></button>
+            </div>
+          ` : `
+            <button type="button" class="kp-self-add-btn" onclick="updateOwnerSelfCart('${m.id}', 1)" aria-label="Add ${escapeHtml(m.name)}">
+              <i class="fa-solid fa-plus"></i> Add
+            </button>
+          `}
         </div>
       </div>
     `;
@@ -5150,10 +5374,32 @@ function updateOwnerSelfCart(itemId, delta) {
   const next = Math.max(0, (ownerSelfCart[itemId] || 0) + delta);
   if (next <= 0) delete ownerSelfCart[itemId];
   else ownerSelfCart[itemId] = next;
-  const qEl = document.getElementById(`ownerSelfQty_${itemId}`);
-  if (qEl) qEl.textContent = next;
+
+  const ctrlEl = document.getElementById(`ownerSelfCtrl_${itemId}`);
+  if (ctrlEl) {
+    if (next > 0) {
+      ctrlEl.innerHTML = `
+        <div class="qty-control">
+          <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${itemId}', -1)" aria-label="Decrease quantity"><i class="fa-solid fa-minus"></i></button>
+          <span class="qty-val" id="ownerSelfQty_${itemId}">${next}</span>
+          <button type="button" class="qty-btn" onclick="updateOwnerSelfCart('${itemId}', 1)" aria-label="Increase quantity"><i class="fa-solid fa-plus"></i></button>
+        </div>
+      `;
+    } else {
+      ctrlEl.innerHTML = `
+        <button type="button" class="kp-self-add-btn" onclick="updateOwnerSelfCart('${itemId}', 1)" aria-label="Add item">
+          <i class="fa-solid fa-plus"></i> Add
+        </button>
+      `;
+    }
+  }
   const cardEl = document.getElementById(`ownerSelfCard_${itemId}`);
   if (cardEl) cardEl.classList.toggle('is-selected', next > 0);
+  const clearBtn = document.getElementById('ownerSelfClearBtn');
+  if (clearBtn) {
+    const selCount = Object.values(ownerSelfCart).reduce((s, q) => s + Number(q || 0), 0);
+    clearBtn.classList.toggle('hidden', selCount <= 0);
+  }
   refreshOwnerSelfTotalUI();
 }
 

@@ -15905,3 +15905,900 @@ body.customer-app-body .kp-note-chips .chip {
   padding: 5px 11px;
   min-height: 30px;
 }
+
+/* ==========================================================================
+   10. OWNER & RIDER PORTALS — PROFESSIONAL MOBILE-FIRST RESPONSIVE POLISH
+   Scoped strictly to body.owner-app-body & body.rider-app-body
+   ========================================================================== */
+body.owner-app-body,
+body.rider-app-body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.owner-app-body .kb-workspace,
+body.owner-app-body .kb-main,
+body.owner-app-body .kb-body,
+body.rider-app-body .rp-shell,
+body.rider-app-body .rp-content {
+  min-width: 0;
+}
+
+/* Clean, Never-Overflowing Portal Header on Mobile & Desktop */
+body.owner-app-body .rp-header-inner,
+body.rider-app-body .rp-header-inner {
+  gap: 8px;
+  min-width: 0;
+}
+
+body.owner-app-body .brand,
+body.rider-app-body .brand {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+body.owner-app-body .brand-meta,
+body.rider-app-body .brand-meta {
+  min-width: 0;
+  overflow: hidden;
+}
+
+body.owner-app-body .brand-title,
+body.rider-app-body .brand-title,
+body.owner-app-body .brand-sub,
+body.rider-app-body .brand-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.owner-app-body .rp-header-right,
+body.rider-app-body .rp-header-right {
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+@media (max-width: 480px) {
+  body.owner-app-body .brand-sub,
+  body.rider-app-body .brand-sub {
+    display: none;
+  }
+
+  body.owner-app-body .brand-logo,
+  body.rider-app-body .brand-logo {
+    width: 34px;
+    height: 34px;
+  }
+
+  body.owner-app-body .brand-title,
+  body.rider-app-body .brand-title {
+    font-size: 0.96rem;
+  }
+
+  body.owner-app-body .theme-toggle-btn,
+  body.rider-app-body .theme-toggle-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+  }
+
+  body.owner-app-body .kb-user-pill {
+    padding: 3px 9px 3px 4px;
+    gap: 6px;
+    max-width: 118px;
+  }
+
+  body.owner-app-body .kb-user-name {
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body.rider-app-body .rp-duty-pill {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.74rem;
+  }
+}
+
+/* Crisp Bottom Navigation with Active Top Accent Bar */
+body.owner-app-body .rp-bottom-nav,
+body.rider-app-body .rp-bottom-nav {
+  background-color: var(--surface);
+  border-top: 1px solid var(--border);
+  z-index: 70;
+}
+
+body.owner-app-body .rp-bottom-nav .bnav-btn,
+body.rider-app-body .rp-bottom-nav .bnav-btn {
+  position: relative;
+  min-height: 54px;
+  transition: color 0.14s ease;
+}
+
+body.owner-app-body .rp-bottom-nav .bnav-btn.active::before,
+body.rider-app-body .rp-bottom-nav .bnav-btn.active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 22%;
+  right: 22%;
+  height: 2.5px;
+  border-radius: 0 0 99px 99px;
+  background-color: var(--crimson);
+}
+
+@media (max-width: 959px) {
+  body.owner-app-body .owner-workspace-container {
+    padding-top: 10px !important;
+    padding-bottom: calc(var(--bottom-nav-h) + var(--safe-bottom) + 26px) !important;
+  }
+
+  body.rider-app-body .rp-main-wrap {
+    padding-top: 10px;
+    padding-bottom: calc(var(--bottom-nav-h) + var(--safe-bottom) + 26px);
+  }
+}
+
+/* ==========================================================================
+   OWNER & RIDER SHARED SELF-ORDER MENU CARDS (Thumbnails, Veg Dot, + Add)
+   ========================================================================== */
+.kp-self-item {
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.kp-self-item.is-soldout {
+  opacity: 0.65;
+}
+
+.kp-self-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.kp-self-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background-color: var(--surface-2);
+  flex-shrink: 0;
+}
+
+.kp-self-item-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.kp-self-item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kp-self-item-name {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--cream);
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.kp-veg-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.kp-veg-dot.veg {
+  background-color: #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.18);
+}
+
+.kp-veg-dot.nonveg {
+  background-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+}
+
+.kp-self-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.kp-self-price {
+  color: var(--crimson);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-self-cat-tag {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.kp-self-ctrl {
+  flex-shrink: 0;
+}
+
+.kp-self-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  min-width: 72px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1.4px solid var(--crimson);
+  background-color: var(--surface);
+  color: var(--crimson);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+
+.kp-self-add-btn:hover {
+  background-color: var(--crimson-soft);
+}
+
+.kp-self-add-btn:active {
+  transform: scale(0.96);
+}
+
+html[data-theme="dark"] .kp-self-add-btn {
+  border-color: #e57b7d;
+  color: #e57b7d;
+}
+
+body.owner-app-body .mini-menu-grid,
+body.rider-app-body .mini-menu-grid {
+  max-height: 50vh;
+  min-height: 140px;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding-right: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (min-width: 640px) {
+  body.owner-app-body .mini-menu-grid,
+  body.rider-app-body .mini-menu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 410px;
+  }
+}
+
+@media (min-width: 1280px) {
+  body.owner-app-body .mini-menu-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+body.owner-app-body .mini-item .qty-btn,
+body.rider-app-body .mini-item .qty-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+body.owner-app-body .mini-item .qty-val,
+body.rider-app-body .mini-item .qty-val {
+  min-width: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rider Self Order Header Row */
+.rp-self-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rp-self-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rp-self-summary-text {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+/* Sticky Mobile Submit Dock (Owner & Rider Self Order) */
+@media (max-width: 959px) {
+  .rp-submit-bar,
+  .ow-submit-bar {
+    position: sticky;
+    bottom: calc(var(--bottom-nav-h) + var(--safe-bottom) + 8px);
+    z-index: 25;
+    padding: 8px 0 2px;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, var(--bg) 32%);
+  }
+
+  body.owner-app-body .ow-submit-bar {
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, var(--surface) 32%);
+  }
+}
+
+/* ==========================================================================
+   OWNER PORTAL — MOBILE RESPONSIVE LAYOUT, MENU MANAGER & CARDS
+   ========================================================================== */
+body.owner-app-body .kb-mobile-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+
+body.owner-app-body .kb-mobile-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+body.owner-app-body .kb-mobile-tabs .tab-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 38px;
+  padding: 6px 13px;
+  border-radius: 99px;
+  font-size: 0.79rem;
+  font-weight: 700;
+  scroll-snap-align: center;
+}
+
+@media (max-width: 767px) {
+  body.owner-app-body .kb-topbar {
+    padding: 12px 13px;
+    gap: 10px;
+    border-radius: 14px;
+  }
+
+  body.owner-app-body .kb-page-title {
+    font-size: 1.02rem;
+  }
+
+  body.owner-app-body .kb-page-sub {
+    font-size: 0.74rem;
+    line-height: 1.35;
+  }
+
+  body.owner-app-body .kb-quick-controls {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+
+  body.owner-app-body .kb-quick-controls::-webkit-scrollbar {
+    display: none;
+  }
+
+  body.owner-app-body .kb-quick-controls > * {
+    flex-shrink: 0;
+    min-height: 36px !important;
+    font-size: 0.76rem !important;
+  }
+
+  body.owner-app-body .kb-kpi-row {
+    gap: 8px;
+  }
+
+  body.owner-app-body .kb-kpi-card {
+    padding: 10px 12px;
+    border-radius: 12px;
+    min-width: 0;
+  }
+
+  body.owner-app-body .kb-kpi-val {
+    font-size: 1.05rem;
+  }
+
+  body.owner-app-body .kb-body {
+    padding: 13px 12px;
+    border-radius: 14px;
+  }
+
+  body.owner-app-body .kb-fin-grid {
+    gap: 8px;
+  }
+
+  body.owner-app-body .kb-fin-card {
+    padding: 10px 11px;
+    min-width: 0;
+  }
+
+  body.owner-app-body .kb-fin-val {
+    font-size: 1.04rem;
+  }
+
+  body.owner-app-body .ow-riders-top .kb-fin-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  body.owner-app-body .ow-riders-top .kb-fin-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  /* Orders Toolbar & Cards on Mobile */
+  body.owner-app-body .ow-orders-toolbar {
+    gap: 8px;
+  }
+
+  body.owner-app-body .ow-search-box {
+    min-width: 100%;
+  }
+
+  body.owner-app-body .ow-orders-toolbar > .btn {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+
+  body.owner-app-body .ow-order-card {
+    padding: 12px;
+  }
+
+  body.owner-app-body .ow-order-card .order-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+  }
+
+  body.owner-app-body .ow-order-card .order-head > div:last-child {
+    justify-content: flex-start;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+  }
+
+  body.owner-app-body .ow-order-card .order-head .btn,
+  body.owner-app-body .ow-order-card .order-head .btn-confirm-paid {
+    min-height: 36px;
+    padding: 5px 10px;
+    font-size: 0.77rem;
+  }
+
+  body.owner-app-body .ow-order-card .meta-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  body.owner-app-body .ow-order-controls {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  body.owner-app-body .ow-ctrl-sel {
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* Rider Cards in Owner Portal on Mobile */
+  body.owner-app-body .ow-rider-card .order-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  body.owner-app-body .ow-rider-card .order-head > div:last-child {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px !important;
+  }
+
+  body.owner-app-body .ow-rider-card .order-head > div:last-child .btn {
+    min-height: 38px;
+    justify-content: center;
+  }
+}
+
+/* Owner Menu Manager Sub-Tabs, Action Bar & Responsive Item Editor */
+.ow-menu-subtabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ow-menu-subtabs .seg-tab {
+  min-height: 40px;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+
+.ow-menu-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.ow-menu-summary-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ow-menu-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.ow-menu-action-btns .btn {
+  min-height: 38px;
+}
+
+.ow-bulk-offer-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.ow-bulk-offer-btns {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (min-width: 680px) {
+  .ow-bulk-offer-grid {
+    grid-template-columns: 1.4fr 0.7fr auto;
+    align-items: end;
+  }
+}
+
+.ow-menu-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.ow-menu-search-box,
+.ow-inv-search {
+  flex: 1;
+  min-width: 220px;
+}
+
+@media (max-width: 640px) {
+  .ow-menu-action-btns {
+    width: 100%;
+  }
+
+  .ow-menu-action-btns .btn:not(:last-child) {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .ow-menu-search-box,
+  .ow-inv-search {
+    min-width: 100%;
+  }
+
+  .ow-menu-subtabs .seg-tab {
+    font-size: 0.75rem;
+    gap: 4px;
+    padding: 6px 5px;
+  }
+}
+
+.ow-list-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (min-width: 960px) {
+  .ow-list-scroll {
+    max-height: 66vh;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+}
+
+.ow-menu-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ow-menu-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background-color: var(--surface-2);
+  flex-shrink: 0;
+}
+
+.ow-menu-name {
+  font-size: 0.9rem;
+  color: var(--cream);
+  line-height: 1.25;
+}
+
+.ow-menu-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.ow-menu-head-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ow-menu-head-actions .btn {
+  min-height: 36px;
+}
+
+.ow-mini-input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 0.84rem;
+  min-height: 38px;
+}
+
+.ow-menu-save-btn {
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+/* Responsive Menu & Inventory Price Controls Grid */
+body.owner-app-body .owner-offer-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+body.owner-app-body .owner-offer-controls .ow-menu-save-btn {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 40px;
+  justify-content: center;
+}
+
+body.owner-app-body .owner-offer-controls .offer-quick-row {
+  grid-column: 1 / -1;
+  margin-left: 0 !important;
+  gap: 6px;
+}
+
+body.owner-app-body .owner-offer-controls .offer-quick-btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+}
+
+body.owner-app-body .owner-inv-controls {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+body.owner-app-body .owner-inv-controls .ow-menu-save-btn {
+  grid-column: auto;
+  min-height: 38px;
+}
+
+@media (min-width: 768px) {
+  body.owner-app-body .owner-offer-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  body.owner-app-body .owner-offer-controls .owner-field-mini {
+    width: 92px;
+  }
+
+  body.owner-app-body .owner-offer-controls .ow-menu-save-btn {
+    width: auto;
+    min-height: 38px;
+  }
+
+  body.owner-app-body .owner-offer-controls .offer-quick-row {
+    margin-left: auto !important;
+  }
+}
+
+@media (max-width: 520px) {
+  body.owner-app-body .owner-menu-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  body.owner-app-body .ow-menu-head-actions {
+    width: 100%;
+  }
+
+  body.owner-app-body .ow-menu-head-actions .btn:first-child {
+    flex: 1;
+    justify-content: center;
+  }
+
+  body.owner-app-body .zone-row-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  body.owner-app-body .zone-row-actions {
+    width: 100%;
+  }
+
+  body.owner-app-body .zone-list-scroll {
+    max-height: none;
+  }
+}
+
+/* ==========================================================================
+   RIDER PORTAL — MOBILE RESPONSIVE POLISH (360px–430px PHONES & TABLETS)
+   ========================================================================== */
+@media (max-width: 520px) {
+  body.rider-app-body .rp-sec-bar,
+  body.owner-app-body .rp-sec-bar {
+    gap: 8px;
+  }
+
+  body.rider-app-body .rp-seg-switch,
+  body.owner-app-body .rp-seg-switch {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  body.rider-app-body .rp-seg-btn,
+  body.owner-app-body .rp-seg-btn {
+    min-height: 36px;
+    padding: 6px 8px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  body.rider-app-body .rp-hero-card {
+    padding: 13px;
+    border-radius: 15px;
+    gap: 10px;
+  }
+
+  body.rider-app-body .rp-payable-strip {
+    padding: 12px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  body.rider-app-body .rp-payable-val {
+    font-size: 1.24rem;
+  }
+
+  body.rider-app-body .rp-stat-row {
+    gap: 7px;
+  }
+
+  body.rider-app-body .rp-stat-tile {
+    padding: 8px 9px;
+  }
+
+  body.rider-app-body .rp-stat-tile strong {
+    font-size: 0.94rem;
+  }
+
+  body.rider-app-body .rp-parcel-card {
+    padding: 13px;
+    border-radius: 14px;
+    gap: 10px;
+  }
+
+  body.rider-app-body .rp-primary-cta {
+    min-height: 46px;
+    font-size: 0.9rem;
+  }
+
+  body.rider-app-body .rp-quick-btn {
+    min-height: 42px;
+    font-size: 0.8rem;
+  }
+
+  body.rider-app-body .rp-fee-chip {
+    min-height: 46px;
+    padding: 7px 6px;
+    font-size: 0.74rem;
+  }
+
+  body.rider-app-body .rp-profile-header {
+    align-items: flex-start;
+  }
+
+  body.rider-app-body .rp-profile-header > .btn {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+}
+
+/* Crisp Horizontal Scroll Chips on Mobile for Both Portals */
+@media (max-width: 767px) {
+  body.owner-app-body .chip-row,
+  body.rider-app-body .chip-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 3px;
+  }
+
+  body.owner-app-body .chip-row::-webkit-scrollbar,
+  body.rider-app-body .chip-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  body.owner-app-body .chip-row .chip,
+  body.rider-app-body .chip-row .chip {
+    flex-shrink: 0;
+    white-space: nowrap;
+    min-height: 34px;
+  }
+
+  /* Clean Mobile Bottom-Sheet Modals for Owner & Rider */
+  body.owner-app-body .modal-sheet,
+  body.rider-app-body .modal-sheet {
+    max-height: 90dvh;
+    border-radius: 18px 18px 0 0;
+    padding: 14px 16px calc(22px + var(--safe-bottom));
+  }
+}

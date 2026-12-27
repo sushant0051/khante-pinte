@@ -21,6 +21,8 @@ let riderSelfCategory = 'all';
 let riderSelfDeliveryFeeVal = 0;
 let riderSelfPayVal = 'cod';
 let riderMenuLoaded = false;
+let riderMenuLoading = false;
+let riderMenuError = '';
 let riderRtTimers = {};
 let riderAuthMode = 'password'; // 'password' | 'otp'
 let pendingRiderOtpEmail = '';
@@ -322,9 +324,9 @@ async function manualRefreshRiderData() {
   const btn = document.getElementById('riderRefreshBtn');
   if (btn) btn.classList.add('is-spinning');
   try {
-    await loadRiderData();
+    await loadRiderData(true);
     renderRiderPortal();
-    showToast('Parcels and earnings synced.', 'success');
+    showToast('Parcels, menu & earnings synced.', 'success');
   } catch (err) {
     showToast(err.message || 'Could not refresh right now.', 'error');
   } finally {
@@ -400,8 +402,66 @@ async function refreshRiderOrdersOnly(detectNew = false) {
   }
 }
 
+async function loadRiderMenuItems(force = false) {
+  if (riderMenuLoading && !force) return menuItems;
+  if (riderMenuLoaded && menuItems.length > 0 && !force) return menuItems;
+  riderMenuLoading = true;
+  riderMenuError = '';
+  if (riderTab === 'self_order') {
+    const grid = document.getElementById('riderSelfMenuGrid');
+    if (grid && menuItems.length === 0) grid.innerHTML = renderRiderSelfMenuCardsHtml();
+  }
+  try {
+    let res = await sb
+      .from('menu_items')
+      .select('id, name, category, price, offer_price, description, available, sort_order, image_url, is_veg')
+      .eq('available', true)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: false });
+
+    if (res.error) {
+      res = await sb
+        .from('menu_items')
+        .select('*')
+        .eq('available', true);
+    }
+    if (res.error) throw res.error;
+
+    menuItems = Array.isArray(res.data) ? res.data : [];
+    riderMenuLoaded = true;
+    riderMenuError = '';
+  } catch (err) {
+    riderMenuError = err?.message || 'Could not load menu right now.';
+  } finally {
+    riderMenuLoading = false;
+    if (riderTab === 'self_order') {
+      refreshRiderSelfMenuUI();
+    }
+  }
+  return menuItems;
+}
+
+function refreshRiderSelfMenuUI() {
+  const catRow = document.getElementById('riderSelfCatRow');
+  if (catRow) {
+    const selfCats = getRiderSelfCategories();
+    catRow.innerHTML = selfCats.map(c => `
+      <button type="button" class="self-cat-pill ${riderSelfCategory === c.id ? 'active' : ''}" data-self-cat="${escapeHtml(c.id)}" onclick="setRiderSelfCategory('${escapeHtml(c.id)}')">
+        ${escapeHtml(c.label)}
+      </button>
+    `).join('');
+  }
+  const grid = document.getElementById('riderSelfMenuGrid');
+  if (grid) grid.innerHTML = renderRiderSelfMenuCardsHtml();
+  const countChip = document.getElementById('riderSelfMenuLoadedChip');
+  if (countChip) {
+    countChip.textContent = riderMenuLoading ? 'Loading...' : `${menuItems.length} items`;
+  }
+}
+
 async function loadRiderData(forceMenu = false) {
   if (!riderProfile) return;
+  const needMenu = forceMenu || !riderMenuLoaded || menuItems.length === 0;
   const queries = [
     sb.from('orders').select('*').eq('rider_id', riderProfile.id).order('created_at', { ascending: false }).limit(150),
     sb.from('riders').select('*').eq('id', riderProfile.id).maybeSingle(),
@@ -409,13 +469,12 @@ async function loadRiderData(forceMenu = false) {
     sb.from('store_settings').select('rider_credit_due_days').eq('id', 1).maybeSingle(),
     sb.from('credit_parties').select('id, full_name, phone, address, credit_limit').eq('is_active', true).order('full_name', { ascending: true })
   ];
-  const needMenu = forceMenu || !riderMenuLoaded;
   if (needMenu) {
-    queries.push(sb.from('menu_items').select('id, name, category, price, offer_price, offer_percent, description, available, sort_order').eq('available', true).order('sort_order', { ascending: true }));
+    queries.push(loadRiderMenuItems(forceMenu));
   }
 
   const results = await Promise.all(queries);
-  const [ordRes, rRes, payRes, cfgRes, cpRes, menuRes] = results;
+  const [ordRes, rRes, payRes, cfgRes, cpRes] = results;
 
   if (ordRes?.data) {
     assignedOrders = ordRes.data;
@@ -426,10 +485,6 @@ async function loadRiderData(forceMenu = false) {
   if (payRes?.data) riderPayouts = payRes.data;
   if (cfgRes?.data?.rider_credit_due_days) riderCreditDueDays = Math.max(1, Number(cfgRes.data.rider_credit_due_days));
   if (cpRes?.data) approvedCreditParties = cpRes.data;
-  if (needMenu && menuRes?.data) {
-    menuItems = menuRes.data;
-    riderMenuLoaded = true;
-  }
 }
 
 let riderRealtimeSubscribed = false;
@@ -467,6 +522,11 @@ function setupRiderRealtime() {
       }
       await loadRiderData(false);
       renderRiderPortal();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => {
+      scheduleRiderDebounced('menu', async () => {
+        await loadRiderMenuItems(true);
+      }, 350);
     })
     .subscribe();
 
@@ -866,6 +926,9 @@ function renderRiderPortal() {
 
 function setRiderTab(tab) {
   riderTab = tab;
+  if (tab === 'self_order' && (!riderMenuLoaded || menuItems.length === 0)) {
+    loadRiderMenuItems(true);
+  }
   renderRiderPortal();
   try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
 }
@@ -1087,13 +1150,16 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
 
       <form onsubmit="submitRiderSelfOrder(event)" class="rp-list-stack">
         <div class="rp-card-box">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-            <span class="rp-form-section-title" style="padding:0;"><i class="fa-solid fa-utensils"></i> 1. Select Items</span>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <span style="font-size:0.78rem; font-weight:700; color:var(--text-secondary);">
+          <div class="rp-self-head-row">
+            <span class="rp-form-section-title" style="padding:0;">
+              <i class="fa-solid fa-utensils"></i> 1. Select Items
+              <span id="riderSelfMenuLoadedChip" class="rp-count-chip">${riderMenuLoading ? 'Loading...' : `${menuItems.length} items`}</span>
+            </span>
+            <div class="rp-self-head-meta">
+              <span class="rp-self-summary-text">
                 <span id="riderSelfCountLabel">${selCount}</span> selected · <strong id="riderSelfTotalLabel" style="color:var(--crimson); font-variant-numeric:tabular-nums;">${formatRs(grandTotal)}</strong>
               </span>
-              ${selCount > 0 ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px; font-size:0.72rem;" onclick="riderSelfCart={}; renderRiderPortal()">Clear</button>` : ''}
+              <button type="button" id="riderSelfClearBtn" class="btn btn-ghost btn-sm ${selCount > 0 ? '' : 'hidden'}" style="padding:4px 9px; font-size:0.74rem; min-height:30px;" onclick="riderSelfCart={}; renderRiderPortal()">Clear</button>
             </div>
           </div>
 
@@ -1509,6 +1575,20 @@ function getRiderSelfCategories() {
 }
 
 function renderRiderSelfMenuCardsHtml() {
+  if (riderMenuLoading && menuItems.length === 0) {
+    return `<div class="empty-state" style="grid-column:1/-1; padding:22px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading live menu items...</div>`;
+  }
+  if (menuItems.length === 0) {
+    return `
+      <div class="empty-state" style="grid-column:1/-1; padding:20px;">
+        <i class="fa-solid fa-utensils"></i>
+        <div>${riderMenuError ? escapeHtml(riderMenuError) : 'Menu items could not be loaded yet.'}</div>
+        <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="loadRiderMenuItems(true)">
+          <i class="fa-solid fa-rotate"></i> Reload Menu
+        </button>
+      </div>
+    `;
+  }
   const q = (riderSelfSearch || '').trim().toLowerCase();
   const filtered = menuItems.filter(m => {
     if (riderSelfCategory !== 'all' && String(m.category || '').toLowerCase() !== riderSelfCategory) return false;
@@ -1521,19 +1601,37 @@ function renderRiderSelfMenuCardsHtml() {
   return filtered.map(m => {
     const qty = riderSelfCart[m.id] || 0;
     const eff = getEffectivePrice(m);
+    const pct = getOfferPercent(m);
     const catLabel = KP_RIDER_CAT_META.find(c => c.id === String(m.category || '').toLowerCase())?.label || m.category || '';
     return `
-      <div class="mini-item ${qty > 0 ? 'is-selected' : ''}" id="riderSelfCard_${m.id}">
-        <div style="font-size:0.84rem; min-width:0;">
-          <strong style="display:block; line-height:1.25;">${escapeHtml(m.name)}</strong>
-          <div style="font-size:0.74rem; color:var(--crimson); font-weight:700; margin-top:2px; font-variant-numeric:tabular-nums;">
-            ${formatRs(eff)}${eff < m.price ? ` <span class="price-old">${formatRs(m.price)}</span>` : ''}${catLabel ? ` <span style="color:var(--text-muted); font-weight:500;">· ${escapeHtml(catLabel)}</span>` : ''}
+      <div class="mini-item kp-self-item ${qty > 0 ? 'is-selected' : ''}" id="riderSelfCard_${m.id}">
+        <div class="kp-self-item-left">
+          <img class="kp-self-thumb" src="${escapeHtml(resolveMenuImage(m))}" alt="" loading="lazy" />
+          <div class="kp-self-item-info">
+            <div class="kp-self-item-title-row">
+              <span class="kp-veg-dot ${m.is_veg ? 'veg' : 'nonveg'}" title="${m.is_veg ? 'Veg' : 'Non-Veg'}"></span>
+              <strong class="kp-self-item-name">${escapeHtml(m.name)}</strong>
+            </div>
+            <div class="kp-self-item-meta">
+              <span class="kp-self-price">${formatRs(eff)}</span>
+              ${eff < m.price ? `<span class="price-old">${formatRs(m.price)}</span>` : ''}
+              ${pct > 0 ? `<span class="offer-pill" style="font-size:0.62rem; padding:1px 5px;">-${pct}%</span>` : ''}
+              ${catLabel ? `<span class="kp-self-cat-tag">${escapeHtml(catLabel)}</span>` : ''}
+            </div>
           </div>
         </div>
-        <div class="qty-control">
-          <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${m.id}', -1)" aria-label="Decrease quantity"><i class="fa-solid fa-minus"></i></button>
-          <span class="qty-val" id="riderSelfQty_${m.id}">${qty}</span>
-          <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${m.id}', 1)" aria-label="Increase quantity"><i class="fa-solid fa-plus"></i></button>
+        <div class="kp-self-ctrl" id="riderSelfCtrl_${m.id}">
+          ${qty > 0 ? `
+            <div class="qty-control">
+              <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${m.id}', -1)" aria-label="Decrease quantity"><i class="fa-solid fa-minus"></i></button>
+              <span class="qty-val" id="riderSelfQty_${m.id}">${qty}</span>
+              <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${m.id}', 1)" aria-label="Increase quantity"><i class="fa-solid fa-plus"></i></button>
+            </div>
+          ` : `
+            <button type="button" class="kp-self-add-btn" onclick="updateRiderSelfCart('${m.id}', 1)" aria-label="Add ${escapeHtml(m.name)}">
+              <i class="fa-solid fa-plus"></i> Add
+            </button>
+          `}
         </div>
       </div>
     `;
@@ -1644,10 +1742,31 @@ function updateRiderSelfCart(itemId, delta) {
   if (next <= 0) delete riderSelfCart[itemId];
   else riderSelfCart[itemId] = next;
 
-  const qEl = document.getElementById(`riderSelfQty_${itemId}`);
-  if (qEl) qEl.textContent = next;
+  const ctrlEl = document.getElementById(`riderSelfCtrl_${itemId}`);
+  if (ctrlEl) {
+    if (next > 0) {
+      ctrlEl.innerHTML = `
+        <div class="qty-control">
+          <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${itemId}', -1)" aria-label="Decrease quantity"><i class="fa-solid fa-minus"></i></button>
+          <span class="qty-val" id="riderSelfQty_${itemId}">${next}</span>
+          <button type="button" class="qty-btn" onclick="updateRiderSelfCart('${itemId}', 1)" aria-label="Increase quantity"><i class="fa-solid fa-plus"></i></button>
+        </div>
+      `;
+    } else {
+      ctrlEl.innerHTML = `
+        <button type="button" class="kp-self-add-btn" onclick="updateRiderSelfCart('${itemId}', 1)" aria-label="Add item">
+          <i class="fa-solid fa-plus"></i> Add
+        </button>
+      `;
+    }
+  }
   const cardEl = document.getElementById(`riderSelfCard_${itemId}`);
   if (cardEl) cardEl.classList.toggle('is-selected', next > 0);
+  const clearBtn = document.getElementById('riderSelfClearBtn');
+  if (clearBtn) {
+    const selCount = Object.values(riderSelfCart).reduce((s, q) => s + Number(q || 0), 0);
+    clearBtn.classList.toggle('hidden', selCount <= 0);
+  }
   refreshRiderSelfTotalUI();
 }
 
