@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#f7f4f0" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#12100f" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Khante Pinte" />
@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://edxvoeukhxcnrqqbfmaw.supabase.co" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" />
   <script>
@@ -234,6 +234,14 @@
             <span><img src="assets/payments/fonepay.png" alt="Fonepay" class="pay-logo-sm" /> Fonepay</span>
             <span><i class="fa-solid fa-money-bill-wave" style="color:var(--crimson);"></i> Cash</span>
           </div>
+          <div class="da-drawer-credit">
+            <img src="assets/brand/digital-astitva-light.png" alt="Digital Astitva" class="da-drawer-logo da-logo-light" />
+            <img src="assets/brand/digital-astitva-dark.jpg" alt="Digital Astitva" class="da-drawer-logo da-logo-dark" />
+            <div class="da-drawer-copy">
+              <span class="da-drawer-eyebrow">Crafted &amp; Powered by</span>
+              <strong>Digital Astitva</strong>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -323,7 +331,7 @@
 
       <div class="hero-wrap">
         <div class="hero-card">
-          <div>
+          <div class="hero-main-col">
             <div class="hero-status-bar">
               <div id="heroStatusBadge" class="status-badge">
                 <span id="heroStatusDot" class="status-dot"></span>
@@ -340,16 +348,16 @@
               </div>
             </div>
 
-            <p class="hero-text" style="margin-top: 8px;">
-              Fresh momo, grill, biryani &amp; chilled drinks delivered across Biratnagar.
+            <p class="hero-text">
+              Fresh momo, sekuwa, biryani &amp; chilled drinks delivered across Biratnagar every night.
             </p>
 
             <div class="hero-actions">
-              <button class="btn btn-primary" onclick="document.getElementById('menuCatalog').scrollIntoView({behavior:'smooth'})">
+              <button class="btn btn-primary hero-cta-main" onclick="document.getElementById('menuCatalog').scrollIntoView({behavior:'smooth'})">
                 <i class="fa-solid fa-utensils"></i> Order Now
               </button>
               <button class="btn btn-outline" onclick="switchCustomerView('track')">
-                <i class="fa-solid fa-location-dot"></i> Track
+                <i class="fa-solid fa-location-dot"></i> Track Order
               </button>
               <button id="heroAuthBtn" class="btn btn-ghost" onclick="openAuthModal(false)">
                 <i class="fa-regular fa-user"></i> Sign In
@@ -486,60 +494,90 @@
 
   </main>
 
-  <!-- FLOATING CART BAR (Figma First Checkout Card: Item Label + Stepper + NRS Subtotal + Cart →) -->
+  <!-- FLOATING CART BAR (Clean Minimal Card: Item + Outlined Stepper | NRS Total + Checkout) -->
   <div id="floatingCartBar" class="floating-cart hidden" aria-label="Cart Summary">
-    <div id="floatCartItemLabel" class="fc-item-label"></div>
-    <div class="fc-stepper-row">
-      <button type="button" class="fc-qty-box" onclick="event.stopPropagation(); adjustFloatingCartQty(-1)" aria-label="Decrease quantity">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
-      <span id="floatCartCount" class="fc-qty-num">0</span>
-      <button type="button" class="fc-qty-box" onclick="event.stopPropagation(); adjustFloatingCartQty(1)" aria-label="Increase quantity">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
+    <div class="fc-top-compact-row">
+      <div id="floatCartItemLabel" class="fc-item-label"></div>
+      <div class="fc-stepper-row">
+        <button type="button" id="floatCartDecBtn" class="fc-qty-box" onclick="event.stopPropagation(); adjustFloatingCartQty(-1)" aria-label="Decrease quantity">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <span id="floatCartCount" class="fc-qty-num">0</span>
+        <button type="button" class="fc-qty-box" onclick="event.stopPropagation(); adjustFloatingCartQty(1)" aria-label="Increase quantity">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+      </div>
     </div>
     <div class="fc-divider"></div>
-    <div class="fc-bottom-row" onclick="openCartModal()" role="button" tabindex="0" aria-label="Open Cart">
-      <strong id="floatCartTotal" class="floating-cart-total">NRS. 0</strong>
-      <span class="fc-cart-link">
-        <span>Cart</span>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="12" x2="20" y2="12"/><polyline points="14 6 20 12 14 18"/></svg>
+    <div class="fc-bottom-row" onclick="openCartModal()" role="button" tabindex="0" aria-label="Open Cart and Checkout">
+      <div class="fc-total-col">
+        <span class="fc-total-caption">Subtotal</span>
+        <strong id="floatCartTotal" class="floating-cart-total">NRS. 0</strong>
+      </div>
+      <span class="fc-checkout-pill">
+        <span>Checkout</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg>
       </span>
     </div>
   </div>
 
-  <!-- FOOTER (Customer Links Only, Font Awesome Icons) -->
+  <!-- FOOTER (Clean Editorial Store Bar + Crafted & Powered by Digital Astitva — No Quick Links) -->
   <footer class="site-footer">
-    <div class="container footer-inner">
-      <div class="footer-brand-row">
-        <div class="brand-logo" style="width:40px; height:40px;">
-          <img src="assets/logo.jpg" alt="Khante Pinte" />
-        </div>
-        <div>
-          <strong style="font-family:var(--font-display); letter-spacing:-0.01em; font-size:1rem;">Khante Pinte · Biratnagar</strong>
-          <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;"><i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> Biratnagar, Morang, Nepal • 9:00 PM – 4:00 AM NPT</div>
-          <div class="footer-contact-row">
-            <a href="tel:9822551213" class="footer-contact-pill"><i class="fa-solid fa-phone" style="color:var(--crimson);"></i> 9822551213</a>
-            <a href="tel:9849073408" class="footer-contact-pill"><i class="fa-solid fa-phone" style="color:var(--crimson);"></i> 9849073408</a>
-            <a href="https://wa.me/9779804364438" target="_blank" rel="noopener" class="footer-contact-pill"><i class="fa-brands fa-whatsapp" style="color:var(--open-text);"></i> WhatsApp</a>
+    <div class="container">
+      <div class="footer-store-bar">
+        <div class="footer-brand-row">
+          <div class="brand-logo footer-brand-logo">
+            <img src="assets/logo.jpg" alt="Khante Pinte" />
+          </div>
+          <div class="footer-brand-info">
+            <strong class="footer-brand-name">Khante <span>Pinte</span></strong>
+            <div class="footer-brand-meta">
+              <i class="fa-solid fa-location-dot"></i> Biratnagar, Morang, Nepal · <i class="fa-regular fa-clock"></i> 9:00 PM – 4:00 AM NPT
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="footer-links">
-        <button class="footer-link" onclick="switchCustomerView('menu')">
-          <i class="fa-solid fa-utensils"></i> Menu
-        </button>
-        <button class="footer-link" onclick="switchCustomerView('track')">
-          <i class="fa-solid fa-location-dot"></i> Track Order
-        </button>
-        <button class="footer-link" onclick="openCartModal()">
-          <i class="fa-solid fa-bag-shopping"></i> Cart
-        </button>
-        <button id="footerAuthLink" class="footer-link" onclick="handleAccountNav()">
-          <i id="footerAuthIcon" class="fa-solid fa-right-to-bracket"></i>
-          <span id="footerAuthText">Login / Sign Up</span>
-        </button>
+        <div class="footer-contact-inline">
+          <a href="tel:9822551213" class="footer-inline-link"><i class="fa-solid fa-phone"></i> 9822551213</a>
+          <a href="tel:9849073408" class="footer-inline-link"><i class="fa-solid fa-phone"></i> 9849073408</a>
+          <a href="https://wa.me/9779804364438" target="_blank" rel="noopener" class="footer-inline-link footer-wa-link"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="da-footer-showcase">
+      <div class="container da-footer-inner">
+        <div class="da-eyebrow-rule" aria-label="Crafted and Powered by">
+          <span class="da-rule-line" aria-hidden="true"></span>
+          <span class="da-eyebrow-label">CRAFTED &amp; POWERED BY</span>
+          <span class="da-rule-line" aria-hidden="true"></span>
+        </div>
+
+        <div class="da-brand-lockup">
+          <img src="assets/brand/digital-astitva-light.png" alt="Digital Astitva" class="da-showcase-logo da-logo-light" />
+          <img src="assets/brand/digital-astitva-dark.jpg" alt="Digital Astitva" class="da-showcase-logo da-logo-dark" />
+          <div class="da-wordmark-block">
+            <span class="da-wordmark">DIGITAL ASTITVA</span>
+            <span class="da-submark">Web Engineering &amp; Digital Systems</span>
+          </div>
+        </div>
+
+        <p class="da-statement">
+          Every order, every rider dispatch, and every late-night delivery at <strong>Khante Pinte</strong> runs on the custom ordering &amp; management platform engineered by <strong>Digital Astitva</strong>.
+        </p>
+
+        <div class="da-footer-divider" aria-hidden="true"></div>
+
+        <div class="da-footer-colophon">
+          <div class="da-colophon-dev">
+            <i class="fa-solid fa-code"></i> Developed by Digital Astitva
+          </div>
+          <div class="da-colophon-meta">
+            <span><i class="fa-solid fa-motorcycle"></i> Late-night food &amp; drinks delivery in Biratnagar, Nepal</span>
+            <span class="da-colophon-dot" aria-hidden="true">·</span>
+            <span><i class="fa-regular fa-clock"></i> 9:00 PM – 4:00 AM NPT</span>
+          </div>
+        </div>
       </div>
     </div>
   </footer>
@@ -637,61 +675,54 @@
             </div>
           </div>
 
-          <!-- DELIVERY LOCATION PICKER -->
-          <div class="form-group" style="margin-bottom:12px;">
-            <label class="form-label">
+          <!-- DELIVERY LOCATION (Clean flat field matching other inputs; opens separate map picker) -->
+          <div class="form-group kp-deliv-field-group" style="margin-bottom:14px;">
+            <label class="form-label" for="coLocationSearchPreview">
               <span>Delivery Location <span class="req">*</span></span>
-              <button type="button" class="btn btn-primary btn-sm" style="min-height:30px; padding:4px 11px; font-size:0.74rem;" onclick="useRealGpsCheckout()">
+              <button type="button" class="kp-quiet-gps-link" onclick="openLocationMapWithGps()">
                 <i class="fa-solid fa-location-crosshairs"></i> Detect GPS
               </button>
             </label>
+            <div class="kp-deliv-input-wrap">
+              <input
+                type="text"
+                id="coLocationSearchPreview"
+                class="form-input kp-deliv-main-input"
+                placeholder="Search your area, chowk or street..."
+                autocomplete="off"
+                readonly
+                onclick="openLocationMapFromSearch()"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); openLocationMapFromSearch();}"
+              />
+              <span class="kp-deliv-input-trail" aria-hidden="true">
+                <i id="coDeliveryLocTrailIcon" class="fa-solid fa-magnifying-glass"></i>
+              </span>
+            </div>
+            <div id="coSavedAddrChips" class="chip-row hidden" style="margin-top:8px;"></div>
+            <div id="coDeliveryZoneChips" class="zone-chips-wrap hidden" style="margin-top:8px;"></div>
+          </div>
 
-            <div id="coSavedAddrChips" class="chip-row hidden" style="margin-bottom:8px;"></div>
-            <div id="coDeliveryZoneChips" class="zone-chips-wrap hidden"></div>
-
-            <div class="location-box">
-              <div class="geo-search-row">
-                <input type="text" id="coGeoSearch" class="form-input" placeholder="Search area or street..." onkeydown="if(event.key==='Enter'){event.preventDefault(); searchCheckoutAddress();}" />
-                <button type="button" class="btn btn-outline btn-sm" onclick="searchCheckoutAddress()" aria-label="Search location">
-                  <i class="fa-solid fa-magnifying-glass"></i>
-                </button>
-              </div>
-              <div id="coGeoResults" class="geo-results hidden"></div>
-
-              <div class="map-shell">
-                <div id="coLeafletMap" class="leaflet-map-container"></div>
-
-                <button type="button" id="coMapStyleToggleBtn" class="map-style-toggle-btn" onclick="toggleCheckoutMapStyle()" title="Switch to Satellite View" aria-label="Switch to Satellite View">
-                  <i id="coMapStyleIcon" class="fa-solid fa-earth-asia"></i>
-                </button>
-
-                <button type="button" id="coLocateFab" class="map-locate-fab" onclick="autoDetectGpsCheckout(true)" title="Auto Detect My GPS Location" aria-label="Auto Detect My Location">
-                  <i class="fa-solid fa-location-crosshairs"></i>
-                </button>
-
-                <div id="coMapOverlay" class="map-loading-overlay hidden">
-                  <i class="fa-solid fa-location-crosshairs" style="font-size:1.6rem; color:var(--crimson);"></i>
-                  <div id="coMapOverlayTitle">Finding location...</div>
-                  <div id="coMapOverlaySub" style="font-size:0.74rem; color:var(--text-muted); max-width:260px;"></div>
-                </div>
-              </div>
-
-              <div id="coCoordReadout" style="font-size:0.74rem; color:var(--text-muted);">
-                Tap map or drag pin to adjust location.
-              </div>
-
-              <input type="text" id="coAddress" class="form-input" placeholder="Street / tole / ward" oninput="onCheckoutAddressTyped()" required />
-
-              <div>
-                <button type="button" class="toggle-link" onclick="toggleAdditionalLocation()">
-                  <i id="coAddLocIcon" class="fa-solid fa-plus-circle"></i>
-                  <span>Add landmark or note</span>
-                </button>
-                <div id="coAddLocBox" class="hidden" style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
-                  <input type="text" id="coLandmark" class="form-input" placeholder="Nearby landmark" oninput="onCheckoutAddressTyped()" />
-                  <textarea id="coLocationNote" class="form-textarea" placeholder="Floor, gate, or delivery note"></textarea>
-                </div>
-              </div>
+          <!-- Order / Cooking Note (Optional) -->
+          <div class="form-group" style="margin-bottom:14px;">
+            <label class="form-label" for="coOrderNote">
+              <span>Order Note</span>
+              <span style="font-size:0.72rem; color:var(--text-muted); font-weight:500;">Optional</span>
+            </label>
+            <input
+              type="text"
+              id="coOrderNote"
+              class="form-input"
+              maxlength="180"
+              placeholder="e.g. Make it extra spicy, less oil, no onion..."
+              oninput="syncOrderNoteChips()"
+            />
+            <div class="chip-row kp-note-chips" id="coOrderNoteChips">
+              <button type="button" class="chip" data-note="Extra spicy" onclick="toggleOrderNoteChip(this)">Extra spicy</button>
+              <button type="button" class="chip" data-note="Medium spicy" onclick="toggleOrderNoteChip(this)">Medium spicy</button>
+              <button type="button" class="chip" data-note="Less spicy" onclick="toggleOrderNoteChip(this)">Less spicy</button>
+              <button type="button" class="chip" data-note="Less oil" onclick="toggleOrderNoteChip(this)">Less oil</button>
+              <button type="button" class="chip" data-note="No onion" onclick="toggleOrderNoteChip(this)">No onion</button>
+              <button type="button" class="chip" data-note="Extra achar" onclick="toggleOrderNoteChip(this)">Extra achar</button>
             </div>
           </div>
 
@@ -743,10 +774,99 @@
             <div id="coPaymentExtra" class="pay-extra"></div>
           </div>
 
-          <button type="submit" id="coSubmitBtn" class="btn btn-primary btn-block">
-            Place Order
-          </button>
+          <div class="kp-checkout-action-row">
+            <button type="button" class="kp-btn-cancel" onclick="closeModal('cartModal')">Cancel</button>
+            <button type="submit" id="coSubmitBtn" class="btn btn-primary kp-btn-confirm">
+              Place Order
+            </button>
+          </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL 1B: SEPARATE FULL-AREA MOBILE-RESPONSIVE DELIVERY LOCATION & MAP
+       ====================================================================== -->
+  <div id="locationMapModal" class="modal-backdrop kp-loc-map-backdrop" onclick="if(event.target===this) closeLocationMapModal()">
+    <div class="kp-loc-map-sheet" role="dialog" aria-modal="true" aria-label="Set Delivery Location">
+      <!-- Clean Header -->
+      <div class="kp-loc-map-header">
+        <button type="button" class="kp-loc-back-btn" onclick="closeLocationMapModal()" aria-label="Back to Cart and Checkout">
+          <i class="fa-solid fa-arrow-left"></i>
+        </button>
+        <div class="kp-loc-header-title-wrap">
+          <h3 class="kp-loc-header-title">Delivery Location</h3>
+          <span id="coMapFeeBadge" class="kp-loc-fee-text">Rs. 150</span>
+        </div>
+      </div>
+
+      <!-- Separate Search Your Area Input (Matches Other Form Inputs) -->
+      <div class="kp-loc-search-section">
+        <div class="kp-loc-search-box">
+          <input
+            type="text"
+            inputmode="search"
+            id="coGeoSearch"
+            class="kp-loc-search-input"
+            placeholder="Search your area, chowk or street..."
+            autocomplete="off"
+            enterkeyhint="search"
+            oninput="onLocationMapSearchInput(this.value)"
+            onkeydown="if(event.key==='Enter'){event.preventDefault(); searchCheckoutAddress();}"
+          />
+          <button type="button" id="coGeoSearchClearBtn" class="kp-loc-search-clear hidden" onclick="clearCheckoutGeoSearch()" aria-label="Clear search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+          <button type="button" class="kp-loc-search-go" onclick="searchCheckoutAddress()" aria-label="Search location" title="Search">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+          </button>
+        </div>
+        <div id="coGeoResults" class="geo-results kp-loc-geo-results hidden"></div>
+      </div>
+
+      <!-- Separate Clean Full-Area Map Box -->
+      <div class="kp-loc-map-stage">
+        <div id="coLeafletMap" class="leaflet-map-container kp-loc-leaflet-full"></div>
+
+        <button type="button" id="coMapStyleToggleBtn" class="map-style-toggle-btn" onclick="toggleCheckoutMapStyle()" title="Switch to Satellite View" aria-label="Switch to Satellite View">
+          <i id="coMapStyleIcon" class="fa-solid fa-earth-asia"></i>
+        </button>
+
+        <button type="button" id="coLocateFab" class="map-locate-fab kp-loc-gps-fab" onclick="autoDetectGpsCheckout(true)" title="Detect My GPS Location" aria-label="Detect My GPS Location">
+          <i class="fa-solid fa-location-crosshairs"></i>
+        </button>
+
+        <div id="coMapOverlay" class="map-loading-overlay hidden">
+          <i class="fa-solid fa-location-crosshairs" style="font-size:1.6rem; color:var(--crimson);"></i>
+          <div id="coMapOverlayTitle">Finding location...</div>
+          <div id="coMapOverlaySub" style="font-size:0.74rem; color:var(--text-muted); max-width:260px;"></div>
+        </div>
+      </div>
+
+      <!-- Simple Clean Bottom Confirmation Dock (Matched Input + Cancel / Done) -->
+      <div class="kp-loc-map-dock">
+        <div id="coCoordReadout" class="kp-loc-readout hidden"></div>
+
+        <input type="text" id="coAddress" class="form-input kp-loc-address-input" placeholder="Your street, tole or area..." oninput="onCheckoutAddressTyped()" />
+
+        <div class="kp-loc-extra-wrap">
+          <button type="button" class="toggle-link kp-loc-extra-toggle" onclick="toggleAdditionalLocation()">
+            <i id="coAddLocIcon" class="fa-solid fa-plus-circle"></i>
+            <span>Add landmark or note</span>
+          </button>
+          <div id="coAddLocBox" class="hidden kp-loc-extra-fields">
+            <input type="text" id="coLandmark" class="form-input" placeholder="Nearby landmark" oninput="onCheckoutAddressTyped()" />
+            <textarea id="coLocationNote" class="form-textarea" placeholder="Floor, gate or delivery note" rows="2"></textarea>
+          </div>
+        </div>
+
+        <div class="kp-loc-dock-actions">
+          <button type="button" class="kp-btn-cancel" onclick="closeLocationMapModal()">Cancel</button>
+          <button type="button" id="coMapDoneBtn" class="btn btn-primary kp-btn-confirm kp-loc-done-btn" onclick="confirmCheckoutLocationDone()">
+            Done
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -810,6 +930,27 @@
         <div class="kp-support-info-row">
           <span><i class="fa-solid fa-wallet"></i> Payments</span>
           <strong>eSewa · Khalti · Fonepay · Cash</strong>
+        </div>
+      </div>
+
+      <div class="da-support-credit">
+        <div class="da-eyebrow-rule da-eyebrow-sm">
+          <span class="da-rule-line" aria-hidden="true"></span>
+          <span class="da-eyebrow-label">CRAFTED &amp; POWERED BY</span>
+          <span class="da-rule-line" aria-hidden="true"></span>
+        </div>
+        <div class="da-support-lockup">
+          <img src="assets/brand/digital-astitva-dark.jpg" alt="Digital Astitva" class="da-support-logo" />
+          <div class="da-support-wordmark">
+            <strong>DIGITAL ASTITVA</strong>
+            <span>Web Engineering &amp; Digital Systems</span>
+          </div>
+        </div>
+        <p class="da-support-note">
+          Khante Pinte's ordering storefront, live tracking &amp; delivery management system is built and powered by <strong>Digital Astitva</strong>.
+        </p>
+        <div class="da-support-foot">
+          <i class="fa-solid fa-code"></i> Developed by Digital Astitva
         </div>
       </div>
     </div>

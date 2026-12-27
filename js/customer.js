@@ -1003,9 +1003,11 @@ function renderMenu() {
                 ? `<span class="closed-item-pill" title="Store is currently closed (Open 9:00 PM – 4:00 AM NPT)"><i class="fa-solid fa-lock"></i> Closed</span>`
                 : qty > 0
                   ? `<div class="qty-control">
-                       <button class="qty-btn" onclick="updateCartQty('${item.id}', -1)" aria-label="Decrease"><i class="fa-solid fa-minus"></i></button>
+                       <button class="qty-btn" onclick="updateCartQty('${item.id}', -1)" aria-label="${qty === 1 ? 'Remove' : 'Decrease'}">${qty === 1
+                         ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>'
+                         : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>'}</button>
                        <span class="qty-val">${qty}</span>
-                       <button class="qty-btn" onclick="updateCartQty('${item.id}', 1)" aria-label="Increase"><i class="fa-solid fa-plus"></i></button>
+                       <button class="qty-btn" onclick="updateCartQty('${item.id}', 1)" aria-label="Increase"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
                      </div>`
                   : `<button class="btn btn-primary btn-sm menu-add-btn" onclick="updateCartQty('${item.id}', 1)"><i class="fa-solid fa-plus"></i> Add</button>`
             }
@@ -1078,13 +1080,15 @@ function getCartTotals() {
     if (coSelectedLat !== null && coSelectedLng !== null) {
       distKm = haversineKmClient(kLat, kLng, coSelectedLat, coSelectedLng);
     }
+    const hasConfiguredZones = (deliveryZones || []).some(z => z && z.is_active !== false);
     if (matchedZone) {
       deliveryFee = Math.max(0, Math.round(Number(matchedZone.charge)));
       rideType = deliveryFee <= shortFee ? 'short' : 'long';
-    } else if (distKm !== null) {
+    } else if (!hasConfiguredZones && distKm !== null) {
       rideType = distKm <= shortKm ? 'short' : 'long';
       deliveryFee = rideType === 'short' ? shortFee : longFee;
     } else {
+      // Not near any Rs. 100 delivery area -> default always Rs. 150
       rideType = 'long';
       deliveryFee = longFee;
     }
@@ -1161,16 +1165,25 @@ function updateCartBadges() {
     if (mBadge) { mBadge.textContent = count; mBadge.classList.remove('hidden'); }
     if (floatBar) {
       floatBar.classList.remove('hidden');
-      document.getElementById('floatCartCount').textContent = count;
-      document.getElementById('floatCartTotal').textContent = `NRS. ${Math.round(subtotal).toLocaleString('en-IN')}`;
+      const countEl = document.getElementById('floatCartCount');
+      const totalEl = document.getElementById('floatCartTotal');
+      if (countEl) countEl.textContent = count;
+      if (totalEl) totalEl.textContent = `NRS. ${Math.round(subtotal).toLocaleString('en-IN')}`;
       const lblEl = document.getElementById('floatCartItemLabel');
+      const activeItem = cart.find(c => c.id === lastTouchedCartItemId) || cart[cart.length - 1];
       if (lblEl) {
-        const activeItem = cart.find(c => c.id === lastTouchedCartItemId) || cart[cart.length - 1];
         const extraTypes = Math.max(0, cart.length - 1);
-        const itemLabel = activeItem
+        lblEl.textContent = activeItem
           ? `${activeItem.name}${extraTypes > 0 ? ` + ${extraTypes} more` : ''}`
-          : '';
-        lblEl.textContent = itemLabel ? `${itemLabel} · ${count} ${count === 1 ? 'item' : 'items'}` : `${count} ${count === 1 ? 'item' : 'items'}`;
+          : `${count} ${count === 1 ? 'item' : 'items'}`;
+      }
+      const decBtn = document.getElementById('floatCartDecBtn');
+      if (decBtn) {
+        const isLastUnit = count <= 1 || (activeItem && activeItem.qty <= 1 && cart.length === 1);
+        decBtn.innerHTML = isLastUnit
+          ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>'
+          : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+        decBtn.setAttribute('aria-label', isLastUnit ? 'Remove item' : 'Decrease quantity');
       }
     }
     const headPill = document.getElementById('cartHeadCountPill');
@@ -1191,6 +1204,11 @@ function updateCartBadges() {
 
 let cartCheckoutExpanded = false;
 let cartStoreCardCollapsed = false;
+let coDeliveryDrawerOpen = false;
+let coDeliveryZonesOpen = false;
+let coGeoSearchTimer = null;
+let coGeocodeReqId = 0;
+let coGpsFallbackTimerId = null;
 
 function toggleCartStoreCard() {
   cartStoreCardCollapsed = !cartStoreCardCollapsed;
@@ -1207,23 +1225,217 @@ function proceedToCartCheckout() {
     bodyEl.classList.remove('hidden');
     bodyEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  if (coMap) setTimeout(() => coMap.invalidateSize(), 200);
+}
+
+function updateDeliveryLocationSummaryUI() {
+  const previewInp = document.getElementById('coLocationSearchPreview');
+  const trailIcon = document.getElementById('coDeliveryLocTrailIcon');
+  const feeBadge = document.getElementById('coMapFeeBadge');
+  const doneBtn = document.getElementById('coMapDoneBtn');
+
+  const addr = (document.getElementById('coAddress')?.value || '').trim();
+  const landmark = (document.getElementById('coLandmark')?.value || '').trim();
+  const hasPin = coSelectedLat !== null && coSelectedLng !== null;
+  const hasLoc = hasPin && Boolean(addr);
+
+  const { deliveryFee, tierFreeDelivery, matchedZone } = getCartTotals();
+  const feeText = tierFreeDelivery ? 'Free delivery' : formatRs(deliveryFee);
+
+  if (feeBadge) {
+    feeBadge.textContent = matchedZone
+      ? `${matchedZone.name} · ${feeText}`
+      : `Delivery ${feeText}`;
+  }
+
+  if (doneBtn) {
+    doneBtn.classList.toggle('is-ready', hasPin || Boolean(addr));
+    doneBtn.textContent = 'Done';
+  }
+
+  if (previewInp) {
+    if (hasLoc) {
+      previewInp.value = landmark ? `${addr} (${landmark})` : addr;
+      previewInp.classList.add('has-location');
+    } else if (hasPin) {
+      previewInp.value = 'Pinned on map';
+      previewInp.classList.add('has-location');
+    } else {
+      previewInp.value = '';
+      previewInp.classList.remove('has-location');
+    }
+  }
+
+  if (trailIcon) {
+    trailIcon.className = hasLoc
+      ? 'fa-solid fa-location-dot is-set'
+      : 'fa-solid fa-magnifying-glass';
+  }
+}
+
+function toggleDeliveryLocationSection() {
+  // Flat Delivery Location field is directly visible; tapping opens the separate map picker
+  openLocationMapFromSearch();
+}
+
+function openLocationMapFromSearch(initialText = '') {
+  if (document.getElementById('locationMapModal')?.classList.contains('open')) return;
+  const previewInp = document.getElementById('coLocationSearchPreview');
+  if (previewInp) previewInp.blur();
+  const existingAddr = (document.getElementById('coAddress')?.value || '').trim();
+  const seed = typeof initialText === 'string' && initialText.trim()
+    ? initialText
+    : existingAddr;
+  openLocationMapModal({ focusSearch: !existingAddr, initialQuery: seed });
+}
+
+function openLocationMapWithGps() {
+  // Open modal and start geolocation synchronously inside the tap gesture (required by iOS Safari & strict mobile browsers)
+  openLocationMapModal({ autoGps: false });
+  autoDetectGpsCheckout(true);
+}
+
+function openLocationMapModal({ focusSearch = false, autoGps = false, initialQuery = '' } = {}) {
+  openModal('locationMapModal');
+
+  const searchInp = document.getElementById('coGeoSearch');
+  const clearBtn = document.getElementById('coGeoSearchClearBtn');
+  if (searchInp && typeof initialQuery === 'string' && initialQuery.trim()) {
+    searchInp.value = initialQuery;
+    if (clearBtn) clearBtn.classList.remove('hidden');
+  } else if (searchInp && clearBtn) {
+    clearBtn.classList.toggle('hidden', !searchInp.value.trim());
+  }
+
+  const syncMapLayout = () => {
+    initCheckoutLeafletMap();
+    if (coMap) {
+      coMap.invalidateSize(false);
+      if (coSelectedLat !== null && coSelectedLng !== null) {
+        coMap.setView([coSelectedLat, coSelectedLng], 17, { animate: false });
+        if (!coMarker) {
+          coMarker = L.marker([coSelectedLat, coSelectedLng], {
+            draggable: true,
+            icon: createKpPinIcon()
+          }).addTo(coMap);
+          coMarker.on('dragend', async () => {
+            stopGpsWatch();
+            const pos = coMarker.getLatLng();
+            await setCheckoutPin(pos.lat, pos.lng, true, null);
+          });
+        } else {
+          coMarker.setLatLng([coSelectedLat, coSelectedLng]);
+        }
+      }
+    }
+  };
+
+  requestAnimationFrame(syncMapLayout);
+  setTimeout(syncMapLayout, 180);
+  setTimeout(() => { if (coMap) coMap.invalidateSize(false); }, 420);
+
+  updateDeliveryLocationSummaryUI();
+
+  if (autoGps) {
+    autoDetectGpsCheckout(true);
+  } else if (focusSearch && searchInp) {
+    setTimeout(() => {
+      searchInp.focus();
+      if (initialQuery && initialQuery.trim().length >= 2) {
+        searchCheckoutAddress();
+      }
+    }, 120);
+  }
+}
+
+function closeLocationMapModal() {
+  stopGpsWatch();
+  if (coGeoSearchTimer) {
+    clearTimeout(coGeoSearchTimer);
+    coGeoSearchTimer = null;
+  }
+  const resultsBox = document.getElementById('coGeoResults');
+  if (resultsBox) resultsBox.classList.add('hidden');
+  closeModal('locationMapModal');
+  updateDeliveryLocationSummaryUI();
+}
+
+function onLocationMapSearchInput(val) {
+  const clearBtn = document.getElementById('coGeoSearchClearBtn');
+  const trimmed = String(val || '').trim();
+  if (clearBtn) clearBtn.classList.toggle('hidden', !trimmed);
+  if (coGeoSearchTimer) clearTimeout(coGeoSearchTimer);
+  if (!trimmed) {
+    const box = document.getElementById('coGeoResults');
+    if (box) box.classList.add('hidden');
+    return;
+  }
+  if (trimmed.length >= 3) {
+    coGeoSearchTimer = setTimeout(() => {
+      searchCheckoutAddress();
+    }, 450);
+  }
+}
+
+function clearCheckoutGeoSearch() {
+  const inp = document.getElementById('coGeoSearch');
+  const clearBtn = document.getElementById('coGeoSearchClearBtn');
+  const box = document.getElementById('coGeoResults');
+  if (inp) {
+    inp.value = '';
+    inp.focus();
+  }
+  if (clearBtn) clearBtn.classList.add('hidden');
+  if (box) box.classList.add('hidden');
+}
+
+async function confirmCheckoutLocationDone() {
+  const addrEl = document.getElementById('coAddress');
+  const searchEl = document.getElementById('coGeoSearch');
+  let addr = (addrEl?.value || '').trim();
+  const searchQuery = (searchEl?.value || '').trim();
+
+  if (coSelectedLat === null || coSelectedLng === null) {
+    if (searchQuery || addr) {
+      const results = await searchAddressNepal(searchQuery || addr);
+      if (results && results.length > 0) {
+        const first = results[0];
+        const shortLabel = (first.display_name || addr || searchQuery).split(',').slice(0, 3).join(', ').trim();
+        await setCheckoutPin(Number(first.lat), Number(first.lon), false, null);
+        if (addrEl && !addrEl.value.trim()) addrEl.value = shortLabel;
+        addr = (addrEl?.value || shortLabel).trim();
+        setCheckoutGpsPill('locked', addr);
+      } else {
+        showToast('Tap your location on the map or press Detect GPS so our rider knows where to deliver.', 'error', 'Pin Your Location');
+        return;
+      }
+    } else {
+      showToast('Search your area, tap Detect GPS, or tap the map to set your delivery pin.', 'error', 'Pin Your Location');
+      return;
+    }
+  }
+
+  if (!addr) {
+    const resolved = await reverseGeocodeNepal(coSelectedLat, coSelectedLng);
+    addr = resolved || 'Biratnagar, Nepal';
+    if (addrEl) addrEl.value = addr;
+  }
+
+  updateCartSummaryOnly();
+  updateCartBadges();
+  renderCheckoutDeliveryZoneChips();
+  updateDeliveryLocationSummaryUI();
+  closeLocationMapModal();
+  showToast(`Delivery location set: ${addr}`, 'success', 'Location Confirmed');
 }
 
 function openCartModal() {
   cartStoreCardCollapsed = false;
+  coDeliveryDrawerOpen = false;
+  coDeliveryZonesOpen = false;
   renderCartModal();
+  updateDeliveryLocationSummaryUI();
   openModal('cartModal');
   if (currentUser) refreshCustomerProfileLive();
-  if (cart.length > 0) {
-    initCheckoutLeafletMap();
-    if (coSelectedLat === null || coSelectedLng === null) {
-      autoDetectGpsCheckout(false);
-    }
-    setTimeout(() => {
-      if (coMap) coMap.invalidateSize();
-    }, 260);
-  }
 }
 
 async function applyPromoCode() {
@@ -1252,6 +1464,34 @@ function removeAppliedVoucher() {
   const inp = document.getElementById('promoCodeInput');
   if (inp) inp.value = '';
   updateCartSummaryOnly();
+}
+
+function toggleOrderNoteChip(btn) {
+  const inp = document.getElementById('coOrderNote');
+  if (!inp || !btn) return;
+  const label = (btn.dataset.note || btn.textContent || '').trim();
+  if (!label) return;
+  const parts = inp.value
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const idx = parts.findIndex(p => p.toLowerCase() === label.toLowerCase());
+  if (idx >= 0) {
+    parts.splice(idx, 1);
+  } else {
+    parts.push(label);
+  }
+  inp.value = parts.join(', ');
+  syncOrderNoteChips();
+}
+
+function syncOrderNoteChips() {
+  const inp = document.getElementById('coOrderNote');
+  const val = (inp?.value || '').toLowerCase();
+  document.querySelectorAll('#coOrderNoteChips .chip').forEach(btn => {
+    const label = (btn.dataset.note || btn.textContent || '').trim().toLowerCase();
+    btn.classList.toggle('active', Boolean(label) && val.includes(label));
+  });
 }
 
 function selectRiderTip(amount, btn) {
@@ -1389,12 +1629,14 @@ function renderCartModal() {
           </div>
         </div>
         <div class="kp-cart-pill-stepper">
-          <button type="button" class="kp-cart-pill-btn" onclick="updateCartQty('${c.id}', -1)" aria-label="Decrease quantity">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <button type="button" class="kp-cart-pill-btn" onclick="updateCartQty('${c.id}', -1)" aria-label="${c.qty === 1 ? 'Remove item' : 'Decrease quantity'}">
+            ${c.qty === 1
+              ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>'
+              : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>'}
           </button>
           <span class="kp-cart-pill-val">${c.qty}</span>
           <button type="button" class="kp-cart-pill-btn" onclick="updateCartQty('${c.id}', 1)" aria-label="Increase quantity">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
         </div>
       </div>
@@ -1439,6 +1681,7 @@ function renderCartModal() {
 
   renderCheckoutSavedAddressChips();
   renderCheckoutDeliveryZoneChips();
+  updateDeliveryLocationSummaryUI();
   renderPaymentExtra();
   updateClockUI();
 }
@@ -1446,6 +1689,12 @@ function renderCartModal() {
 function onCheckoutAddressTyped() {
   updateCartSummaryOnly();
   updateCartBadges();
+  renderCheckoutDeliveryZoneChips();
+  updateDeliveryLocationSummaryUI();
+}
+
+function toggleDeliveryZonesList() {
+  coDeliveryZonesOpen = !coDeliveryZonesOpen;
   renderCheckoutDeliveryZoneChips();
 }
 
@@ -1458,14 +1707,27 @@ function renderCheckoutDeliveryZoneChips() {
     wrap.innerHTML = '';
     return;
   }
-  const { matchedZone } = getCartTotals();
+  const { matchedZone, deliveryFee, tierFreeDelivery } = getCartTotals();
+  const statusText = matchedZone
+    ? `${matchedZone.name} · ${formatRs(matchedZone.charge)}`
+    : (tierFreeDelivery ? 'Free delivery' : `Standard · ${formatRs(deliveryFee)}`);
+
   wrap.classList.remove('hidden');
   wrap.innerHTML = `
-    <div class="zone-chips-label"><i class="fa-solid fa-map-pin"></i> Delivery Areas (Tap to select)</div>
-    <div class="chip-row">
+    <button type="button" class="kp-zones-toggle-row" onclick="toggleDeliveryZonesList()" aria-expanded="${coDeliveryZonesOpen ? 'true' : 'false'}">
+      <span class="kp-zones-toggle-left">
+        <span class="kp-zones-toggle-title">Delivery Areas</span>
+        <span class="kp-zones-toggle-meta">${escapeHtml(statusText)}</span>
+      </span>
+      <span class="kp-zones-toggle-right">
+        <span>${coDeliveryZonesOpen ? 'Hide' : 'Show'}</span>
+        <i class="fa-solid fa-chevron-down ${coDeliveryZonesOpen ? 'is-open' : ''}"></i>
+      </span>
+    </button>
+    <div class="chip-row kp-zones-chip-list ${coDeliveryZonesOpen ? '' : 'hidden'}">
       ${active.map(z => `
         <button type="button" class="chip ${matchedZone?.id === z.id ? 'active' : ''}" onclick="selectCheckoutDeliveryZone('${escapeHtml(z.id)}')">
-          ${escapeHtml(z.name)} • <strong>${formatRs(z.charge)}</strong>
+          ${escapeHtml(z.name)} · <strong>${formatRs(z.charge)}</strong>
         </button>
       `).join('')}
     </div>
@@ -1482,15 +1744,29 @@ async function selectCheckoutDeliveryZone(zoneId) {
       addrEl.value = `${z.name}, Biratnagar`;
     }
   }
-  if (z.center_lat !== null && z.center_lat !== undefined && z.center_lng !== null && z.center_lng !== undefined && Number.isFinite(Number(z.center_lat)) && Number.isFinite(Number(z.center_lng))) {
-    initCheckoutLeafletMap();
-    await setCheckoutPin(Number(z.center_lat), Number(z.center_lng), false, null);
-    setCheckoutGpsPill('locked', `${z.name} (${formatRs(z.charge)})`);
+  let targetLat = (z.center_lat !== null && z.center_lat !== undefined && Number.isFinite(Number(z.center_lat))) ? Number(z.center_lat) : null;
+  let targetLng = (z.center_lng !== null && z.center_lng !== undefined && Number.isFinite(Number(z.center_lng))) ? Number(z.center_lng) : null;
+  if (targetLat === null || targetLng === null) {
+    const fb = (typeof KP_FALLBACK_ZONE_COORDS !== 'undefined') ? KP_FALLBACK_ZONE_COORDS[String(z.name || '').trim().toLowerCase()] : null;
+    if (fb) {
+      targetLat = fb.lat;
+      targetLng = fb.lng;
+    }
+  }
+  coDeliveryZonesOpen = false;
+  openLocationMapModal();
+  if (targetLat !== null && targetLng !== null) {
+    setTimeout(async () => {
+      initCheckoutLeafletMap();
+      await setCheckoutPin(targetLat, targetLng, false, null);
+      setCheckoutMapNotice('');
+      updateDeliveryLocationSummaryUI();
+    }, 140);
   }
   updateCartSummaryOnly();
   updateCartBadges();
   renderCheckoutDeliveryZoneChips();
-  showToast(`Delivery area set to ${z.name} (${formatRs(z.charge)}).`, 'success', 'Delivery Address Set');
+  updateDeliveryLocationSummaryUI();
 }
 
 function renderCheckoutSavedAddressChips() {
@@ -1522,14 +1798,20 @@ async function applySavedAddressToCheckout(idx) {
   if (lmEl && a.landmark) lmEl.value = a.landmark;
   if (noteEl && a.note) noteEl.value = a.note;
   if (Number.isFinite(Number(a.lat)) && Number.isFinite(Number(a.lng))) {
-    initCheckoutLeafletMap();
-    await setCheckoutPin(Number(a.lat), Number(a.lng), false, null);
-    setCheckoutGpsPill('locked', `${a.label}: ${a.address}`);
+    coSelectedLat = Number(Number(a.lat).toFixed(6));
+    coSelectedLng = Number(Number(a.lng).toFixed(6));
+    saveLocalJson(LAST_GPS_KEY, { lat: coSelectedLat, lng: coSelectedLng });
+    if (coMap) {
+      await setCheckoutPin(coSelectedLat, coSelectedLng, false, null);
+    }
+    showToast(`Delivery address set to "${a.label}".`, 'success', 'Delivery Address Set');
+  } else {
+    openLocationMapModal({ focusSearch: true, initialQuery: a.address || '' });
   }
   updateCartSummaryOnly();
   updateCartBadges();
   renderCheckoutDeliveryZoneChips();
-  showToast(`Delivery address set to "${a.label}".`, 'success', 'Delivery Address Set');
+  updateDeliveryLocationSummaryUI();
 }
 
 /* ==========================================================================
@@ -1681,16 +1963,35 @@ function initCheckoutLeafletMap() {
     coMap.on('click', async (e) => {
       stopGpsWatch();
       setCheckoutOverlay(false);
+      setCheckoutMapNotice('');
       await setCheckoutPin(e.latlng.lat, e.latlng.lng, true, null);
-      setCheckoutGpsPill('manual', 'Custom Pin Set (Drag to adjust)');
     });
   } else {
-    coMap.invalidateSize();
+    coMap.invalidateSize(false);
   }
 }
 
 function toggleCheckoutMapStyle() {
   setCheckoutMapStyle(coMapIsSat ? 'street' : 'sat');
+}
+
+function setCheckoutMapNotice(htmlText = '') {
+  const readout = document.getElementById('coCoordReadout');
+  if (!readout) return;
+  if (!htmlText) {
+    readout.innerHTML = '';
+    readout.classList.add('hidden');
+  } else {
+    readout.innerHTML = htmlText;
+    readout.classList.remove('hidden');
+  }
+}
+
+function setGpsButtonBusy(isBusy) {
+  const fab = document.getElementById('coLocateFab');
+  const txt = document.getElementById('coLocateFabText');
+  if (fab) fab.classList.toggle('locating', isBusy);
+  if (txt) txt.textContent = isBusy ? 'Detecting...' : 'Detect GPS';
 }
 
 function stopGpsWatch() {
@@ -1702,6 +2003,11 @@ function stopGpsWatch() {
     clearTimeout(coGpsTimeoutId);
     coGpsTimeoutId = null;
   }
+  if (coGpsFallbackTimerId !== null) {
+    clearTimeout(coGpsFallbackTimerId);
+    coGpsFallbackTimerId = null;
+  }
+  setGpsButtonBusy(false);
 }
 
 async function setCheckoutPin(lat, lng, autoReverseGeocode = true, accuracyMeters = null) {
@@ -1713,6 +2019,7 @@ async function setCheckoutPin(lat, lng, autoReverseGeocode = true, accuracyMeter
   setCheckoutOverlay(false);
 
   if (coMap) {
+    coMap.invalidateSize(false);
     coMap.setView([coSelectedLat, coSelectedLng], 17, { animate: true });
     if (!coMarker) {
       coMarker = L.marker([coSelectedLat, coSelectedLng], {
@@ -1721,9 +2028,9 @@ async function setCheckoutPin(lat, lng, autoReverseGeocode = true, accuracyMeter
       }).addTo(coMap);
       coMarker.on('dragend', async () => {
         stopGpsWatch();
+        setCheckoutMapNotice('');
         const pos = coMarker.getLatLng();
         await setCheckoutPin(pos.lat, pos.lng, true, null);
-        setCheckoutGpsPill('manual', 'Pin Adjusted');
       });
     } else {
       coMarker.setLatLng([coSelectedLat, coSelectedLng]);
@@ -1746,134 +2053,152 @@ async function setCheckoutPin(lat, lng, autoReverseGeocode = true, accuracyMeter
 
   updateCartSummaryOnly();
   updateCartBadges();
+  updateDeliveryLocationSummaryUI();
 
   if (autoReverseGeocode) {
+    const reqId = ++coGeocodeReqId;
     const addrEl = document.getElementById('coAddress');
     const resolved = await reverseGeocodeNepal(coSelectedLat, coSelectedLng);
+    if (reqId !== coGeocodeReqId) return;
     if (addrEl) addrEl.value = resolved;
     updateCartSummaryOnly();
     updateCartBadges();
     renderCheckoutDeliveryZoneChips();
-    const readout = document.getElementById('coCoordReadout');
-    if (readout) {
-      readout.innerHTML = `<i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> <strong>${escapeHtml(resolved)}</strong> — drag pin or tap map to adjust doorstep`;
-    }
-    if (coSelectedAccuracy !== null) {
-      setCheckoutGpsPill('locked', resolved);
-    }
+    updateDeliveryLocationSummaryUI();
   }
 }
 
 function autoDetectGpsCheckout(forceRefresh = false) {
-  initCheckoutLeafletMap();
   setCheckoutOverlay(false);
-
-  const fab = document.getElementById('coLocateFab');
-  if (fab) fab.classList.add('locating');
+  setCheckoutMapNotice('');
 
   if (!isGpsSecureOrigin()) {
-    if (fab) fab.classList.remove('locating');
-    setCheckoutGpsPill('manual', 'Open over HTTPS for GPS — or tap map');
-    const readout = document.getElementById('coCoordReadout');
-    if (readout && forceRefresh) {
-      readout.innerHTML = `<i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> Phone GPS requires HTTPS — tap the map or search your area above.`;
-    }
+    setGpsButtonBusy(false);
+    setCheckoutMapNotice('<i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> Phone GPS requires HTTPS — tap the map or search your area above.');
     return;
   }
   if (!navigator.geolocation) {
-    if (fab) fab.classList.remove('locating');
-    setCheckoutGpsPill('manual', 'Tap map or search area above');
-    const readout = document.getElementById('coCoordReadout');
-    if (readout && forceRefresh) {
-      readout.innerHTML = `<i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> GPS is not supported on this browser — tap the map or search your area above.`;
-    }
+    setGpsButtonBusy(false);
+    setCheckoutMapNotice('<i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> GPS is unavailable in this browser — tap the map or search above.');
     return;
   }
 
   stopGpsWatch();
-  setCheckoutGpsPill('searching', 'Detecting exact GPS...');
+  setGpsButtonBusy(true);
 
   let bestFix = null;
+  let permissionBlocked = false;
+  let settled = false;
 
   const finalizeFix = async (fix, isFinal) => {
-    const acc = fix.coords.accuracy;
-    setCheckoutGpsPill('locked', 'Exact GPS detected');
-    await setCheckoutPin(fix.coords.latitude, fix.coords.longitude, true, acc);
+    if (permissionBlocked) return;
+    const acc = Number(fix?.coords?.accuracy || 999);
+    const lat = Number(fix?.coords?.latitude);
+    const lng = Number(fix?.coords?.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    bestFix = fix;
+    if (coGpsFallbackTimerId) {
+      clearTimeout(coGpsFallbackTimerId);
+      coGpsFallbackTimerId = null;
+    }
+    setCheckoutMapNotice('');
+    initCheckoutLeafletMap();
+    await setCheckoutPin(lat, lng, true, acc);
     if (isFinal) {
+      settled = true;
       stopGpsWatch();
-      if (fab) fab.classList.remove('locating');
     }
   };
 
   const showPermissionHelp = () => {
+    permissionBlocked = true;
+    settled = true;
     stopGpsWatch();
-    if (fab) fab.classList.remove('locating');
     const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent);
-    setCheckoutGpsPill('manual', 'GPS permission blocked — tap map or allow GPS');
-    const readout = document.getElementById('coCoordReadout');
-    if (readout) {
-      readout.innerHTML = isIOS
-        ? `<i class="fa-solid fa-triangle-exclamation" style="color:var(--crimson);"></i> <strong>Phone GPS is blocked in Safari.</strong> To enable exact GPS: tap the <strong>address bar icon → Website Settings → Location → Allow</strong> (and iPhone <em>Settings → Privacy → Location Services → Safari Websites → While Using + Precise Location ON</em>), or search your area / tap the map.`
-        : `<i class="fa-solid fa-triangle-exclamation" style="color:var(--crimson);"></i> <strong>Phone GPS is blocked in browser.</strong> Tap the <strong>lock/tune icon</strong> in the address bar → <strong>Permissions → Location → Allow</strong>, or search your area / tap the map.`;
+    setCheckoutMapNotice(isIOS
+      ? '<i class="fa-solid fa-triangle-exclamation" style="color:var(--crimson);"></i> Location permission blocked. Allow Location in Safari Website Settings, or search / tap the map.'
+      : '<i class="fa-solid fa-triangle-exclamation" style="color:var(--crimson);"></i> Location permission blocked. Allow Location in browser site permissions, or search / tap the map.'
+    );
+    showToast('Allow browser location access or tap directly on the map.', 'error', 'GPS Permission Blocked');
+  };
+
+  const showWeakSignalHelp = () => {
+    if (bestFix || permissionBlocked) return;
+    settled = true;
+    stopGpsWatch();
+    setCheckoutMapNotice('<i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> Could not lock GPS indoors — tap your location on the map or search above.');
+    if (forceRefresh) {
+      showToast('Could not detect GPS signal — tap your location on the map or search above.', 'info', 'GPS Unavailable');
     }
   };
 
   const startRefinementWatch = () => {
+    if (settled || permissionBlocked) return;
     coGpsWatchId = navigator.geolocation.watchPosition(
       async (p2) => {
-        const acc2 = p2.coords.accuracy || 999;
-        if (!bestFix || acc2 < (bestFix.coords.accuracy || 999)) {
-          bestFix = p2;
-          await finalizeFix(p2, acc2 <= 25);
+        const acc2 = Number(p2.coords.accuracy || 999);
+        const prevAcc = Number(bestFix?.coords?.accuracy || 99999);
+        if (!bestFix || acc2 < prevAcc) {
+          await finalizeFix(p2, acc2 <= 30);
         }
       },
-      () => { stopGpsWatch(); if (fab) fab.classList.remove('locating'); },
+      () => {
+        if (bestFix) stopGpsWatch();
+      },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
     );
     coGpsTimeoutId = setTimeout(() => {
       if (bestFix) finalizeFix(bestFix, true);
-      else { stopGpsWatch(); if (fab) fab.classList.remove('locating'); }
-    }, 6500);
+      else showWeakSignalHelp();
+    }, 5500);
   };
 
-  // Stage 1: Request exact satellite + Wi-Fi GPS synchronously inside tap gesture
+  // Fast indoor fallback if satellite GPS takes > 2.2s to get first lock
+  coGpsFallbackTimerId = setTimeout(() => {
+    if (bestFix || settled || permissionBlocked) return;
+    navigator.geolocation.getCurrentPosition(
+      async (posFast) => {
+        if (settled || permissionBlocked) return;
+        const prevAcc = Number(bestFix?.coords?.accuracy || 99999);
+        const fastAcc = Number(posFast.coords.accuracy || 999);
+        if (!bestFix || fastAcc < prevAcc) {
+          await finalizeFix(posFast, false);
+        }
+      },
+      () => {},
+      { enableHighAccuracy: false, maximumAge: 60000, timeout: 7000 }
+    );
+  }, 2200);
+
+  // Primary synchronous GPS request (must stay synchronous inside tap gesture for iOS Safari / Android Chrome)
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
-      bestFix = pos;
-      const acc = pos.coords.accuracy || 999;
-      await finalizeFix(pos, acc <= 25);
-      if (acc > 25) startRefinementWatch();
+      const acc = Number(pos.coords.accuracy || 999);
+      await finalizeFix(pos, acc <= 30);
+      if (acc > 30) startRefinementWatch();
     },
     (err) => {
       if (err && err.code === 1) {
-        // User or OS denied geolocation permission — do NOT pin a wrong ISP IP city
         showPermissionHelp();
         return;
       }
-      // Stage 2: Indoors / weak satellite signal -> retry with Wi-Fi + Cell triangulation (accurate to ~35m indoors!)
-      setCheckoutGpsPill('searching', 'Refining indoor location...');
+      // Retry with Wi-Fi / cell triangulation if high-accuracy failed
       navigator.geolocation.getCurrentPosition(
         async (pos2) => {
-          bestFix = pos2;
           await finalizeFix(pos2, true);
         },
         (err2) => {
           if (err2 && err2.code === 1) {
             showPermissionHelp();
           } else {
-            stopGpsWatch();
-            if (fab) fab.classList.remove('locating');
-            setCheckoutGpsPill('manual', 'Weak GPS signal — tap map or search area');
-            const readout = document.getElementById('coCoordReadout');
-            if (readout && forceRefresh) {
-              readout.innerHTML = `<i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> Weak GPS signal indoors — tap your location on the map or search above.`;
-            }
+            showWeakSignalHelp();
           }
         },
-        { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 }
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }
       );
     },
-    { enableHighAccuracy: true, maximumAge: 10000, timeout: 9000 }
+    { enableHighAccuracy: true, maximumAge: 15000, timeout: 10000 }
   );
 }
 
@@ -1914,10 +2239,12 @@ async function pickSearchResult(lat, lng, idx) {
   await setCheckoutPin(lat, lng, false, null);
   setCheckoutGpsPill('locked', shortLabel);
   document.getElementById('coAddress').value = shortLabel;
-  const readout = document.getElementById('coCoordReadout');
-  if (readout) {
-    readout.innerHTML = `<i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> <strong>${escapeHtml(shortLabel)}</strong> — drag pin or tap map to adjust doorstep`;
-  }
+  const searchInp = document.getElementById('coGeoSearch');
+  if (searchInp) searchInp.value = shortLabel;
+  const clearBtn = document.getElementById('coGeoSearchClearBtn');
+  if (clearBtn) clearBtn.classList.remove('hidden');
+  setCheckoutMapNotice('');
+  updateDeliveryLocationSummaryUI();
 }
 
 function toggleAdditionalLocation() {
@@ -2045,14 +2372,21 @@ async function submitCustomerOrder(e) {
   const phone = normalizeNepalPhoneClient(phoneRaw);
   const address = document.getElementById('coAddress').value.trim();
   const landmark = (document.getElementById('coLandmark')?.value || '').trim();
-  const locationNote = (document.getElementById('coLocationNote')?.value || '').trim();
+  const rawLocationNote = (document.getElementById('coLocationNote')?.value || '').trim();
+  const orderNote = (document.getElementById('coOrderNote')?.value || '').trim();
+  const locationNote = [
+    orderNote ? `Note: ${orderNote}` : '',
+    rawLocationNote
+  ].filter(Boolean).join(' · ');
 
   if (!name) return showToast('Enter your full name.', 'error', 'Missing Detail');
   if (!phone) return showToast('Enter a valid 10-digit Nepal mobile number (98/97XXXXXXXX).', 'error', 'Invalid Phone');
-  if (coSelectedLat === null || coSelectedLng === null) {
-    return showToast('Please tap Auto Detect Location or tap the map to pin your delivery address.', 'error', 'Set Delivery Location');
+  if (coSelectedLat === null || coSelectedLng === null || !address) {
+    const locInp = document.getElementById('coLocationSearchPreview');
+    if (locInp) locInp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    openLocationMapFromSearch();
+    return showToast('Search your area, detect GPS, or tap the map to set your delivery location.', 'error', 'Set Delivery Location');
   }
-  if (!address) return showToast('Enter your delivery street/address.', 'error', 'Set Delivery Address');
 
   const refInput = (document.getElementById('coPayRef')?.value || '').trim();
   let paymentDetail = paymentLabel(selectedPayment);
@@ -2097,6 +2431,9 @@ async function submitCustomerOrder(e) {
     redeemPointsEnabled = false;
     const customTipEl = document.getElementById('coCustomTip');
     if (customTipEl) customTipEl.value = '';
+    const orderNoteEl = document.getElementById('coOrderNote');
+    if (orderNoteEl) orderNoteEl.value = '';
+    syncOrderNoteChips();
     document.querySelectorAll('#coTipRow .tip-btn').forEach(b => b.classList.toggle('active', b.dataset.tip === '0'));
     saveLocalJson(LOCAL_KEYS.CART, cart);
     renderMenu();
@@ -4153,67 +4490,94 @@ let kpSnowResizeBound = false;
 let kpSnowWindPhase = 0;
 
 function kpInitSnowFlakes(width, height) {
-  const count = width < 768 ? 58 : 92;
-  kpSnowFlakes = Array.from({ length: count }, (_, idx) => {
-    // 3 natural depth layers: 0 = distant specks, 1 = soft fluffy snow puffs, 2 = 6-pointed crystal stars
-    const kind = idx % 5 === 0 ? 2 : (idx % 2 === 0 ? 1 : 0);
-    const r = kind === 2
-      ? (4.2 + Math.random() * 3.8)
-      : kind === 1
-        ? (2.2 + Math.random() * 2.4)
-        : (1.0 + Math.random() * 1.4);
-    const vy = kind === 2
-      ? (0.75 + Math.random() * 0.85)
-      : kind === 1
-        ? (0.55 + Math.random() * 0.7)
-        : (0.3 + Math.random() * 0.45);
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const count = reduced ? 24 : (width < 768 ? 72 : 120);
+  kpSnowFlakes = Array.from({ length: count }, () => {
+    // Realistic multi-depth natural snow distribution (far mist -> mid powder -> soft foreground bokeh)
+    const roll = Math.random();
+    let layer = 1;
+    if (roll < 0.36) layer = 0;       // Distant fine snow specks
+    else if (roll < 0.74) layer = 1;  // Mid-distance soft flakes
+    else if (roll < 0.92) layer = 2;  // Near organic powder flakes
+    else layer = 3;                   // Close softly defocused foreground flakes
+
+    const r = layer === 0
+      ? (0.9 + Math.random() * 0.9)
+      : layer === 1
+        ? (1.7 + Math.random() * 1.1)
+        : layer === 2
+          ? (2.6 + Math.random() * 1.5)
+          : (4.4 + Math.random() * 2.4);
+
+    const vy = layer === 0
+      ? (0.32 + Math.random() * 0.32)
+      : layer === 1
+        ? (0.62 + Math.random() * 0.45)
+        : layer === 2
+          ? (0.98 + Math.random() * 0.52)
+          : (1.35 + Math.random() * 0.65);
+
     return {
-      kind,
+      layer,
       x: Math.random() * width,
       y: Math.random() * height,
       r,
+      oval: 0.74 + Math.random() * 0.26,
       vy,
-      vx: (Math.random() - 0.5) * 0.35,
+      vx: (Math.random() - 0.42) * (0.14 + layer * 0.08),
       phase: Math.random() * Math.PI * 2,
-      sway: kind === 2 ? (0.45 + Math.random() * 0.65) : (0.2 + Math.random() * 0.45),
+      freq: 0.008 + Math.random() * 0.014,
+      sway: (0.16 + Math.random() * 0.36) * (0.65 + layer * 0.35),
       rot: Math.random() * Math.PI * 2,
-      vrot: (Math.random() - 0.5) * 0.022,
-      alpha: kind === 2 ? (0.72 + Math.random() * 0.24) : (0.48 + Math.random() * 0.44)
+      vrot: (Math.random() - 0.5) * 0.018,
+      alpha: layer === 0
+        ? (0.38 + Math.random() * 0.28)
+        : layer === 1
+          ? (0.58 + Math.random() * 0.32)
+          : layer === 2
+            ? (0.72 + Math.random() * 0.24)
+            : (0.34 + Math.random() * 0.24)
     };
   });
 }
 
-function kpDrawCrystalFlake(ctx, x, y, r, rot, alpha, isDark) {
+function kpDrawRealSnowFlake(ctx, f, isDark) {
+  const { x, y, r, oval, rot, alpha, layer } = f;
+
+  if (layer === 0) {
+    // Distant crisp snow dust
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = isDark
+      ? `rgba(255, 255, 255, ${alpha.toFixed(2)})`
+      : `rgba(176, 196, 214, ${(alpha * 0.72).toFixed(2)})`;
+    ctx.fill();
+    return;
+  }
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
-  ctx.lineCap = 'round';
+  ctx.scale(1, oval);
 
-  // Crisp subtle ice-blue outline so crystal snowflakes are clearly visible on white/cream cards too!
-  ctx.strokeStyle = isDark
-    ? `rgba(225, 242, 255, ${alpha.toFixed(2)})`
-    : `rgba(116, 172, 224, ${(alpha * 0.72).toFixed(2)})`;
-  ctx.lineWidth = isDark ? 1.15 : 1.35;
+  const outerR = layer === 3 ? r * 1.45 : r * 1.25;
+  const grad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, outerR);
 
-  for (let arm = 0; arm < 6; arm++) {
-    ctx.rotate(Math.PI / 3);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -r);
-    // Tiny crystal side-branches
-    const b1 = r * 0.56;
-    const bl = r * 0.3;
-    ctx.moveTo(0, -b1);
-    ctx.lineTo(-bl, -b1 - bl * 0.65);
-    ctx.moveTo(0, -b1);
-    ctx.lineTo(bl, -b1 - bl * 0.65);
-    ctx.stroke();
+  if (isDark) {
+    grad.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(2)})`);
+    grad.addColorStop(0.55, `rgba(242, 248, 255, ${(alpha * 0.68).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(242, 248, 255, 0)');
+  } else {
+    // Natural winter snow white core with delicate cool mist shadow so it reads cleanly on white without looking cartoony blue
+    grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.98, alpha + 0.12).toFixed(2)})`);
+    grad.addColorStop(0.52, `rgba(210, 224, 238, ${(alpha * 0.76).toFixed(2)})`);
+    grad.addColorStop(0.84, `rgba(172, 194, 214, ${(alpha * 0.36).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(172, 194, 214, 0)');
   }
 
-  // Bright pure snow center glint
   ctx.beginPath();
-  ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2);
-  ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, alpha + 0.15).toFixed(2)})`;
+  ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
   ctx.fill();
   ctx.restore();
 }
@@ -4272,48 +4636,25 @@ function kpSnowLoop() {
   ctx.clearRect(0, 0, w, h);
 
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-  kpSnowWindPhase += 0.004;
-  const gust = Math.sin(kpSnowWindPhase) * 0.32;
+  kpSnowWindPhase += 0.0032;
+  // Natural gentle breeze with subtle gusts
+  const breeze = Math.sin(kpSnowWindPhase) * 0.36 + Math.sin(kpSnowWindPhase * 2.3) * 0.14;
 
   for (let i = 0; i < kpSnowFlakes.length; i++) {
     const f = kpSnowFlakes[i];
-    f.phase += 0.016;
+    f.phase += f.freq;
     f.rot += f.vrot;
     f.y += f.vy;
-    f.x += f.vx + gust + Math.sin(f.phase) * f.sway;
+    f.x += f.vx + breeze * (0.5 + f.layer * 0.25) + Math.sin(f.phase) * f.sway;
 
-    if (f.y > h + 14) {
-      f.y = -14;
-      f.x = Math.random() * w;
+    if (f.y > h + 16) {
+      f.y = -12 - Math.random() * 14;
+      f.x = Math.random() * (w + 40) - 20;
     }
-    if (f.x < -16) f.x = w + 16;
-    if (f.x > w + 16) f.x = -16;
+    if (f.x < -20) f.x = w + 18;
+    if (f.x > w + 20) f.x = -18;
 
-    if (f.kind === 2) {
-      kpDrawCrystalFlake(ctx, f.x, f.y, f.r, f.rot, f.alpha, isDark);
-    } else if (f.kind === 1) {
-      const grad = ctx.createRadialGradient(f.x, f.y, 0.2, f.x, f.y, f.r * 1.45);
-      if (isDark) {
-        grad.addColorStop(0, `rgba(255, 255, 255, ${f.alpha.toFixed(2)})`);
-        grad.addColorStop(0.55, `rgba(218, 238, 255, ${(f.alpha * 0.55).toFixed(2)})`);
-        grad.addColorStop(1, 'rgba(218, 238, 255, 0)');
-      } else {
-        grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, f.alpha + 0.1).toFixed(2)})`);
-        grad.addColorStop(0.55, `rgba(145, 194, 238, ${(f.alpha * 0.65).toFixed(2)})`);
-        grad.addColorStop(1, 'rgba(145, 194, 238, 0)');
-      }
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, f.r * 1.45, 0, Math.PI * 2);
-      ctx.fillStyle = grad;
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-      ctx.fillStyle = isDark
-        ? `rgba(255, 255, 255, ${(f.alpha * 0.72).toFixed(2)})`
-        : `rgba(130, 184, 232, ${(f.alpha * 0.56).toFixed(2)})`;
-      ctx.fill();
-    }
+    kpDrawRealSnowFlake(ctx, f, isDark);
   }
 
   kpSnowRafId = requestAnimationFrame(kpSnowLoop);

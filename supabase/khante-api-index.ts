@@ -215,6 +215,35 @@ interface DeliveryZoneRow {
   is_active?: boolean;
 }
 
+const FALLBACK_ZONE_COORDS: Record<string, { lat: number; lng: number; rad: number }> = {
+  "buspark": { lat: 26.4479, lng: 87.2747, rad: 0.9 },
+  "pichara": { lat: 26.4728, lng: 87.2749, rad: 0.9 },
+  "panchamukhi chowk": { lat: 26.4622, lng: 87.2798, rad: 0.9 },
+  "janapath": { lat: 26.4586, lng: 87.2836, rad: 0.9 },
+  "kamat chowk": { lat: 26.4694, lng: 87.2839, rad: 0.9 },
+  "sukrabare": { lat: 26.4776, lng: 87.2815, rad: 0.9 },
+  "roadses": { lat: 26.4472, lng: 87.2804, rad: 0.9 },
+  "koshi project": { lat: 26.4582, lng: 87.2768, rad: 0.9 },
+  "covid": { lat: 26.4606, lng: 87.2811, rad: 0.9 },
+  "degree campus area": { lat: 26.4548, lng: 87.2874, rad: 1.0 },
+  "sastham": { lat: 26.4648, lng: 87.2738, rad: 0.9 },
+  "veterinary chowk": { lat: 26.4665, lng: 87.2762, rad: 0.9 },
+  "panchali": { lat: 26.4452, lng: 87.2775, rad: 0.9 },
+  "prasasan chowk": { lat: 26.4535, lng: 87.2791, rad: 0.9 },
+  "rani": { lat: 26.4048, lng: 87.2765, rad: 1.5 },
+  "jogbani": { lat: 26.3982, lng: 87.2745, rad: 1.5 },
+  "mills area": { lat: 26.4158, lng: 87.2782, rad: 1.4 },
+  "maiti nepal": { lat: 26.4112, lng: 87.2752, rad: 1.2 },
+  "adarsha tole": { lat: 26.4332, lng: 87.2778, rad: 1.1 },
+  "oil nigam": { lat: 26.4945, lng: 87.2795, rad: 1.2 },
+  "dudh faram": { lat: 26.4892, lng: 87.2762, rad: 1.1 },
+  "dhat": { lat: 26.4848, lng: 87.2825, rad: 1.1 },
+  "tanki": { lat: 26.5175, lng: 87.2782, rad: 1.8 },
+  "barampura": { lat: 26.4735, lng: 87.2625, rad: 1.2 },
+  "football chowk": { lat: 26.4368, lng: 87.2828, rad: 1.1 },
+  "pushpalal chowk": { lat: 26.4828, lng: 87.2796, rad: 1.1 },
+};
+
 function matchDeliveryZone(
   zones: DeliveryZoneRow[],
   addressText: string,
@@ -225,15 +254,54 @@ function matchDeliveryZone(
   const active = (zones || []).filter((z) => z && z.is_active !== false);
   if (active.length === 0) return null;
 
-  // 1. GPS radius match (closest configured zone center wins)
+  // 1. Explicit text/keyword match (ignore generic "Koshi Province")
+  const cleanedHaystack = `${addressText || ""} ${landmarkText || ""}`
+    .toLowerCase()
+    .replace(/\bkoshi\s+province\b/g, " ")
+    .replace(/\bprovince\s+no\.?\s*1\b/g, " ")
+    .trim();
+
+  if (cleanedHaystack) {
+    let bestTextZone: DeliveryZoneRow | null = null;
+    let bestTokenLen = 0;
+    for (const z of active) {
+      const zName = String(z.name || "").trim().toLowerCase();
+      const tokens = [
+        zName,
+        ...String(z.keywords || "")
+          .split(",")
+          .map((k) => k.trim().toLowerCase()),
+      ].filter((t) => t.length >= 2 && !(zName === "koshi project" && t === "koshi"));
+
+      for (const tok of tokens) {
+        if (cleanedHaystack.includes(tok) && tok.length > bestTokenLen) {
+          bestTokenLen = tok.length;
+          bestTextZone = z;
+        }
+      }
+    }
+    if (bestTextZone) return bestTextZone;
+  }
+
+  // 2. GPS proximity match (DB center_lat/lng first, then Biratnagar fallback coordinates)
   let bestGpsZone: DeliveryZoneRow | null = null;
   let bestGpsDist = Infinity;
   if (Number.isFinite(lat) && Number.isFinite(lng)) {
     for (const z of active) {
-      const zLat = Number(z.center_lat);
-      const zLng = Number(z.center_lng);
-      const zRad = Number(z.radius_km);
-      if (z.center_lat != null && z.center_lng != null && Number.isFinite(zLat) && Number.isFinite(zLng) && zRad > 0) {
+      let zLat = z.center_lat != null && Number.isFinite(Number(z.center_lat)) ? Number(z.center_lat) : null;
+      let zLng = z.center_lng != null && Number.isFinite(Number(z.center_lng)) ? Number(z.center_lng) : null;
+      let zRad = Number(z.radius_km) > 0 ? Number(z.radius_km) : null;
+
+      if (zLat === null || zLng === null) {
+        const fb = FALLBACK_ZONE_COORDS[String(z.name || "").trim().toLowerCase()];
+        if (fb) {
+          zLat = fb.lat;
+          zLng = fb.lng;
+          zRad = zRad || fb.rad;
+        }
+      }
+
+      if (zLat !== null && zLng !== null && zRad && zRad > 0) {
         const d = haversineKm(zLat, zLng, lat, lng);
         if (d <= zRad && d < bestGpsDist) {
           bestGpsDist = d;
@@ -242,30 +310,7 @@ function matchDeliveryZone(
       }
     }
   }
-  if (bestGpsZone) return bestGpsZone;
-
-  // 2. Location name / keyword match (longest specific match wins)
-  const haystack = `${addressText || ""} ${landmarkText || ""}`.toLowerCase();
-  if (!haystack.trim()) return null;
-
-  let bestTextZone: DeliveryZoneRow | null = null;
-  let bestTokenLen = 0;
-  for (const z of active) {
-    const tokens = [
-      String(z.name || "").trim().toLowerCase(),
-      ...String(z.keywords || "")
-        .split(",")
-        .map((k) => k.trim().toLowerCase()),
-    ].filter((t) => t.length >= 2);
-
-    for (const tok of tokens) {
-      if (haystack.includes(tok) && tok.length > bestTokenLen) {
-        bestTokenLen = tok.length;
-        bestTextZone = z;
-      }
-    }
-  }
-  return bestTextZone;
+  return bestGpsZone;
 }
 
 async function sendOptionalNepalSms(phone: string, otp: string): Promise<{ sent: boolean; provider: string; note: string }> {
@@ -771,8 +816,13 @@ Deno.serve(async (req: Request) => {
 
       const distKm = haversineKm(kLat, kLng, lat, lng);
       const matchedZone = matchDeliveryZone((activeZones || []) as DeliveryZoneRow[], locationAddress, landmark, lat, lng);
-      const isShort = matchedZone ? Number(matchedZone.charge) <= shortFee : distKm <= shortKm;
-      let deliveryFee = matchedZone ? Math.max(0, Math.round(Number(matchedZone.charge))) : (isShort ? shortFee : longFee);
+      const hasConfiguredZones = ((activeZones || []) as DeliveryZoneRow[]).some((z) => z && z.is_active !== false);
+      const isShort = matchedZone
+        ? Number(matchedZone.charge) <= shortFee
+        : (!hasConfiguredZones && distKm <= shortKm);
+      let deliveryFee = matchedZone
+        ? Math.max(0, Math.round(Number(matchedZone.charge)))
+        : (isShort ? shortFee : longFee);
       const rideType = isShort ? "short" : "long";
       const deliveryZoneName = matchedZone ? String(matchedZone.name || "") : "";
 

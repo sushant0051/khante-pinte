@@ -555,10 +555,20 @@ function getNepalTimeParts(hoursOverride = 'auto') {
 /* ==========================================================================
    REAL OPENSTREETMAP GEOCODING (Nominatim)
    ========================================================================== */
+async function kpFetchWithTimeout(url, options = {}, timeoutMs = 6000) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, ctrl ? { ...options, signal: ctrl.signal } : options);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function reverseGeocodeNepal(lat, lng) {
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1`;
-    const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
+    const res = await kpFetchWithTimeout(url, { headers: { 'Accept-Language': 'en' } }, 5000);
     if (res.ok) {
       const data = await res.json();
       const a = data?.address || {};
@@ -578,7 +588,7 @@ async function reverseGeocodeNepal(lat, lng) {
     }
   } catch {}
   try {
-    const bRes = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&localityLanguage=en`);
+    const bRes = await kpFetchWithTimeout(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&localityLanguage=en`, {}, 5000);
     if (bRes.ok) {
       const b = await bRes.json();
       const parts = [b.locality, b.city, b.principalSubdivision].filter(Boolean);
@@ -589,10 +599,16 @@ async function reverseGeocodeNepal(lat, lng) {
 }
 
 async function searchAddressNepal(query) {
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=np&limit=5&q=${encodeURIComponent(query)}`;
-  const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
-  if (!res.ok) return [];
-  return await res.json();
+  try {
+    // Softly bias Nominatim toward Biratnagar (Morang) while still allowing any Nepal location
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=np&viewbox=87.20,26.56,87.36,26.37&limit=5&q=${encodeURIComponent(query)}`;
+    const res = await kpFetchWithTimeout(url, { headers: { 'Accept-Language': 'en' } }, 6500);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
 }
 
 /* ==========================================================================
@@ -810,21 +826,89 @@ function haversineKmClient(lat1, lng1, lat2, lng2) {
   return Number((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(2));
 }
 
+const KP_FALLBACK_ZONE_COORDS = {
+  // Rs. 100 Biratnagar inner zones (used only if center_lat/lng are not explicitly set in DB)
+  'buspark': { lat: 26.4479, lng: 87.2747, rad: 0.9 },
+  'pichara': { lat: 26.4728, lng: 87.2749, rad: 0.9 },
+  'panchamukhi chowk': { lat: 26.4622, lng: 87.2798, rad: 0.9 },
+  'janapath': { lat: 26.4586, lng: 87.2836, rad: 0.9 },
+  'kamat chowk': { lat: 26.4694, lng: 87.2839, rad: 0.9 },
+  'sukrabare': { lat: 26.4776, lng: 87.2815, rad: 0.9 },
+  'roadses': { lat: 26.4472, lng: 87.2804, rad: 0.9 },
+  'koshi project': { lat: 26.4582, lng: 87.2768, rad: 0.9 },
+  'covid': { lat: 26.4606, lng: 87.2811, rad: 0.9 },
+  'degree campus area': { lat: 26.4548, lng: 87.2874, rad: 1.0 },
+  'sastham': { lat: 26.4648, lng: 87.2738, rad: 0.9 },
+  'veterinary chowk': { lat: 26.4665, lng: 87.2762, rad: 0.9 },
+  'panchali': { lat: 26.4452, lng: 87.2775, rad: 0.9 },
+  'prasasan chowk': { lat: 26.4535, lng: 87.2791, rad: 0.9 },
+  // Rs. 150 Biratnagar outer zones
+  'rani': { lat: 26.4048, lng: 87.2765, rad: 1.5 },
+  'jogbani': { lat: 26.3982, lng: 87.2745, rad: 1.5 },
+  'mills area': { lat: 26.4158, lng: 87.2782, rad: 1.4 },
+  'maiti nepal': { lat: 26.4112, lng: 87.2752, rad: 1.2 },
+  'adarsha tole': { lat: 26.4332, lng: 87.2778, rad: 1.1 },
+  'oil nigam': { lat: 26.4945, lng: 87.2795, rad: 1.2 },
+  'dudh faram': { lat: 26.4892, lng: 87.2762, rad: 1.1 },
+  'dhat': { lat: 26.4848, lng: 87.2825, rad: 1.1 },
+  'tanki': { lat: 26.5175, lng: 87.2782, rad: 1.8 },
+  'barampura': { lat: 26.4735, lng: 87.2625, rad: 1.2 },
+  'football chowk': { lat: 26.4368, lng: 87.2828, rad: 1.1 },
+  'pushpalal chowk': { lat: 26.4828, lng: 87.2796, rad: 1.1 }
+};
+
 function matchDeliveryZoneClient(zones, addressText, landmarkText, lat, lng) {
   const active = (zones || []).filter(z => z && z.is_active !== false);
   if (active.length === 0) return null;
 
-  // 1. GPS radius match (closest configured zone center wins)
+  // 1. Explicit text/keyword match first (ignore generic "Koshi Province" so it never falsely matches "Koshi Project")
+  const cleanedHaystack = `${addressText || ''} ${landmarkText || ''}`
+    .toLowerCase()
+    .replace(/\bkoshi\s+province\b/g, ' ')
+    .replace(/\bprovince\s+no\.?\s*1\b/g, ' ')
+    .trim();
+
+  if (cleanedHaystack) {
+    let bestTextZone = null;
+    let bestTokenLen = 0;
+    for (const z of active) {
+      const zName = String(z.name || '').trim().toLowerCase();
+      const tokens = [
+        zName,
+        ...String(z.keywords || '').split(',').map(k => k.trim().toLowerCase())
+      ].filter(t => t.length >= 2 && !(zName === 'koshi project' && t === 'koshi'));
+
+      for (const tok of tokens) {
+        if (cleanedHaystack.includes(tok) && tok.length > bestTokenLen) {
+          bestTokenLen = tok.length;
+          bestTextZone = z;
+        }
+      }
+    }
+    if (bestTextZone) return bestTextZone;
+  }
+
+  // 2. GPS proximity match (DB center_lat/lng first, then Biratnagar zone fallback coordinates)
   let bestGpsZone = null;
   let bestGpsDist = Infinity;
   if (lat !== null && lng !== null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))) {
     const pLat = Number(lat);
     const pLng = Number(lng);
     for (const z of active) {
-      const zLat = Number(z.center_lat);
-      const zLng = Number(z.center_lng);
-      const zRad = Number(z.radius_km);
-      if (z.center_lat !== null && z.center_lat !== undefined && z.center_lng !== null && z.center_lng !== undefined && Number.isFinite(zLat) && Number.isFinite(zLng) && zRad > 0) {
+      let zLat = (z.center_lat !== null && z.center_lat !== undefined && Number.isFinite(Number(z.center_lat))) ? Number(z.center_lat) : null;
+      let zLng = (z.center_lng !== null && z.center_lng !== undefined && Number.isFinite(Number(z.center_lng))) ? Number(z.center_lng) : null;
+      let zRad = Number(z.radius_km) > 0 ? Number(z.radius_km) : null;
+
+      if (zLat === null || zLng === null) {
+        const fb = KP_FALLBACK_ZONE_COORDS[String(z.name || '').trim().toLowerCase()];
+        if (fb) {
+          zLat = fb.lat;
+          zLng = fb.lng;
+          zRad = zRad || fb.rad;
+        }
+      }
+
+      if (zLat !== null && zLng !== null && zRad && zRad > 0) {
         const d = haversineKmClient(zLat, zLng, pLat, pLng);
         if (d <= zRad && d < bestGpsDist) {
           bestGpsDist = d;
@@ -833,28 +917,7 @@ function matchDeliveryZoneClient(zones, addressText, landmarkText, lat, lng) {
       }
     }
   }
-  if (bestGpsZone) return bestGpsZone;
-
-  // 2. Location name / keyword match (longest specific match wins)
-  const haystack = `${addressText || ''} ${landmarkText || ''}`.toLowerCase();
-  if (!haystack.trim()) return null;
-
-  let bestTextZone = null;
-  let bestTokenLen = 0;
-  for (const z of active) {
-    const tokens = [
-      String(z.name || '').trim().toLowerCase(),
-      ...String(z.keywords || '').split(',').map(k => k.trim().toLowerCase())
-    ].filter(t => t.length >= 2);
-
-    for (const tok of tokens) {
-      if (haystack.includes(tok) && tok.length > bestTokenLen) {
-        bestTokenLen = tok.length;
-        bestTextZone = z;
-      }
-    }
-  }
-  return bestTextZone;
+  return bestGpsZone;
 }
 
 function computeRiderMonthlyPayroll(rider, allOrders) {
