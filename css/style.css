@@ -21423,35 +21423,72 @@ body.rider-app-body .form-select:focus {
   }
 }
 
-/* Native Clean Android & iOS Bottom Navigation (Compact Icon Pill — Never Squeezed) */
+/* Clean Native iOS / Android Rider Bottom Bar (Zero Clipping, Uniform Icon-Above-Text, Centered Top Accent) */
 body.rider-app-body .rp-bottom-nav {
-  background: var(--rp-surface);
-  border-top: 1px solid var(--rp-border);
-  padding: 5px 6px calc(env(safe-area-inset-bottom, 0px) + 5px);
-  box-shadow: none;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  height: auto !important;
+  min-height: 58px;
+  background: var(--rp-surface) !important;
+  border-top: 1px solid var(--rp-border) !important;
+  padding: 6px 4px calc(env(safe-area-inset-bottom, 0px) + 6px) !important;
+  box-shadow: none !important;
+  align-items: stretch !important;
 }
 
 body.rider-app-body .rp-bottom-nav .bnav-btn {
-  min-height: 48px;
-  border-radius: 10px;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 46px !important;
+  border-radius: 0 !important;
+  border: none !important;
   background: transparent !important;
-  color: var(--rp-muted);
-  font-size: 0.66rem;
-  font-weight: 600;
-  gap: 3px;
-  padding: 4px 2px;
+  color: var(--rp-muted) !important;
+  font-size: 0.68rem !important;
+  font-weight: 500 !important;
+  line-height: 1.15 !important;
+  gap: 4px !important;
+  padding: 4px 2px 2px !important;
+  margin: 0 !important;
+  text-align: center !important;
+  white-space: nowrap;
+  position: relative;
   transition: color 0.14s ease;
 }
 
 body.rider-app-body .rp-bottom-nav .rp-bnav-icon-wrap {
-  width: 44px;
-  height: 26px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.94rem;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  width: 24px !important;
+  height: 22px !important;
+  margin: 0 auto !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0;
+  position: relative;
+}
+
+body.rider-app-body .rp-bottom-nav .bnav-btn i {
+  font-size: 1.04rem !important;
+  line-height: 1 !important;
+  color: inherit !important;
+}
+
+body.rider-app-body .rp-bottom-nav .bnav-btn > span:last-child,
+body.rider-app-body .rp-bottom-nav .bnav-btn .rp-bnav-label {
+  display: block !important;
+  width: 100% !important;
+  text-align: center !important;
+  font-size: 0.68rem !important;
+  line-height: 1.15 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.rider-app-body .rp-bottom-nav .bnav-btn.active {
@@ -21460,29 +21497,62 @@ body.rider-app-body .rp-bottom-nav .bnav-btn.active {
 }
 
 body.rider-app-body .rp-bottom-nav .bnav-btn.active .rp-bnav-icon-wrap {
-  background: #772728 !important;
-  color: #ffffff !important;
+  background: transparent !important;
+  color: #772728 !important;
 }
 
 body.rider-app-body .rp-bottom-nav .bnav-btn.active .rp-bnav-icon-wrap i {
-  color: #ffffff !important;
-}
-
-body.rider-app-body .rp-bottom-nav .bnav-btn.active > span:last-child {
   color: #772728 !important;
-  font-weight: 700;
 }
 
-html[data-theme="dark"] body.rider-app-body .rp-bottom-nav .bnav-btn.active > span:last-child {
-  color: #f3a1a2 !important;
+body.rider-app-body .rp-bottom-nav .bnav-btn.active > span:last-child,
+body.rider-app-body .rp-bottom-nav .bnav-btn.active .rp-bnav-label {
+  color: #772728 !important;
+  font-weight: 700 !important;
 }
 
 body.rider-app-body .rp-bottom-nav .bnav-btn.active::before {
-  display: none;
+  content: '' !important;
+  display: block !important;
+  position: absolute;
+  top: -6px !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  width: 28px !important;
+  height: 2.5px !important;
+  border-radius: 0 0 99px 99px;
+  background: #772728;
 }
 
-body.rider-app-body .rp-bottom-nav .bnav-btn.active .rp-bnav-badge {
-  background: #111827;
+html[data-theme="dark"] body.rider-app-body .rp-bottom-nav .bnav-btn.active,
+html[data-theme="dark"] body.rider-app-body .rp-bottom-nav .bnav-btn.active .rp-bnav-icon-wrap,
+html[data-theme="dark"] body.rider-app-body .rp-bottom-nav .bnav-btn.active .rp-bnav-icon-wrap i,
+html[data-theme="dark"] body.rider-app-body .rp-bottom-nav .bnav-btn.active > span:last-child,
+html[data-theme="dark"] body.rider-app-body .rp-bottom-nav .bnav-btn.active .rp-bnav-label {
+  color: #e88b8d !important;
+}
+
+html[data-theme="dark"] body.rider-app-body .rp-bottom-nav .bnav-btn.active::before {
+  background: #e88b8d;
+}
+
+body.rider-app-body .rp-bottom-nav .rp-bnav-badge {
+  top: -5px;
+  right: -7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  border-radius: 999px;
+  background: #772728;
+  color: #ffffff;
+  border: 1.5px solid var(--rp-surface);
+}
+
+body.rider-app-body .rp-bottom-nav .rp-bnav-badge.warn {
+  background: #d97706;
   color: #ffffff;
 }
 
