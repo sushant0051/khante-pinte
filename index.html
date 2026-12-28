@@ -16,11 +16,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://edxvoeukhxcnrqqbfmaw.supabase.co" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" />
   <script>
-    (function(){try{var s=localStorage.getItem('kp_theme_mode_v1');var d=(s==='dark'||s==='light')?s:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',d);document.documentElement.setAttribute('data-theme-source',(s==='dark'||s==='light')?'manual':'system');}catch(e){}})();
+    (function(){try{var s=localStorage.getItem('kp_theme_mode_v1');var d=(s==='dark'||s==='light')?s:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',d);document.documentElement.setAttribute('data-theme-source',(s==='dark'||s==='light')?'manual':'system');var cfg=JSON.parse(localStorage.getItem('kp_cached_settings_v1')||'{}');if(cfg&&['v1','v2','v3'].indexOf(cfg.customer_ui_mode)!==-1){document.documentElement.setAttribute('data-customer-ui',cfg.customer_ui_mode);}}catch(e){}})();
   </script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -37,7 +37,7 @@
         </div>
         <div class="brand-meta">
           <span class="brand-title">Khante <span>Pinte</span></span>
-          <span class="brand-sub">Biratnagar • 9:00 PM – 4:00 AM NPT</span>
+          <span class="brand-sub" data-kp-brand-sub>Biratnagar • 9:00 PM – 4:00 AM NPT</span>
         </div>
       </a>
 
@@ -225,7 +225,7 @@
             <span id="hmStoreStatusPill" class="hm-about-pill">9 PM – 4 AM</span>
           </div>
           <div class="hm-about-meta-line">
-            <span><i class="fa-regular fa-clock"></i> 9:00 PM – 4:00 AM</span>
+            <span><i class="fa-regular fa-clock"></i> <span data-kp-hours-notz>9:00 PM – 4:00 AM</span></span>
             <span><i class="fa-solid fa-motorcycle"></i> <span id="hmDeliveryRates">Rs. 100 – Rs. 150</span></span>
           </div>
           <div class="hm-about-payments">
@@ -255,6 +255,137 @@
          VIEW 1: MENU & STOREFRONT
          ==================================================================== -->
     <section id="view-menu" class="view-section active">
+      <!-- ==================================================================
+           3RD CUSTOMER UI (Delivery App View — Maroon Khante Pinte Theme)
+           Inspired by modern delivery app UX (toggled via Owner → 3rd View)
+           ================================================================== -->
+      <div id="v3HomeShell" class="v3-home-shell">
+        <!-- Uploaded Banner Hero (Full-Bleed Edge-to-Edge on Mobile, Exact Delivery App Copy) -->
+        <div class="v3-hero-wrap">
+          <div class="v3-hero-head">
+            <div class="v3-hero-topbar">
+              <button type="button" class="v3-loc-btn" onclick="v3OpenLocationPicker()">
+                <div class="v3-loc-title-row">
+                  <strong id="v3LocTitle">Select location</strong>
+                  <i class="fa-solid fa-chevron-down v3-loc-chev"></i>
+                  <span id="v3StatusDotPill" class="v3-status-pill is-open">
+                    <span id="v3StatusDot" class="status-dot open"></span>
+                    <span id="v3StatusText">Open</span>
+                  </span>
+                </div>
+                <span id="v3LocSubtitle" class="v3-loc-sub">Set your delivery address</span>
+              </button>
+
+              <!-- Top-Right Controls matching 2nd UI: User Icon, Cart Icon, 3-Dots Menu -->
+              <div class="v3-top-actions">
+                <button type="button" class="v3-icon-btn v3-profile-btn" id="v3ProfileBtn" onclick="handleAccountNav()" aria-label="Profile or Login" title="Your Profile">
+                  <img id="v3UserAvatar" class="header-avatar-img hidden" src="" alt="" />
+                  <i id="v3UserIcon" class="fa-regular fa-circle-user"></i>
+                  <span id="v3VerifiedTick" class="header-verified-tick hidden" aria-hidden="true">
+                    <i class="fa-solid fa-check"></i>
+                  </span>
+                </button>
+                <button type="button" class="v3-icon-btn v3-top-cart-btn" id="v3TopCartBtn" onclick="openCartModal()" aria-label="Open Cart" title="My Cart">
+                  <i class="fa-solid fa-cart-shopping"></i>
+                  <span id="v3TopCartBadge" class="v2-cart-badge hidden">0</span>
+                </button>
+                <button type="button" class="v3-icon-btn v3-dots-btn" id="v3MenuBtn" onclick="toggleHeaderMenu(event)" aria-label="More options" aria-haspopup="dialog" aria-expanded="false" title="Menu &amp; About">
+                  <i class="fa-solid fa-ellipsis-vertical"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Floating White Search Pill -->
+            <div class="v3-search-pill">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" inputmode="search" id="v3MenuSearchInput" placeholder='Search "Momo", "Sekuwa", "Biryani"...' enterkeyhint="search" autocomplete="off" oninput="onV3SearchInput(this.value)" onkeydown="onMenuSearchKeydown(event, 'v3')" />
+              <button type="button" id="v3SearchClearBtn" class="v2-search-clear hidden" onclick="clearV3Search()" aria-label="Clear search">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Uploaded Food Banner Artwork (Light + Dark Matched Variants) -->
+          <div class="v3-hero-art-box" role="button" tabindex="0" aria-label="Order Now — Browse Menu" onclick="document.getElementById('v3MenuSection').scrollIntoView({behavior:'smooth'})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('v3MenuSection').scrollIntoView({behavior:'smooth'});}">
+            <img src="assets/v3-hero-banner.jpg" alt="Good food. Sweet memories. Order Now" class="v3-hero-art-img v3-art-light" fetchpriority="high" decoding="async" />
+            <img src="assets/v3-hero-banner-dark.jpg" alt="Good food. Sweet memories. Order Now" class="v3-hero-art-img v3-art-dark" fetchpriority="high" decoding="async" />
+          </div>
+        </div>
+
+        <div class="v3-body-wrap">
+          <!-- Closed Store Notice (V3) -->
+          <div id="v3ClosedBanner" class="closed-store-banner hidden" style="margin:6px 0 10px;" role="alert">
+            <div class="closed-store-ic"><i class="fa-solid fa-lock"></i></div>
+            <div class="closed-store-text">
+              <strong id="v3ClosedBannerTitle">Store is Currently Closed</strong>
+              <span id="v3ClosedBannerSub">Ordering is unavailable right now.</span>
+            </div>
+          </div>
+
+          <!-- Photo Category Strip (with Maroon Active Underline) -->
+          <div class="v3-cat-strip-wrap">
+            <div id="v3CategoryStrip" class="v3-cat-strip" role="tablist" aria-label="Categories"></div>
+          </div>
+
+          <!-- Filter Pills Row (All / Veg / Non-Veg / Offers) -->
+          <div id="v3FilterRow" class="v3-filter-row">
+            <button type="button" class="v3-filter-pill active" data-v3diet="all" onclick="setV3Diet('all')">
+              <i class="fa-solid fa-sliders"></i> Filters
+            </button>
+            <button type="button" class="v3-filter-pill" data-v3diet="veg" onclick="setV3Diet('veg')">
+              <span class="v3-veg-sq veg"><i></i></span> Veg
+            </button>
+            <button type="button" class="v3-filter-pill" data-v3diet="nonveg" onclick="setV3Diet('nonveg')">
+              <span class="v3-veg-sq nonveg"><i></i></span> Non-Veg
+            </button>
+            <button type="button" class="v3-filter-pill" data-v3diet="offers" onclick="setV3Diet('offers')">
+              <i class="fa-solid fa-percent" style="color:var(--crimson);"></i> Combo offers <span id="v3OffersCount" class="v3-pill-cnt hidden">0</span>
+            </button>
+          </div>
+
+          <!-- Handpicked for You Rail (Aesthetic Editorial Heading) -->
+          <section id="v3RecommendedSection" class="v3-rec-box">
+            <div class="v3-rec-head">
+              <h2 class="v3-rec-heading">
+                <span class="v3-rec-lead">Handpicked</span>
+                <em class="v3-rec-script">for you</em>
+              </h2>
+              <span class="v3-rec-sub">Tonight's crowd favorites</span>
+            </div>
+            <div id="v3RecommendedRail" class="v3-rec-rail"></div>
+          </section>
+
+          <!-- Clean 2-Column / 4-Column Menu Grid Grouped by Category -->
+          <section id="v3MenuSection" class="v3-menu-section">
+            <div id="v3MenuSectionsHost"></div>
+          </section>
+        </div>
+
+        <!-- Docked Right-Edge Maroon Quick-Menu Button (Exact Screenshot Style) -->
+        <div id="v3MenuFabDock" class="v3-menu-fab-dock">
+          <button type="button" id="v3MenuFab" class="v3-menu-fab" onclick="openV3CategoryJumpModal()" aria-label="Browse Categories" title="Quick Menu Categories">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+        </div>
+
+        <!-- Floating Maroon Sticky Cart Bar -->
+        <div id="v3StickyCartBar" class="v3-sticky-cart hidden" role="region" aria-label="Cart Summary">
+          <div class="v3-sc-left">
+            <button type="button" class="v3-sc-close" onclick="v3ClearCartQuick()" aria-label="Clear cart" title="Clear cart">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+            <img id="v3StickyCartThumb" class="v3-sc-thumb" src="assets/logo.jpg" alt="" />
+            <div class="v3-sc-txt">
+              <strong id="v3StickyCartCount">1 Item added</strong>
+              <span id="v3StickyCartTotal">Rs. 0</span>
+            </div>
+          </div>
+          <button type="button" class="v3-sc-cta" onclick="openCartModal()">
+            View Cart <i class="fa-solid fa-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+
       <!-- ==================================================================
            2ND CUSTOMER UI (Modern App View — toggled by Owner from Dashboard)
            ================================================================== -->
@@ -344,7 +475,7 @@
               </div>
               <div style="min-width:0;">
                 <h1 class="hero-title" style="margin-bottom:2px;">Khante <span>Pinte</span></h1>
-                <div class="hero-mobile-hours"><i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> Biratnagar · 9 PM – 4 AM</div>
+                <div class="hero-mobile-hours"><i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> Biratnagar · <span data-kp-hours-short>9 PM – 4 AM</span></div>
               </div>
             </div>
 
@@ -379,7 +510,7 @@
             </div>
             <div class="hours-summary">
               <div class="hours-label">Biratnagar Delivery Hours</div>
-              <div class="hours-value">9:00 PM – 4:00 AM</div>
+              <div class="hours-value" data-kp-hours-notz>9:00 PM – 4:00 AM</div>
               <div id="heroCountdown" class="hours-sub">Checking schedule...</div>
             </div>
           </div>
@@ -532,15 +663,15 @@
           <div class="footer-brand-info">
             <strong class="footer-brand-name">Khante <span>Pinte</span></strong>
             <div class="footer-brand-meta">
-              <i class="fa-solid fa-location-dot"></i> Biratnagar, Morang, Nepal · <i class="fa-regular fa-clock"></i> 9:00 PM – 4:00 AM NPT
+              <i class="fa-solid fa-location-dot"></i> <span data-kp-biz-addr>Biratnagar, Morang, Nepal</span> · <i class="fa-regular fa-clock"></i> <span data-kp-hours-full>9:00 PM – 4:00 AM NPT</span>
             </div>
           </div>
         </div>
 
         <div class="footer-contact-inline">
-          <a href="tel:9822551213" class="footer-inline-link"><i class="fa-solid fa-phone"></i> 9822551213</a>
-          <a href="tel:9849073408" class="footer-inline-link"><i class="fa-solid fa-phone"></i> 9849073408</a>
-          <a href="https://wa.me/9779804364438" target="_blank" rel="noopener" class="footer-inline-link footer-wa-link"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
+          <a href="tel:9822551213" class="footer-inline-link" data-kp-phone-primary-link><i class="fa-solid fa-phone"></i> <span data-kp-phone-primary-text>9822551213</span></a>
+          <a href="tel:9849073408" class="footer-inline-link" data-kp-phone-secondary-link><i class="fa-solid fa-phone"></i> <span data-kp-phone-secondary-text>9849073408</span></a>
+          <a href="https://wa.me/9779804364438" target="_blank" rel="noopener" class="footer-inline-link footer-wa-link" data-kp-wa-link><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
         </div>
       </div>
     </div>
@@ -575,7 +706,7 @@
           <div class="da-colophon-meta">
             <span><i class="fa-solid fa-motorcycle"></i> Late-night food &amp; drinks delivery in Biratnagar, Nepal</span>
             <span class="da-colophon-dot" aria-hidden="true">·</span>
-            <span><i class="fa-regular fa-clock"></i> 9:00 PM – 4:00 AM NPT</span>
+            <span><i class="fa-regular fa-clock"></i> <span data-kp-hours-full>9:00 PM – 4:00 AM NPT</span></span>
           </div>
         </div>
       </div>
@@ -614,10 +745,18 @@
           <button type="button" class="kp-cart-back-btn" onclick="closeModal('cartModal')" aria-label="Back">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
           </button>
-          <h3 class="modal-title">Cart</h3>
+          <div class="v3-cart-head-titles">
+            <h3 class="modal-title">Your Cart</h3>
+            <span class="v3-cart-head-sub">Review and confirm your order</span>
+          </div>
           <span id="cartHeadCountPill" class="hidden" aria-hidden="true"></span>
         </div>
-        <button class="close-btn kp-cart-desktop-close" onclick="closeModal('cartModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" id="v3HeadClearCartBtn" class="v3-clear-cart-pill v3-head-clear-btn hidden" onclick="v3ClearCartQuick()">
+            <i class="fa-regular fa-trash-can"></i> Clear cart
+          </button>
+          <button class="close-btn kp-cart-desktop-close" onclick="closeModal('cartModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+        </div>
       </div>
       <div class="kp-modal-winter-lights" aria-hidden="true">
         <span class="kp-bulb kp-b-red" style="--d:0s"></span>
@@ -634,7 +773,7 @@
         <div class="closed-store-ic"><i class="fa-solid fa-lock"></i></div>
         <div class="closed-store-text">
           <strong>Store is closed</strong>
-          <span>Open 9:00 PM – 4:00 AM NPT.</span>
+          <span data-kp-cart-closed-hours>Open 9:00 PM – 4:00 AM NPT.</span>
         </div>
       </div>
 
@@ -702,6 +841,18 @@
             <div id="coDeliveryZoneChips" class="zone-chips-wrap hidden" style="margin-top:8px;"></div>
           </div>
 
+          <!-- Delivery Instructions Row (Opens Delivery Notes Bottom Sheet) -->
+          <div class="form-group" style="margin-bottom:14px;">
+            <label class="form-label">
+              <span>Delivery Instructions</span>
+              <span style="font-size:0.72rem; color:var(--text-muted); font-weight:500;">Optional</span>
+            </label>
+            <button type="button" class="v3-deliv-note-row" onclick="openDeliveryNotesModal()">
+              <span id="coDeliveryNotePreview" class="v3-deliv-note-placeholder">Instructions to reach location</span>
+              <span id="coDeliveryNoteAction" class="v3-deliv-note-add">Add</span>
+            </button>
+          </div>
+
           <!-- Order / Cooking Note (Optional) -->
           <div class="form-group" style="margin-bottom:14px;">
             <label class="form-label" for="coOrderNote">
@@ -743,35 +894,52 @@
 
           <!-- Payment Methods -->
           <div class="form-group" style="margin-bottom:14px;">
-            <label class="form-label">Payment <span class="req">*</span></label>
+            <label class="form-label">Payment Method <span class="req">*</span></label>
             <div class="payment-grid" id="coPaymentGrid">
+              <div class="pay-card" data-method="cod" onclick="selectPaymentMethod('cod')">
+                <div class="pay-card-top">
+                  <span class="v3-pay-label-wrap">
+                    <span class="v3-pay-radio" aria-hidden="true"></span>
+                    <span>Cash on Delivery</span>
+                  </span>
+                  <i class="fa-solid fa-money-bill-wave" style="color:var(--crimson); font-size:1.1rem;"></i>
+                </div>
+              </div>
               <div class="pay-card selected" data-method="esewa" onclick="selectPaymentMethod('esewa')">
                 <div class="pay-card-top">
-                  <span>eSewa</span>
+                  <span class="v3-pay-label-wrap">
+                    <span class="v3-pay-radio" aria-hidden="true"></span>
+                    <span>eSewa</span>
+                  </span>
                   <img src="assets/payments/esewa.webp" alt="eSewa" class="pay-logo" />
                 </div>
               </div>
               <div class="pay-card" data-method="khalti" onclick="selectPaymentMethod('khalti')">
                 <div class="pay-card-top">
-                  <span>Khalti</span>
+                  <span class="v3-pay-label-wrap">
+                    <span class="v3-pay-radio" aria-hidden="true"></span>
+                    <span>Khalti</span>
+                  </span>
                   <img src="assets/payments/khalti.webp" alt="Khalti" class="pay-logo" />
                 </div>
               </div>
               <div class="pay-card" data-method="mobile_bank" onclick="selectPaymentMethod('mobile_bank')">
                 <div class="pay-card-top">
-                  <span>Fonepay</span>
+                  <span class="v3-pay-label-wrap">
+                    <span class="v3-pay-radio" aria-hidden="true"></span>
+                    <span>Fonepay</span>
+                  </span>
                   <img src="assets/payments/fonepay.png" alt="Fonepay" class="pay-logo" />
-                </div>
-              </div>
-              <div class="pay-card" data-method="cod" onclick="selectPaymentMethod('cod')">
-                <div class="pay-card-top">
-                  <span>Cash</span>
-                  <i class="fa-solid fa-money-bill-wave" style="color:var(--crimson); font-size:1.1rem;"></i>
                 </div>
               </div>
             </div>
 
             <div id="coPaymentExtra" class="pay-extra"></div>
+          </div>
+
+          <div class="v3-cancel-policy">
+            <strong>Cancellation Policy:</strong>
+            <p>Please double check your order and address details. Orders are non-refundable once placed.</p>
           </div>
 
           <div class="kp-checkout-action-row">
@@ -887,24 +1055,24 @@
 
       <div class="kp-support-intro">
         <h3 class="kp-support-heading">How can we help?</h3>
-        <p class="kp-support-sub">Need help with an order, payment, or delivery in Biratnagar? Reach our team directly between 9:00 PM and 4:00 AM Nepal Time.</p>
+        <p class="kp-support-sub" id="kpSupportHoursSub">Need help with an order, payment, or delivery in Biratnagar? Reach our team directly between 9:00 PM and 4:00 AM Nepal Time.</p>
       </div>
 
       <div class="kp-support-group-label">Direct contact</div>
       <div class="contact-list kp-support-list">
-        <a class="contact-row" href="https://wa.me/9779804364438" target="_blank" rel="noopener">
+        <a class="contact-row" href="https://wa.me/9779804364438" target="_blank" rel="noopener" data-kp-wa-link>
           <span class="contact-ic wa"><i class="fa-brands fa-whatsapp"></i></span>
-          <span class="contact-txt"><strong>WhatsApp Support</strong><small>9804364438 · Fastest reply</small></span>
+          <span class="contact-txt"><strong>WhatsApp Support</strong><small><span data-kp-wa-text>9804364438</span> · Fastest reply</small></span>
           <i class="fa-solid fa-chevron-right contact-go"></i>
         </a>
-        <a class="contact-row" href="tel:9822551213">
+        <a class="contact-row" href="tel:9822551213" data-kp-phone-primary-link>
           <span class="contact-ic"><i class="fa-solid fa-phone"></i></span>
-          <span class="contact-txt"><strong>Call Kitchen Desk</strong><small>9822551213</small></span>
+          <span class="contact-txt"><strong>Call <span data-kp-phone-primary-label>Kitchen Desk</span></strong><small data-kp-phone-primary-text>9822551213</small></span>
           <i class="fa-solid fa-chevron-right contact-go"></i>
         </a>
-        <a class="contact-row" href="tel:9849073408">
+        <a class="contact-row" href="tel:9849073408" data-kp-phone-secondary-link>
           <span class="contact-ic"><i class="fa-solid fa-phone"></i></span>
-          <span class="contact-txt"><strong>Call Delivery Support</strong><small>9849073408</small></span>
+          <span class="contact-txt"><strong>Call <span data-kp-phone-secondary-label>Delivery Support</span></strong><small data-kp-phone-secondary-text>9849073408</small></span>
           <i class="fa-solid fa-chevron-right contact-go"></i>
         </a>
       </div>
@@ -921,7 +1089,7 @@
       <div class="kp-support-info-card">
         <div class="kp-support-info-row">
           <span><i class="fa-regular fa-clock"></i> Service Hours</span>
-          <strong>9:00 PM – 4:00 AM NPT</strong>
+          <strong data-kp-hours-full>9:00 PM – 4:00 AM NPT</strong>
         </div>
         <div class="kp-support-info-row">
           <span><i class="fa-solid fa-location-dot"></i> Coverage Area</span>
@@ -1101,7 +1269,7 @@
   </div>
 
   <!-- SANTA HOLDING WHATSAPP LOGO (Shown only when Owner enables Winter Theme) -->
-  <a id="kpSantaWhatsappBtn" class="kp-santa-wa-btn hidden" href="https://wa.me/9779804364438" target="_blank" rel="noopener" aria-label="Chat with Khante Pinte on WhatsApp" title="WhatsApp Khante Pinte">
+  <a id="kpSantaWhatsappBtn" class="kp-santa-wa-btn hidden" href="https://wa.me/9779804364438" target="_blank" rel="noopener" data-kp-wa-link aria-label="Chat with Khante Pinte on WhatsApp" title="WhatsApp Khante Pinte">
     <svg class="kp-santa-svg" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <!-- Soft base shadow -->
       <ellipse cx="48" cy="89" rx="28" ry="5" fill="#181412" fill-opacity="0.16"/>
@@ -1154,6 +1322,41 @@
       <circle cx="68.5" cy="64.5" r="2.7" fill="#231F20"/>
     </svg>
   </a>
+
+  <!-- V3 DELIVERY NOTES SHEET (Quick Rider Instructions) -->
+  <div id="v3DeliveryNotesModal" class="modal-backdrop v3-notes-backdrop" onclick="if(event.target===this) closeModal('v3DeliveryNotesModal')">
+    <div class="v3-notes-wrap">
+      <button type="button" class="v3-float-close" onclick="closeModal('v3DeliveryNotesModal')" aria-label="Close">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="modal-sheet v3-notes-sheet">
+        <h3 class="v3-notes-title">Delivery Instructions</h3>
+        <p class="v3-notes-sub">Help your Khante Pinte rider reach you smoothly</p>
+        <div class="v3-notes-counter"><span id="v3NotesCharCount">0</span>/200</div>
+        <textarea id="v3DeliveryNotesTextarea" class="v3-notes-textarea" maxlength="200" rows="3" placeholder="e.g. Near blue gate, 2nd floor, call when outside..." oninput="updateV3DeliveryNoteCounter(); syncV3DeliveryNotePresets();"></textarea>
+        <div class="v3-notes-presets" id="v3DeliveryNotePresets">
+          <button type="button" class="v3-note-preset-btn" data-phrase="Call when you reach outside / gate" onclick="appendV3DeliveryNote('Call when you reach outside / gate')"><i class="fa-solid fa-plus"></i> Call when you reach outside / gate</button>
+          <button type="button" class="v3-note-preset-btn" data-phrase="Don't honk — please call on arrival" onclick="appendV3DeliveryNote(&quot;Don't honk — please call on arrival&quot;)"><i class="fa-solid fa-plus"></i> Don't honk — please call on arrival</button>
+          <button type="button" class="v3-note-preset-btn" data-phrase="Hand over to guard / main gate" onclick="appendV3DeliveryNote('Hand over to guard / main gate')"><i class="fa-solid fa-plus"></i> Hand over to guard / main gate</button>
+          <button type="button" class="v3-note-preset-btn" data-phrase="Bring change for Rs. 1000" onclick="appendV3DeliveryNote('Bring change for Rs. 1000')"><i class="fa-solid fa-plus"></i> Bring change for Rs. 1000</button>
+          <button type="button" class="v3-note-preset-btn" data-phrase="Send extra spoons, plates &amp; napkins" onclick="appendV3DeliveryNote('Send extra spoons, plates & napkins')"><i class="fa-solid fa-plus"></i> Send extra spoons, plates &amp; napkins</button>
+        </div>
+        <button type="button" class="btn btn-primary btn-block v3-notes-save-btn" onclick="saveV3DeliveryNotes()">Save Instructions</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- V3 QUICK CATEGORY JUMP SHEET (Opened by Maroon Floating ≡ Button) -->
+  <div id="v3CatJumpModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('v3CatJumpModal')">
+    <div class="modal-sheet" style="max-width:440px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 class="modal-title"><i class="fa-solid fa-utensils" style="color:var(--crimson);"></i> Browse Menu</h3>
+        <button type="button" class="close-btn" onclick="closeModal('v3CatJumpModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="v3CatJumpList" class="v3-cat-jump-list"></div>
+    </div>
+  </div>
 
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>

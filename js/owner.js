@@ -53,21 +53,30 @@ async function logOwnerActivity(actionType, verb, targetLabel, details = '') {
 }
 let orders = [];
 let riders = [];
+let staffMembers = [];
+let staffPayments = [];
 let menuItems = [];
 let vouchers = [];
 let vendors = [];
 let vendorPurchases = [];
+let crGoodVendors = [];
 let deliveryZones = [];
 let riderPayouts = [];
 let businessTransactions = [];
 let paymentGateways = [];
 let storeSettings = {
   hours_override: 'auto',
+  auto_open_time: '21:00',
+  auto_close_time: '04:00',
   customer_ui_mode: 'v1',
   christmas_theme_enabled: false,
   rider_credit_due_days: 90,
   owner_display_name: 'Owner',
   business_phone: '9822551213',
+  secondary_phone: '9849073408',
+  whatsapp_number: '9804364438',
+  contact_label_primary: 'Kitchen Desk',
+  contact_label_secondary: 'Delivery Support',
   business_address: 'Biratnagar, Morang, Nepal',
   delivery_fee: 150,
   short_delivery_fee: 100,
@@ -81,6 +90,11 @@ let ownerTab = 'orders';
 let ownerOrderFilter = 'all';
 let ownerOrderSearch = '';
 let ownerShowAddRiderForm = false;
+let ownerStaffSubTab = 'team'; // 'team' | 'riders'
+let ownerStaffRoleFilter = 'all';
+let ownerStaffSearch = '';
+let ownerCrGoodFilter = 'all'; // 'all' | 'unpaid' | 'paid' | 'overdue'
+let ownerCrGoodSearch = '';
 let ownerCreditFilter = 'all';
 let ownerCreditRiderFilter = 'all';
 let ownerCreditSearch = '';
@@ -606,25 +620,55 @@ function refreshOwnerSelfMenuUI() {
   renderOwnerSelfCartSummaryDOM();
 }
 
+async function refreshOwnerStaffOnly() {
+  if (!isPrimaryOwner()) {
+    staffMembers = [];
+    staffPayments = [];
+    return;
+  }
+  const [smRes, spRes] = await Promise.all([
+    sb.from('staff_members').select('*').order('is_active', { ascending: false }).order('full_name', { ascending: true }),
+    sb.from('staff_payments').select('*').order('paid_date', { ascending: false }).order('created_at', { ascending: false }).limit(300)
+  ]);
+  if (smRes.data) staffMembers = smRes.data;
+  if (spRes.data) staffPayments = spRes.data;
+}
+
+async function refreshOwnerCrGoodOnly() {
+  if (!isPrimaryOwner()) {
+    crGoodVendors = [];
+    return;
+  }
+  const { data } = await sb
+    .from('cr_good_vendors')
+    .select('*')
+    .order('taken_date', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(300);
+  if (data) crGoodVendors = data;
+}
+
 async function loadAllOwnerData(detectNew = false, includeGateways = false) {
+  const prim = isPrimaryOwner();
   const tasks = [
     sb.from('orders').select('*').order('created_at', { ascending: false }).limit(350),
     sb.from('riders').select('*').order('created_at', { ascending: false }),
     sb.from('menu_items').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
     sb.from('store_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('vouchers').select('*').order('created_at', { ascending: false }),
-    sb.from('vendors').select('*').order('created_at', { ascending: false }),
-    sb.from('vendor_purchases').select('*').order('purchased_at', { ascending: false }).limit(150),
+    prim ? sb.from('vendors').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
+    prim ? sb.from('vendor_purchases').select('*').order('purchased_at', { ascending: false }).limit(150) : Promise.resolve({ data: [] }),
     sb.from('delivery_zones').select('*').order('charge', { ascending: true }).order('name', { ascending: true }),
-    sb.from('rider_payouts').select('*').order('paid_at', { ascending: false }).limit(120),
+    prim ? sb.from('rider_payouts').select('*').order('paid_at', { ascending: false }).limit(120) : Promise.resolve({ data: [] }),
     sb.from('business_transactions').select('*').order('tx_date', { ascending: false }).order('created_at', { ascending: false }).limit(250),
     sb.from('credit_parties').select('*').order('is_active', { ascending: false }).order('full_name', { ascending: true }),
-    isPrimaryOwner()
-      ? sb.from('owner_audit_logs').select('*').order('created_at', { ascending: false }).limit(250)
-      : Promise.resolve({ data: [] })
+    prim ? sb.from('owner_audit_logs').select('*').order('created_at', { ascending: false }).limit(250) : Promise.resolve({ data: [] }),
+    prim ? sb.from('staff_members').select('*').order('is_active', { ascending: false }).order('full_name', { ascending: true }) : Promise.resolve({ data: [] }),
+    prim ? sb.from('staff_payments').select('*').order('paid_date', { ascending: false }).order('created_at', { ascending: false }).limit(300) : Promise.resolve({ data: [] }),
+    prim ? sb.from('cr_good_vendors').select('*').order('taken_date', { ascending: false }).order('created_at', { ascending: false }).limit(300) : Promise.resolve({ data: [] })
   ];
 
-  const [ordRes, ridRes, menuRes, cfgRes, vRes, vendRes, purRes, zoneRes, payRes, txRes, cpRes, auditRes] = await Promise.all(tasks);
+  const [ordRes, ridRes, menuRes, cfgRes, vRes, vendRes, purRes, zoneRes, payRes, txRes, cpRes, auditRes, smRes, spRes, crgRes] = await Promise.all(tasks);
 
   if (ordRes.data) {
     if (ordersInitialized && detectNew) {
@@ -642,15 +686,18 @@ async function loadAllOwnerData(detectNew = false, includeGateways = false) {
   } else if (menuRes?.error) {
     await loadOwnerMenuItems(true);
   }
-  if (cfgRes.data) storeSettings = cfgRes.data;
+  if (cfgRes.data) storeSettings = { ...storeSettings, ...cfgRes.data };
   if (vRes.data) vouchers = vRes.data;
-  if (vendRes.data) vendors = vendRes.data;
-  if (purRes.data) vendorPurchases = purRes.data;
+  vendors = prim && Array.isArray(vendRes?.data) ? vendRes.data : [];
+  vendorPurchases = prim && Array.isArray(purRes?.data) ? purRes.data : [];
+  crGoodVendors = prim && Array.isArray(crgRes?.data) ? crgRes.data : [];
   if (zoneRes.data) deliveryZones = zoneRes.data;
-  if (payRes.data) riderPayouts = payRes.data;
+  riderPayouts = prim && Array.isArray(payRes?.data) ? payRes.data : [];
   if (txRes.data) businessTransactions = txRes.data;
   if (cpRes?.data) creditParties = cpRes.data;
-  if (auditRes?.data) ownerAuditLogs = auditRes.data;
+  ownerAuditLogs = prim && Array.isArray(auditRes?.data) ? auditRes.data : [];
+  staffMembers = prim && Array.isArray(smRes?.data) ? smRes.data : [];
+  staffPayments = prim && Array.isArray(spRes?.data) ? spRes.data : [];
 
   if (includeGateways && isPrimaryOwner() && !ownerGatewaysLoaded) {
     ensureOwnerGatewaysLoaded().then(() => {
@@ -720,9 +767,28 @@ function setupOwnerRealtime() {
         if (ownerTab === 'audit') renderOwnerTabBody();
       }
     })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_members' }, () => {
+      scheduleOwnerDebounced('staff', async () => {
+        await refreshOwnerStaffOnly();
+        if (ownerTab === 'riders') renderOwnerTabBody();
+      }, 300);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_payments' }, () => {
+      scheduleOwnerDebounced('staff', async () => {
+        await refreshOwnerStaffOnly();
+        if (ownerTab === 'riders' || ownerTab === 'analytics') renderOwnerTabBody();
+      }, 300);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'cr_good_vendors' }, () => {
+      if (!isPrimaryOwner()) return;
+      scheduleOwnerDebounced('cr_good_vendors', async () => {
+        await refreshOwnerCrGoodOnly();
+        if (ownerTab === 'vendors') renderOwnerTabBody();
+      }, 300);
+    })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'store_settings' }, (payload) => {
       if (payload?.new) {
-        storeSettings = payload.new;
+        storeSettings = { ...storeSettings, ...payload.new };
         renderOwnerPortal();
       }
     })
@@ -1044,14 +1110,22 @@ if (typeof navigator !== 'undefined' && navigator.usb) {
   setTimeout(kpAutoReconnectUsbPrinter, 800);
 }
 
+function isDiningOrder(o) {
+  return Boolean(o && (o.delivery_ride_type === 'dining' || String(o.delivered_by_name || '').toLowerCase().includes('dining')));
+}
+
 function kpBuildEscPosKOT(o, rider) {
   const dailyNo = getOrderDailyNumber(o, orders);
+  const dining = isDiningOrder(o);
   const b = kpEscPosBuilder()
     .init()
     .align(1)
     .bold(true).size(2, 2).text('KHANTE PINTE')
-    .size(1, 1).text('*** KITCHEN ORDER TICKET (KOT) ***')
-    .hr('-');
+    .size(1, 1).text('*** KITCHEN ORDER TICKET (KOT) ***');
+  if (dining) {
+    b.bold(true).invert(true).text('  DINING ORDER - KHANTE PINTE OFFICE  ').invert(false);
+  }
+  b.hr('-');
   if (dailyNo) {
     b.size(2, 2).text(`ORDER #${dailyNo}`)
       .size(1, 2).text(o.order_code || '');
@@ -1061,9 +1135,15 @@ function kpBuildEscPosKOT(o, rider) {
   b.size(1, 1).bold(false).text(new Date(o.created_at).toLocaleString())
     .hr('-')
     .align(0)
-    .wrapText('Type: ', `${o.placed_by_label || 'Delivery'} (${o.delivery_ride_type === 'short' ? 'Short Ride' : 'Long Ride'})`)
-    .wrapText('Customer: ', o.customer_name || 'Guest');
-  if (rider) b.wrapText('Rider: ', rider.full_name || '');
+    .wrapText('Type: ', dining
+      ? 'DINING ORDER (Khante Pinte Office)'
+      : `${o.placed_by_label || 'Delivery'} (${o.delivery_ride_type === 'short' ? 'Short Ride' : 'Long Ride'})`)
+    .wrapText('Customer: ', o.customer_name || (dining ? 'Dining Guest' : 'Guest'));
+  if (dining) {
+    b.wrapText('Service: ', o.location_address || 'Dining - Khante Pinte Office');
+  } else if (rider) {
+    b.wrapText('Rider: ', rider.full_name || '');
+  }
   b.hr('=')
     .bold(true).text('QTY   ITEM').bold(false)
     .hr('-');
@@ -1086,7 +1166,7 @@ function kpBuildEscPosKOT(o, rider) {
       .bold(false);
   }
   b.hr('=')
-    .align(1).bold(true).text('PREPARE FRESH & PACK HOT').bold(false)
+    .align(1).bold(true).text(dining ? 'PREPARE FRESH & SERVE HOT (DINING)' : 'PREPARE FRESH & PACK HOT').bold(false)
     .feed(4)
     .cut();
   return b.toUint8Array();
@@ -1094,24 +1174,35 @@ function kpBuildEscPosKOT(o, rider) {
 
 function kpBuildEscPosBill(o, rider) {
   const dailyNo = getOrderDailyNumber(o, orders);
+  const dining = isDiningOrder(o);
+  const sched = getStoreScheduleLabels(storeSettings);
+  const contact = getStoreContactConfig(storeSettings);
   const b = kpEscPosBuilder()
     .init()
     .align(1)
     .bold(true).size(2, 2).text('KHANTE PINTE')
     .size(1, 1).bold(false)
-    .text('Biratnagar, Morang - 9:00 PM to 4:00 AM')
-    .text('Tel: 9822551213 / 9849073408')
+    .text(`${contact.address} - ${sched.rangeNoTz}`)
+    .text(`Tel: ${contact.telLine}`)
     .hr('-');
+  if (dining) {
+    b.align(1).bold(true).invert(true).text('  DINING ORDER - KHANTE PINTE OFFICE  ').invert(false).bold(false).hr('-');
+  }
   if (dailyNo) {
     b.align(1).bold(true).size(1, 2).text(`ORDER NO: #${dailyNo}`).size(1, 1).bold(false).hr('-');
   }
   b.align(0)
     .row2(`Bill: ${o.order_code || ''}`, new Date(o.created_at).toLocaleDateString())
     .row2(`Name: ${o.customer_name || ''}`, new Date(o.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
-    .wrapText('Phone: ', o.customer_phone || '')
-    .wrapText('Addr: ', o.location_address || '');
-  if (o.landmark) b.wrapText('Landmark: ', o.landmark);
-  if (rider) b.wrapText('Rider: ', `${rider.full_name} (${rider.phone})`);
+    .wrapText('Phone: ', o.customer_phone || '');
+  if (dining) {
+    b.wrapText('Order Type: ', 'DINING ORDER (Khante Pinte Office)');
+    if (o.location_address) b.wrapText('Table/Area: ', o.location_address);
+  } else {
+    b.wrapText('Addr: ', o.location_address || '');
+    if (o.landmark) b.wrapText('Landmark: ', o.landmark);
+    if (rider) b.wrapText('Rider: ', `${rider.full_name} (${rider.phone})`);
+  }
 
   b.hr('=')
     .bold(true).row2('ITEM (QTY x RATE)', 'AMOUNT').bold(false)
@@ -1127,18 +1218,22 @@ function kpBuildEscPosBill(o, rider) {
   if (Number(o.discount || 0) > 0) {
     b.row2(`Discount${o.voucher_code ? ' (' + o.voucher_code + ')' : ''}`, `-Rs. ${o.discount}`);
   }
-  b.row2(`Delivery (${o.delivery_ride_type === 'short' ? 'Short' : 'Long'})`, `Rs. ${o.delivery_fee}`);
+  if (dining) {
+    b.row2('Dining (Khante Pinte Office)', `Rs. ${Number(o.delivery_fee || 0)}`);
+  } else {
+    b.row2(`Delivery (${o.delivery_ride_type === 'short' ? 'Short' : 'Long'})`, `Rs. ${o.delivery_fee}`);
+  }
   if (Number(o.rider_tip || 0) > 0) {
-    b.row2('Rider Tip', `Rs. ${o.rider_tip}`);
+    b.row2(dining ? 'Service Tip' : 'Rider Tip', `Rs. ${o.rider_tip}`);
   }
   b.hr('=')
     .bold(true).size(1, 2).row2('GRAND TOTAL', `Rs. ${o.total}`).size(1, 1).bold(false)
     .hr('=')
     .align(1)
     .wrapText('Payment: ', o.payment_detail || '')
-    .bold(true).invert(true).text(o.payment_paid ? '   PAID   ' : '  COLLECT CASH ON DELIVERY  ').invert(false).bold(false)
+    .bold(true).invert(true).text(o.payment_paid ? '   PAID   ' : (dining ? '  PAY AT COUNTER (DINING)  ' : '  COLLECT CASH ON DELIVERY  ')).invert(false).bold(false)
     .hr('-')
-    .text('Thank you for ordering from Khante Pinte!')
+    .text(dining ? 'Thank you for dining at Khante Pinte!' : 'Thank you for ordering from Khante Pinte!')
     .feed(4)
     .cut();
   return b.toUint8Array();
@@ -1150,7 +1245,8 @@ function kpBuildEscPosBill(o, rider) {
 async function printOrderKOT(orderId) {
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
-  const rider = riders.find(r => r.id === o.rider_id);
+  const dining = isDiningOrder(o);
+  const rider = dining ? null : riders.find(r => r.id === o.rider_id);
   const dailyNo = getOrderDailyNumber(o, orders);
 
   // 1. Direct USB ESC/POS Thermal Print (Instant 1-click, zero drivers, auto-cut!)
@@ -1177,6 +1273,7 @@ async function printOrderKOT(orderId) {
     .bold { font-weight: 700; }
     .big { font-size: 20px; font-weight: 800; letter-spacing: 1px; }
     .sub-code { font-size: 14px; font-weight: 700; letter-spacing: 0.6px; margin-top: 2px; }
+    .dining-banner { background: #000; color: #fff; text-align: center; font-weight: 800; font-size: 12px; padding: 4px 6px; margin: 5px 0; letter-spacing: 0.5px; }
     .line { border-top: 1px dashed #000; margin: 7px 0; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 4px 0; vertical-align: top; }
@@ -1185,13 +1282,14 @@ async function printOrderKOT(orderId) {
   </style></head><body>
     <div class="center bold" style="font-size:16px;">KHANTE PINTE</div>
     <div class="center bold">*** KITCHEN ORDER TICKET (KOT) ***</div>
+    ${dining ? `<div class="dining-banner">DINING ORDER — KHANTE PINTE OFFICE</div>` : ''}
     <div class="line"></div>
     ${dailyNo ? `<div class="center big">ORDER #${dailyNo}</div><div class="center sub-code">${escapeHtml(o.order_code)}</div>` : `<div class="center big">${escapeHtml(o.order_code)}</div>`}
     <div class="center">${new Date(o.created_at).toLocaleString()}</div>
     <div class="line"></div>
-    <div><strong>Type:</strong> ${escapeHtml(o.placed_by_label || 'Delivery')} (${o.delivery_ride_type === 'short' ? 'Short Ride' : 'Long Ride'})</div>
+    <div><strong>Type:</strong> ${dining ? 'DINING ORDER (Khante Pinte Office)' : `${escapeHtml(o.placed_by_label || 'Delivery')} (${o.delivery_ride_type === 'short' ? 'Short Ride' : 'Long Ride'})`}</div>
     <div><strong>Customer:</strong> ${escapeHtml(o.customer_name)}</div>
-    ${rider ? `<div><strong>Rider:</strong> ${escapeHtml(rider.full_name)}</div>` : ''}
+    ${dining ? `<div><strong>Dining Location:</strong> ${escapeHtml(o.location_address || 'Khante Pinte Office')}</div>` : (rider ? `<div><strong>Rider:</strong> ${escapeHtml(rider.full_name)}</div>` : '')}
     <div class="line"></div>
     <table>
       <thead><tr><th class="qty">QTY</th><th>ITEM</th></tr></thead>
@@ -1212,7 +1310,7 @@ async function printOrderKOT(orderId) {
       return kHtml + dHtml;
     })()}
     <div class="line"></div>
-    <div class="center">PREPARE FRESH &amp; PACK HOT</div>
+    <div class="center bold">${dining ? 'PREPARE FRESH &amp; SERVE HOT (DINING)' : 'PREPARE FRESH &amp; PACK HOT'}</div>
     <script>window.onload = function(){ window.print(); };</script>
   </body></html>`);
   w.document.close();
@@ -1221,7 +1319,8 @@ async function printOrderKOT(orderId) {
 async function printOrderBill(orderId) {
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
-  const rider = riders.find(r => r.id === o.rider_id);
+  const dining = isDiningOrder(o);
+  const rider = dining ? null : riders.find(r => r.id === o.rider_id);
   const dailyNo = getOrderDailyNumber(o, orders);
 
   // 1. Direct USB ESC/POS Thermal Print (Instant 1-click, zero drivers, auto-cut!)
@@ -1251,6 +1350,7 @@ async function printOrderBill(orderId) {
     .brand { font-size: 17px; font-weight: 800; color: #772728; letter-spacing: 0.8px; }
     .sub { font-size: 10px; color: #444; }
     .day-no-box { text-align: center; font-size: 15px; font-weight: 800; letter-spacing: 0.6px; border: 1.5px solid #111; padding: 3px 6px; margin: 4px 0 7px; }
+    .dining-box { text-align: center; font-size: 12px; font-weight: 800; background: #772728; color: #fff; padding: 4px 6px; margin: 5px 0 6px; letter-spacing: 0.5px; }
     .line { border-top: 1px dashed #333; margin: 8px 0; }
     table { width: 100%; border-collapse: collapse; }
     th { border-bottom: 1px solid #333; padding: 4px 0; font-size: 11px; text-align: left; }
@@ -1262,16 +1362,21 @@ async function printOrderBill(orderId) {
   </style></head><body>
     <img src="${logoAbs}" class="logo" alt="Khante Pinte" />
     <div class="center brand">KHANTE PINTE</div>
-    <div class="center sub">Biratnagar, Morang • 9:00 PM – 4:00 AM NPT</div>
-    <div class="center sub">Tel: 9822551213 / 9849073408</div>
+    <div class="center sub">${escapeHtml(getStoreContactConfig(storeSettings).address)} • ${escapeHtml(getStoreScheduleLabels(storeSettings).rangeFull)}</div>
+    <div class="center sub">Tel: ${escapeHtml(getStoreContactConfig(storeSettings).telLine)}</div>
     <div class="line"></div>
+    ${dining ? `<div class="dining-box">DINING ORDER — KHANTE PINTE OFFICE</div>` : ''}
     ${dailyNo ? `<div class="day-no-box">ORDER NO: #${dailyNo}</div>` : ''}
     <div class="tot-row"><span><strong>Bill No:</strong> ${escapeHtml(o.order_code)}</span><span>${new Date(o.created_at).toLocaleDateString()}</span></div>
     <div class="tot-row"><span><strong>Customer:</strong> ${escapeHtml(o.customer_name)}</span><span>${new Date(o.created_at).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}</span></div>
     <div><strong>Phone:</strong> ${escapeHtml(o.customer_phone)}</div>
-    <div><strong>Address:</strong> ${escapeHtml(o.location_address)}</div>
-    ${o.landmark ? `<div><strong>Landmark:</strong> ${escapeHtml(o.landmark)}</div>` : ''}
-    ${rider ? `<div><strong>Rider:</strong> ${escapeHtml(rider.full_name)} (${escapeHtml(rider.phone)})</div>` : ''}
+    ${dining
+      ? `<div><strong>Order Type:</strong> Dining Order (Khante Pinte Office)</div>
+         ${o.location_address ? `<div><strong>Table / Area:</strong> ${escapeHtml(o.location_address)}</div>` : ''}`
+      : `<div><strong>Address:</strong> ${escapeHtml(o.location_address)}</div>
+         ${o.landmark ? `<div><strong>Landmark:</strong> ${escapeHtml(o.landmark)}</div>` : ''}
+         ${rider ? `<div><strong>Rider:</strong> ${escapeHtml(rider.full_name)} (${escapeHtml(rider.phone)})</div>` : ''}`
+    }
     <div class="line"></div>
     <table>
       <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amt</th></tr></thead>
@@ -1289,15 +1394,18 @@ async function printOrderBill(orderId) {
     <div class="line"></div>
     <div class="tot-row"><span>Subtotal</span><span>Rs. ${o.subtotal}</span></div>
     ${o.discount > 0 ? `<div class="tot-row"><span>Voucher ${o.voucher_code ? '(' + escapeHtml(o.voucher_code) + ')' : ''}</span><span>- Rs. ${o.discount}</span></div>` : ''}
-    <div class="tot-row"><span>Delivery (${o.delivery_ride_type === 'short' ? 'Short Ride' : 'Long Ride'}${o.distance_km ? ' • ' + o.distance_km + 'km' : ''})</span><span>Rs. ${o.delivery_fee}</span></div>
-    ${o.rider_tip > 0 ? `<div class="tot-row"><span>Rider Tip</span><span>Rs. ${o.rider_tip}</span></div>` : ''}
+    ${dining
+      ? `<div class="tot-row"><span>Dining Service (Khante Pinte Office)</span><span>Rs. ${Number(o.delivery_fee || 0)}</span></div>`
+      : `<div class="tot-row"><span>Delivery (${o.delivery_ride_type === 'short' ? 'Short Ride' : 'Long Ride'}${o.distance_km ? ' • ' + o.distance_km + 'km' : ''})</span><span>Rs. ${o.delivery_fee}</span></div>`
+    }
+    ${o.rider_tip > 0 ? `<div class="tot-row"><span>${dining ? 'Service Tip' : 'Rider Tip'}</span><span>Rs. ${o.rider_tip}</span></div>` : ''}
     <div class="tot-row grand"><span>GRAND TOTAL</span><span>Rs. ${o.total}</span></div>
     <div class="center">
       <div><strong>Payment:</strong> ${escapeHtml(o.payment_detail)}</div>
-      <div class="badge">${o.payment_paid ? 'PAID' : 'COLLECT CASH ON DELIVERY'}</div>
+      <div class="badge">${o.payment_paid ? 'PAID' : (dining ? 'PAY AT COUNTER (DINING)' : 'COLLECT CASH ON DELIVERY')}</div>
     </div>
     <div class="line"></div>
-    <div class="center sub">Thank you for ordering from Khante Pinte!</div>
+    <div class="center sub">${dining ? 'Thank you for dining at Khante Pinte!' : 'Thank you for ordering from Khante Pinte!'}</div>
     <script>window.onload = function(){ window.print(); };</script>
   </body></html>`);
   w.document.close();
@@ -1429,9 +1537,19 @@ function renderOwnerPortal() {
   const hdrBtn = document.getElementById('ownerHeaderProfileBtn');
   const hdrInit = document.getElementById('ownerHeaderInitial');
   const hdrName = document.getElementById('ownerHeaderName');
-  if (hdrBtn) hdrBtn.classList.remove('hidden');
+  if (hdrBtn) {
+    hdrBtn.classList.remove('hidden');
+    hdrBtn.onclick = primaryMode ? () => setOwnerTab('profile') : () => setOwnerTab('orders');
+    hdrBtn.title = primaryMode ? 'Owner Profile & Settings' : `${ownerDisplayName} (Authorized Co-Owner)`;
+  }
   if (hdrInit) hdrInit.textContent = (ownerDisplayName || 'O').trim().charAt(0).toUpperCase();
   if (hdrName) hdrName.textContent = primaryMode ? ownerDisplayName : `${ownerDisplayName} (Co-Owner)`;
+
+  // Ensure Co-Owners can never land on Owner-only tabs
+  const ownerOnlyTabs = ['vendors', 'riders', 'inventory', 'payments', 'audit', 'profile'];
+  if (!primaryMode && ownerOnlyTabs.includes(ownerTab)) {
+    ownerTab = 'orders';
+  }
 
   // Realized Sales strictly excludes unpaid Owner Credit AND all Rider Credit!
   const realizedSales = orders.reduce((s, o) => s + getOrderRealizedSales(o), 0);
@@ -1442,7 +1560,10 @@ function renderOwnerPortal() {
 
   if (bnav) {
     bnav.classList.remove('hidden');
-    bnav.querySelectorAll('.bnav-btn').forEach(b => b.classList.toggle('active', b.dataset.otab === ownerTab));
+    bnav.querySelectorAll('.bnav-btn').forEach(b => {
+      if (b.dataset.otab === 'riders') b.classList.toggle('hidden', !primaryMode);
+      b.classList.toggle('active', b.dataset.otab === ownerTab);
+    });
     const ob = document.getElementById('owBnavOrdersBadge');
     const cb = document.getElementById('owBnavCreditsBadge');
     if (ob) { ob.textContent = activeCount > 99 ? '99+' : String(activeCount); ob.classList.toggle('hidden', activeCount <= 0); }
@@ -1450,20 +1571,25 @@ function renderOwnerPortal() {
   }
 
   const pageTitles = {
-    orders: { title: 'Orders & KOT', sub: primaryMode ? 'Live parcels, printing, rider & owner self delivery' : 'View orders, print KOT/Bill, accept, assign & decline orders' },
-    credits: { title: 'Credit & Parties (Udharo)', sub: 'Approved credit parties directory, owner receivables & rider credits' },
+    orders: { title: 'Orders & KOT', sub: primaryMode ? 'Live parcels, printing, rider & owner self delivery' : 'View orders, edit sales, record paid/credit, print KOT/Bill & manage deliveries' },
+    credits: { title: 'Credit & Parties (Udharo)', sub: 'Approved credit parties, owner & rider credit ledger with full edit & settlement history' },
     self_order: { title: 'Self Order / Sales Invoice', sub: 'Create walk-in, phone, or credit invoice & print KOT/Bill' },
     finance: { title: 'Expenses & Other Income', sub: 'Track daily kitchen expenses, bills & extra income' },
-    analytics: { title: 'Analytics & Profit Reports', sub: 'Realized sales, credit status, payment modes & net profit' },
-    riders: { title: 'Riders & Payroll', sub: 'Fleet, commission cycles & overdue rider credit deductions' },
-    inventory: { title: 'Inventory & Vendors', sub: 'Stock levels, vendor bills & purchase cost tracking' },
+    analytics: { title: 'Analytics & Profit Reports', sub: 'Realized sales, credit status, staff salaries, payment modes & net profit' },
+    riders: { title: 'Staff & Payroll', sub: 'Manage cooks, riders & team members — editable salaries, advances & payouts' },
+    vendors: { title: 'CR Good Vendor', sub: 'Goods & items taken on credit for a time (Separate from Inventory Vendors · Owner Only)' },
+    inventory: { title: 'Inventory & Stock', sub: primaryMode ? 'Stock levels, pricing & supplier purchases' : 'Stock levels & selling prices' },
     menu: { title: 'Menu & Delivery Charges', sub: 'Storefront layout, winter theme, menu prices & Biratnagar zones' },
     vouchers: { title: 'Vouchers & Rewards', sub: 'Promo codes & customer loyalty tiers' },
     payments: { title: 'Payment API & QR', sub: 'eSewa, Khalti & Fonepay merchant credentials' },
-    audit: { title: 'Security Activity Log', sub: 'Track every change, addition, deletion, accept & decline by Owners & Co-Owners' },
-    profile: { title: 'Owner Profile & Settings', sub: 'Business identity, co-owner permissions & credit period' }
+    audit: { title: 'Security Activity Log', sub: 'Track every edit, credit update, payment, addition & deletion by Owners & Co-Owners' },
+    profile: { title: 'Owner Profile & Store Settings', sub: 'Auto open/close time, WhatsApp & contact numbers, co-owner access & credit rules' }
   };
   const activeMeta = pageTitles[ownerTab] || pageTitles.orders;
+  const schedLbl = getStoreScheduleLabels(storeSettings);
+  const totalStaffCount = staffMembers.filter(s => s.is_active !== false).length + riders.length;
+  const totalCrGoodDue = primaryMode ? computeTotalCrGoodDue() : 0;
+  const openCrGoodCount = primaryMode ? crGoodVendors.filter(x => x.status !== 'paid').length : 0;
 
   wrap.innerHTML = `
     <div id="ownerAlarmHost"></div>
@@ -1471,11 +1597,11 @@ function renderOwnerPortal() {
     <div class="kb-workspace">
       <!-- KAROBAR-INSPIRED CLEAN LEFT SIDEBAR (Desktop/Laptop) -->
       <aside class="kb-sidebar" aria-label="Owner Navigation">
-        <div class="kb-biz-card" onclick="setOwnerTab('profile')">
+        <div class="kb-biz-card" ${primaryMode ? `onclick="setOwnerTab('profile')"` : `style="cursor:default;"`}>
           <div class="kb-biz-logo"><img src="assets/logo.jpg" alt="Khante Pinte" /></div>
           <div class="kb-biz-meta">
             <strong>Khante Pinte</strong>
-            <span>${escapeHtml(ownerDisplayName)} · ${primaryMode ? 'Primary Owner' : 'Co-Owner (Limited)'}</span>
+            <span>${escapeHtml(ownerDisplayName)} · ${primaryMode ? 'Primary Owner' : 'Authorized Co-Owner'}</span>
           </div>
         </div>
 
@@ -1498,14 +1624,7 @@ function renderOwnerPortal() {
           <i class="fa-solid fa-chart-line"></i><span>Analytics &amp; Reports</span>
         </button>
 
-        <div class="kb-nav-section">Management</div>
-        <button class="kb-nav-item ${ownerTab === 'riders' ? 'active' : ''}" onclick="setOwnerTab('riders')">
-          <i class="fa-solid fa-motorcycle"></i><span>Riders &amp; Payroll</span>
-          <span class="kb-nav-count">${onlineRiders}/${riders.length}</span>
-        </button>
-        <button class="kb-nav-item ${ownerTab === 'inventory' ? 'active' : ''}" onclick="setOwnerTab('inventory')">
-          <i class="fa-solid fa-boxes-stacked"></i><span>Inventory &amp; Vendors</span>
-        </button>
+        <div class="kb-nav-section">Operations</div>
         <button class="kb-nav-item ${ownerTab === 'menu' ? 'active' : ''}" onclick="setOwnerTab('menu')">
           <i class="fa-solid fa-utensils"></i><span>Menu &amp; Delivery</span>
         </button>
@@ -1513,6 +1632,18 @@ function renderOwnerPortal() {
           <i class="fa-solid fa-award"></i><span>Vouchers &amp; Rewards</span>
         </button>
         ${primaryMode ? `
+          <div class="kb-nav-section">Owner Private</div>
+          <button class="kb-nav-item ${ownerTab === 'riders' ? 'active' : ''}" onclick="setOwnerTab('riders')">
+            <i class="fa-solid fa-users"></i><span>Staff &amp; Payroll</span>
+            <span class="kb-nav-count">${totalStaffCount}</span>
+          </button>
+          <button class="kb-nav-item ${ownerTab === 'vendors' ? 'active' : ''}" onclick="setOwnerTab('vendors')">
+            <i class="fa-solid fa-receipt"></i><span>CR Good Vendor</span>
+            ${openCrGoodCount > 0 ? `<span class="kb-nav-badge warn">${openCrGoodCount}</span>` : `<span class="kb-nav-count">${crGoodVendors.length}</span>`}
+          </button>
+          <button class="kb-nav-item ${ownerTab === 'inventory' ? 'active' : ''}" onclick="setOwnerTab('inventory')">
+            <i class="fa-solid fa-boxes-stacked"></i><span>Stock &amp; Pricing</span>
+          </button>
           <button class="kb-nav-item ${ownerTab === 'payments' ? 'active' : ''}" onclick="setOwnerTab('payments')">
             <i class="fa-solid fa-key"></i><span>Payment API</span>
           </button>
@@ -1520,12 +1651,12 @@ function renderOwnerPortal() {
             <i class="fa-solid fa-shield-halved"></i><span>Activity Log</span>
             ${coOwnerAuditCount > 0 ? `<span class="kb-nav-badge warn">${coOwnerAuditCount}</span>` : `<span class="kb-nav-count">${ownerAuditLogs.length}</span>`}
           </button>
+          <button class="kb-nav-item ${ownerTab === 'profile' ? 'active' : ''}" onclick="setOwnerTab('profile')">
+            <i class="fa-solid fa-sliders"></i><span>Owner Settings</span>
+          </button>
         ` : ''}
 
         <div class="kb-nav-section">Account</div>
-        <button class="kb-nav-item ${ownerTab === 'profile' ? 'active' : ''}" onclick="setOwnerTab('profile')">
-          <i class="fa-regular fa-user"></i><span>Owner Profile</span>
-        </button>
         <button class="kb-nav-item danger" onclick="logoutOwner()">
           <i class="fa-solid fa-right-from-bracket"></i><span>Sign Out</span>
         </button>
@@ -1537,7 +1668,12 @@ function renderOwnerPortal() {
           <div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
               <h2 class="kb-page-title">${escapeHtml(activeMeta.title)}</h2>
-              ${!primaryMode ? `<span class="pay-verify-pill pending"><i class="fa-solid fa-shield-halved"></i> Co-Owner (View &amp; Orders · Monitored)</span>` : ''}
+              ${!primaryMode
+                ? `<span class="pay-verify-pill pending"><i class="fa-solid fa-shield-halved"></i> Authorized · Orders &amp; Credits · Logged to Owner</span>`
+                : (coOwnerAuditCount > 0 && ownerTab !== 'audit'
+                    ? `<button type="button" class="kb-co-alert-pill" onclick="ownerAuditFilter='co_owner'; setOwnerTab('audit')" title="View Authorized Co-Owner activity"><i class="fa-solid fa-user-shield"></i> ${coOwnerAuditCount} Co-Owner Edit${coOwnerAuditCount === 1 ? '' : 's'}</button>`
+                    : '')
+              }
             </div>
             <p class="kb-page-sub">${escapeHtml(activeMeta.sub)}</p>
           </div>
@@ -1564,9 +1700,10 @@ function renderOwnerPortal() {
               <select class="form-select kb-mini-sel" onchange="changeCustomerUiMode(this.value)" aria-label="Customer UI View">
                 <option value="v1" ${(storeSettings.customer_ui_mode || 'v1') === 'v1' ? 'selected' : ''}>1st View</option>
                 <option value="v2" ${storeSettings.customer_ui_mode === 'v2' ? 'selected' : ''}>2nd View</option>
+                <option value="v3" ${storeSettings.customer_ui_mode === 'v3' ? 'selected' : ''}>3rd View</option>
               </select>
               <select class="form-select kb-mini-sel" onchange="changeStoreOverride(this.value)" aria-label="Store Hours">
-                <option value="auto" ${storeSettings.hours_override === 'auto' ? 'selected' : ''}>Auto (9 PM – 4 AM NPT)</option>
+                <option value="auto" ${storeSettings.hours_override === 'auto' ? 'selected' : ''}>Auto (${escapeHtml(schedLbl.rangeShort)} NPT)</option>
                 <option value="open" ${storeSettings.hours_override === 'open' ? 'selected' : ''}>Force Open</option>
                 <option value="closed" ${storeSettings.hours_override === 'closed' ? 'selected' : ''}>Force Closed</option>
               </select>
@@ -1588,10 +1725,17 @@ function renderOwnerPortal() {
             <span class="kb-kpi-lbl">Active Parcels</span>
             <strong class="kb-kpi-val">${activeCount}</strong>
           </div>
-          <div class="kb-kpi-card" onclick="setOwnerTab('riders')">
-            <span class="kb-kpi-lbl">Riders Online</span>
-            <strong class="kb-kpi-val">${onlineRiders}/${riders.length}</strong>
-          </div>
+          ${primaryMode ? `
+            <div class="kb-kpi-card" onclick="setOwnerTab('vendors')">
+              <span class="kb-kpi-lbl">CR Good Vendor (${openCrGoodCount})</span>
+              <strong class="kb-kpi-val" style="color:${totalCrGoodDue > 0 ? 'var(--closed)' : 'var(--open-text)'};">${formatRs(totalCrGoodDue)}</strong>
+            </div>
+          ` : `
+            <div class="kb-kpi-card" onclick="setOwnerTab('menu')">
+              <span class="kb-kpi-lbl">Menu Items</span>
+              <strong class="kb-kpi-val">${menuItems.length}</strong>
+            </div>
+          `}
         </div>
 
         <!-- MOBILE HORIZONTAL TABS (Hidden on Desktop where Sidebar shows) -->
@@ -1601,15 +1745,16 @@ function renderOwnerPortal() {
           <button class="tab-btn ${ownerTab === 'self_order' ? 'active' : ''}" onclick="setOwnerTab('self_order')"><i class="fa-solid fa-file-invoice"></i> Self Order</button>
           <button class="tab-btn ${ownerTab === 'finance' ? 'active' : ''}" onclick="setOwnerTab('finance')"><i class="fa-solid fa-wallet"></i> Expenses</button>
           <button class="tab-btn ${ownerTab === 'analytics' ? 'active' : ''}" onclick="setOwnerTab('analytics')"><i class="fa-solid fa-chart-line"></i> Analytics</button>
-          <button class="tab-btn ${ownerTab === 'riders' ? 'active' : ''}" onclick="setOwnerTab('riders')"><i class="fa-solid fa-motorcycle"></i> Riders (${riders.length})</button>
-          <button class="tab-btn ${ownerTab === 'inventory' ? 'active' : ''}" onclick="setOwnerTab('inventory')"><i class="fa-solid fa-boxes-stacked"></i> Inventory</button>
           <button class="tab-btn ${ownerTab === 'menu' ? 'active' : ''}" onclick="setOwnerTab('menu')"><i class="fa-solid fa-utensils"></i> Menu</button>
           <button class="tab-btn ${ownerTab === 'vouchers' ? 'active' : ''}" onclick="setOwnerTab('vouchers')"><i class="fa-solid fa-award"></i> Vouchers</button>
           ${primaryMode ? `
+            <button class="tab-btn ${ownerTab === 'riders' ? 'active' : ''}" onclick="setOwnerTab('riders')"><i class="fa-solid fa-users"></i> Staff (${totalStaffCount})</button>
+            <button class="tab-btn ${ownerTab === 'vendors' ? 'active' : ''}" onclick="setOwnerTab('vendors')"><i class="fa-solid fa-receipt"></i> CR Good Vendor (${openCrGoodCount})</button>
+            <button class="tab-btn ${ownerTab === 'inventory' ? 'active' : ''}" onclick="setOwnerTab('inventory')"><i class="fa-solid fa-boxes-stacked"></i> Stock</button>
             <button class="tab-btn ${ownerTab === 'payments' ? 'active' : ''}" onclick="setOwnerTab('payments')"><i class="fa-solid fa-key"></i> Payments</button>
             <button class="tab-btn ${ownerTab === 'audit' ? 'active' : ''}" onclick="setOwnerTab('audit')"><i class="fa-solid fa-shield-halved"></i> Activity (${ownerAuditLogs.length})</button>
+            <button class="tab-btn ${ownerTab === 'profile' ? 'active' : ''}" onclick="setOwnerTab('profile')"><i class="fa-solid fa-sliders"></i> Settings</button>
           ` : ''}
-          <button class="tab-btn ${ownerTab === 'profile' ? 'active' : ''}" onclick="setOwnerTab('profile')"><i class="fa-regular fa-user"></i> Profile</button>
         </div>
 
         <div id="ownerTabBody" class="kb-body"></div>
@@ -1628,7 +1773,7 @@ function renderOwnerPortal() {
 }
 
 function setOwnerTab(tab) {
-  if ((tab === 'payments' || tab === 'audit') && !isPrimaryOwner()) {
+  if (['payments', 'audit', 'vendors', 'riders', 'inventory', 'profile'].includes(tab) && !isPrimaryOwner()) {
     return requirePrimaryOwnerUi('access this section');
   }
   ownerTab = tab;
@@ -1668,9 +1813,12 @@ async function manualRefreshOwnerData() {
   }
 }
 
-function getNextOrderStepMeta(status) {
-  if (status === 'placed') return { next: 'confirmed', label: 'Accept Order', icon: 'fa-check', cls: 'btn-primary' };
+function getNextOrderStepMeta(status, isDining = false) {
+  if (status === 'placed') return { next: 'confirmed', label: isDining ? 'Accept Dining' : 'Accept Order', icon: 'fa-check', cls: 'btn-primary' };
   if (status === 'confirmed') return { next: 'preparing', label: 'Start Preparing', icon: 'fa-fire-burner', cls: 'btn-primary' };
+  if (isDining && ['preparing', 'assigned', 'out_for_delivery'].includes(status)) {
+    return { next: 'delivered', label: 'Mark Served', icon: 'fa-circle-check', cls: 'btn-success' };
+  }
   if (status === 'preparing' || status === 'assigned') return { next: 'out_for_delivery', label: 'Out for Delivery', icon: 'fa-route', cls: 'btn-primary' };
   if (status === 'out_for_delivery') return { next: 'delivered', label: 'Mark Delivered', icon: 'fa-circle-check', cls: 'btn-success' };
   return null;
@@ -1873,25 +2021,6 @@ function exportAnalyticsCsv() {
    ========================================================================== */
 function renderOwnerTabBody() {
   _renderOwnerTabBodyCore();
-  const body = document.getElementById('ownerTabBody');
-  if (!body) return;
-  const isReadOnlyCoTab = !isPrimaryOwner() && ['inventory', 'menu', 'vouchers'].includes(ownerTab);
-  body.classList.toggle('co-readonly-tab', isReadOnlyCoTab);
-  if (isReadOnlyCoTab) {
-    const banner = document.createElement('div');
-    banner.className = 'note-box';
-    banner.style.cssText = 'margin-bottom:12px; font-size:0.8rem; border-left-color:#d97706;';
-    banner.innerHTML = '<i class="fa-solid fa-lock" style="color:#d97706;"></i> <strong>Co-Owner View Only:</strong> You can view and search all details here, but only the Primary Owner can add, edit, or delete records.';
-    body.prepend(banner);
-    body.querySelectorAll('form, .btn-danger, .btn-primary, .btn-success, .offer-quick-btn, .owner-winter-btn').forEach(el => {
-      if (el.tagName === 'FORM') {
-        el.querySelectorAll('input, select, textarea, button').forEach(ctrl => { ctrl.disabled = true; });
-      } else if (!el.closest('.chip-row') && !el.closest('.self-search-wrap')) {
-        el.style.display = 'none';
-      }
-    });
-    body.querySelectorAll('input[type="number"], input[type="checkbox"]').forEach(inp => { inp.disabled = true; });
-  }
 }
 
 function _renderOwnerTabBodyCore() {
@@ -1908,7 +2037,8 @@ function _renderOwnerTabBodyCore() {
       let okFilter = true;
       if (ownerOrderFilter === 'today') okFilter = (o.daily_order_date || getNepalDateKey(o.created_at)) === todayKey;
       else if (ownerOrderFilter === 'active') okFilter = !['delivered', 'cancelled'].includes(o.status);
-      else if (ownerOrderFilter === 'owner_delivery') okFilter = Boolean(o.delivered_by_owner);
+      else if (ownerOrderFilter === 'dining') okFilter = isDiningOrder(o);
+      else if (ownerOrderFilter === 'owner_delivery') okFilter = Boolean(o.delivered_by_owner) && !isDiningOrder(o);
       else if (ownerOrderFilter === 'credit') okFilter = String(o.credit_type || 'none') !== 'none';
       else if (ownerOrderFilter !== 'all') okFilter = o.status === ownerOrderFilter;
       if (!okFilter) return false;
@@ -1937,6 +2067,7 @@ function _renderOwnerTabBodyCore() {
         <button class="chip ${ownerOrderFilter === 'active' ? 'active' : ''}" onclick="ownerOrderFilter='active'; renderOwnerTabBody()">Active (${orders.filter(x => !['delivered','cancelled'].includes(x.status)).length})</button>
         <button class="chip ${ownerOrderFilter === 'placed' ? 'active' : ''}" onclick="ownerOrderFilter='placed'; renderOwnerTabBody()">New (${orders.filter(x => x.status === 'placed').length})</button>
         <button class="chip ${ownerOrderFilter === 'delivered' ? 'active' : ''}" onclick="ownerOrderFilter='delivered'; renderOwnerTabBody()">Delivered</button>
+        <button class="chip ${ownerOrderFilter === 'dining' ? 'active' : ''}" onclick="ownerOrderFilter='dining'; renderOwnerTabBody()"><i class="fa-solid fa-utensils"></i> Dining (${orders.filter(isDiningOrder).length})</button>
         <button class="chip ${ownerOrderFilter === 'owner_delivery' ? 'active' : ''}" onclick="ownerOrderFilter='owner_delivery'; renderOwnerTabBody()"><i class="fa-solid fa-crown"></i> Owner Delivery</button>
         <button class="chip ${ownerOrderFilter === 'credit' ? 'active' : ''}" onclick="ownerOrderFilter='credit'; renderOwnerTabBody()"><i class="fa-solid fa-hand-holding-dollar"></i> Credit</button>
       </div>
@@ -1946,18 +2077,21 @@ function _renderOwnerTabBodyCore() {
             const cType = String(o.credit_type || 'none');
             const cBal = getOrderCreditBalance(o);
             const isOverdue = isCreditOverdue(o);
-            const assignedRiderObj = riders.find(r => r.id === o.rider_id);
-            const nextStep = getNextOrderStepMeta(o.status);
+            const dining = isDiningOrder(o);
+            const assignedRiderObj = dining ? null : riders.find(r => r.id === o.rider_id);
+            const nextStep = getNextOrderStepMeta(o.status, dining);
             return `
             <div class="order-card ow-order-card ${o.status === 'placed' ? 'is-new' : o.status === 'delivered' ? 'is-done' : ''}">
               <div class="order-head">
                 <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
                   ${renderDailyOrderBadge(o, orders)}
                   <strong class="ow-order-code">${escapeHtml(o.order_code)}</strong>
-                  <span class="status-pill status-${o.status}">${o.status.replace(/_/g, ' ')}</span>
-                  ${o.delivered_by_owner
-                    ? `<span class="kb-badge-owner"><i class="fa-solid fa-crown"></i> Owner: ${escapeHtml(o.delivered_by_name || ownerDisplayName)}</span>`
-                    : `<span class="origin-tag"><i class="fa-solid fa-motorcycle"></i> ${o.delivery_zone_name ? `${escapeHtml(o.delivery_zone_name)} (${formatRs(o.delivery_fee)})` : (o.delivery_ride_type === 'short' ? `Short Ride (${formatRs(o.delivery_fee)})` : `Long Ride (${formatRs(o.delivery_fee)})`)}</span>`
+                  <span class="status-pill status-${o.status}">${dining && o.status === 'delivered' ? 'served' : o.status.replace(/_/g, ' ')}</span>
+                  ${dining
+                    ? `<span class="kb-badge-dining"><i class="fa-solid fa-utensils"></i> Dining · Khante Pinte Office</span>`
+                    : o.delivered_by_owner
+                      ? `<span class="kb-badge-owner"><i class="fa-solid fa-crown"></i> Owner: ${escapeHtml(o.delivered_by_name || ownerDisplayName)}</span>`
+                      : `<span class="origin-tag"><i class="fa-solid fa-motorcycle"></i> ${o.delivery_zone_name ? `${escapeHtml(o.delivery_zone_name)} (${formatRs(o.delivery_fee)})` : (o.delivery_ride_type === 'short' ? `Short Ride (${formatRs(o.delivery_fee)})` : `Long Ride (${formatRs(o.delivery_fee)})`)}</span>`
                   }
                   ${cType === 'owner_credit'
                     ? `<span class="pay-verify-pill ${o.credit_status === 'paid' ? 'verified' : (isOverdue ? 'unpaid' : 'pending')}"><i class="fa-solid fa-hand-holding-dollar"></i> Owner Credit · ${o.credit_status === 'paid' ? 'Paid' : `Due ${formatRs(cBal)} (${formatCreditDueCountdown(o)})`}</span>`
@@ -1975,18 +2109,20 @@ function _renderOwnerTabBodyCore() {
                 </div>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <strong class="ow-order-total">${formatRs(o.total)}</strong>
-                  ${isPrimaryOwner() && o.status !== 'cancelled'
+                  ${o.status !== 'cancelled'
                     ? `<button class="btn btn-ghost btn-sm" onclick="openEditOrderSaleModal('${o.id}')" title="Edit Sale Total / Delivery / Discount"><i class="fa-solid fa-pen"></i> Edit Sale</button>`
                     : ''
                   }
                   ${cType !== 'none' && cBal > 0
                     ? `<button class="btn-confirm-paid" onclick="ownerQuickMarkCreditDone('${o.id}')" title="Mark Credit Paid &amp; Completed"><i class="fa-solid fa-circle-check"></i> Mark Paid</button>
-                       <button class="btn btn-outline btn-sm" onclick="openRecordCreditPayModal('${o.id}')" title="Record partial or custom credit payment"><i class="fa-solid fa-money-bill-trend-up"></i> Partial</button>`
-                    : (isPrimaryOwner() && cType !== 'none' && o.credit_status === 'paid'
-                        ? `<button class="btn btn-ghost btn-sm" onclick="ownerUndoCreditSettlement('${o.id}')" title="Undo accidental credit settlement"><i class="fa-solid fa-rotate-left"></i> Undo Paid</button>`
+                       <button class="btn btn-outline btn-sm" onclick="openRecordCreditPayModal('${o.id}')" title="Record partial or custom credit payment"><i class="fa-solid fa-money-bill-trend-up"></i> Partial</button>
+                       <button class="btn btn-ghost btn-sm" onclick="openEditCreditModal('${o.id}')" title="Edit credit details"><i class="fa-solid fa-pen-to-square"></i> Edit Credit</button>`
+                    : (cType !== 'none' && o.credit_status === 'paid'
+                        ? `<button class="btn btn-ghost btn-sm" onclick="openEditCreditModal('${o.id}')" title="Edit credit details"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
+                           <button class="btn btn-ghost btn-sm" onclick="ownerUndoCreditSettlement('${o.id}')" title="Undo accidental credit settlement"><i class="fa-solid fa-rotate-left"></i> Undo Paid</button>`
                         : (!o.payment_paid && o.status !== 'cancelled'
                             ? `<button class="btn-confirm-paid" onclick="ownerConfirmOrderPaid('${o.id}', '${escapeHtml(o.order_code)}')"><i class="fa-solid fa-circle-check"></i> Paid</button>
-                               ${isPrimaryOwner() ? `<button class="btn btn-outline btn-sm" onclick="openConvertToCreditModal('${o.id}')" title="Move order to Credit (Udharo)"><i class="fa-solid fa-hand-holding-dollar"></i> Credit</button>` : ''}`
+                               <button class="btn btn-outline btn-sm" onclick="openConvertToCreditModal('${o.id}')" title="Move order to Credit (Udharo)"><i class="fa-solid fa-hand-holding-dollar"></i> Credit</button>`
                             : ''))
                   }
                   <button class="btn btn-outline btn-sm" onclick="printOrderKOT('${o.id}')"><i class="fa-solid fa-receipt"></i> KOT</button>
@@ -1998,8 +2134,11 @@ function _renderOwnerTabBodyCore() {
                 <div>
                   <i class="fa-regular fa-user" style="color:var(--crimson);"></i> <strong>${escapeHtml(o.customer_name)}</strong> •
                   <a href="tel:${escapeHtml(o.customer_phone)}" style="color:var(--crimson); font-weight:600;">${escapeHtml(o.customer_phone)}</a><br/>
-                  <i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> ${escapeHtml(o.location_address)}
-                  <a href="https://www.google.com/maps?q=${o.lat},${o.lng}" target="_blank" rel="noopener" style="margin-left:6px; color:var(--bank-text); font-weight:600;">[Map]</a>
+                  ${dining
+                    ? `<i class="fa-solid fa-utensils" style="color:var(--crimson);"></i> <strong>${escapeHtml(o.location_address || 'Dining — Khante Pinte Office')}</strong>`
+                    : `<i class="fa-solid fa-location-dot" style="color:var(--crimson);"></i> ${escapeHtml(o.location_address)}
+                       <a href="https://www.google.com/maps?q=${o.lat},${o.lng}" target="_blank" rel="noopener" style="margin-left:6px; color:var(--bank-text); font-weight:600;">[Map]</a>`
+                  }
                   ${o.landmark ? `<br/><strong>Landmark:</strong> ${escapeHtml(o.landmark)}` : ''}
                   ${(() => {
                     const { kitchenNote, deliveryNote } = kpSplitOrderNotes(o);
@@ -2033,9 +2172,10 @@ function _renderOwnerTabBodyCore() {
 
               <div class="ow-order-controls">
                 <select class="form-select ow-ctrl-sel" onchange="ownerAssignRider('${o.id}', this.value)">
-                  <option value="" ${!o.rider_id && !o.delivered_by_owner ? 'selected' : ''}>-- Assign Rider or Owner --</option>
-                  <option value="__OWNER__" ${o.delivered_by_owner ? 'selected' : ''}>👑 Owner Self Delivery (${escapeHtml(o.delivered_by_name || ownerDisplayName)})</option>
-                  ${riders.map(r => `<option value="${r.id}" ${o.rider_id === r.id && !o.delivered_by_owner ? 'selected' : ''}>${escapeHtml(r.full_name)} (${r.is_online ? 'Online' : 'Offline'})</option>`).join('')}
+                  <option value="" ${!o.rider_id && !o.delivered_by_owner && !dining ? 'selected' : ''}>-- Assign Rider / Dining / Owner --</option>
+                  <option value="__DINING__" ${dining ? 'selected' : ''}>🍽️ Dining Order (Khante Pinte Office)</option>
+                  <option value="__OWNER__" ${o.delivered_by_owner && !dining ? 'selected' : ''}>👑 Owner Self Delivery (${escapeHtml(o.delivered_by_name || ownerDisplayName)})</option>
+                  ${riders.map(r => `<option value="${r.id}" ${o.rider_id === r.id && !o.delivered_by_owner && !dining ? 'selected' : ''}>${escapeHtml(r.full_name)} (${r.is_online ? 'Online' : 'Offline'})</option>`).join('')}
                 </select>
 
                 <select id="ordStatusSel_${o.id}" class="form-select ow-ctrl-sel" onchange="ownerHandleStatusSelect('${o.id}', this.value)">
@@ -2056,8 +2196,13 @@ function _renderOwnerTabBodyCore() {
     `;
   }
 
-  // 2. INVENTORY & VENDORS (Liquors, Beverages, Cakes, Party, Cigarettes + Vendor Purchase Costs)
+  // 2. INVENTORY & STOCK (Primary Owner ONLY — Hidden from Authorized Co-Owners)
   else if (ownerTab === 'inventory') {
+    const primaryMode = isPrimaryOwner();
+    if (!primaryMode) {
+      body.innerHTML = `<div class="empty-state"><i class="fa-solid fa-lock"></i>Stock &amp; Pricing is restricted to the Primary Owner.</div>`;
+      return;
+    }
     const coreCats = new Set(['liquors', 'beverages', 'sweets', 'party', 'cigarettes']);
     const q = ownerInvSearch.trim().toLowerCase();
     const invItems = menuItems.filter(m => {
@@ -2075,20 +2220,28 @@ function _renderOwnerTabBodyCore() {
     const activeOffersInv = invItems.filter(m => getOfferPercent(m) > 0).length;
 
     body.innerHTML = `
-      <div class="seg-tabs" style="max-width:540px;">
-        <button type="button" class="seg-tab ${ownerInvSubTab === 'stock' ? 'active' : ''}" onclick="ownerInvSubTab='stock'; renderOwnerTabBody()"><i class="fa-solid fa-boxes-stacked"></i> Stock &amp; Pricing</button>
-        <button type="button" class="seg-tab ${ownerInvSubTab === 'vendors' ? 'active' : ''}" onclick="ownerInvSubTab='vendors'; renderOwnerTabBody()"><i class="fa-solid fa-truck-field"></i> Vendors (${vendors.length})</button>
-        <button type="button" class="seg-tab ${ownerInvSubTab === 'purchases' ? 'active' : ''}" onclick="ownerInvSubTab='purchases'; renderOwnerTabBody()"><i class="fa-solid fa-file-invoice-dollar"></i> Vendor Purchases (${vendorPurchases.length})</button>
-      </div>
+      ${primaryMode ? `
+        <div class="seg-tabs" style="max-width:540px; margin-bottom:14px;">
+          <button type="button" class="seg-tab ${ownerInvSubTab === 'stock' ? 'active' : ''}" onclick="ownerInvSubTab='stock'; renderOwnerTabBody()"><i class="fa-solid fa-boxes-stacked"></i> Stock &amp; Pricing</button>
+          <button type="button" class="seg-tab ${ownerInvSubTab === 'vendors' ? 'active' : ''}" onclick="ownerInvSubTab='vendors'; renderOwnerTabBody()"><i class="fa-solid fa-truck-field"></i> Vendors (${vendors.length})</button>
+          <button type="button" class="seg-tab ${ownerInvSubTab === 'purchases' ? 'active' : ''}" onclick="ownerInvSubTab='purchases'; renderOwnerTabBody()"><i class="fa-solid fa-file-invoice-dollar"></i> Vendor Purchases (${vendorPurchases.length})</button>
+        </div>
+      ` : `
+        <div class="note-box" style="margin-bottom:12px; font-size:0.8rem;">
+          <i class="fa-solid fa-boxes-stacked" style="color:var(--crimson);"></i>
+          <strong>Stock View:</strong> Viewing live product stock &amp; selling prices. Supplier/vendor accounts are restricted to the Primary Owner.
+        </div>
+      `}
 
       ${ownerInvSubTab === 'stock' ? `
         <div class="kpi-grid">
           <div class="kpi-box"><div class="kpi-label">Inventory SKUs</div><div class="kpi-val">${invItems.length}</div></div>
           <div class="kpi-box"><div class="kpi-label">Low / Zero Stock (≤5)</div><div class="kpi-val" style="color:${lowStockCount > 0 ? 'var(--amber)' : 'var(--open-text)'};">${lowStockCount}</div></div>
-          <div class="kpi-box"><div class="kpi-label">Stock Cost Value</div><div class="kpi-val">${formatRs(totalCostValue)}</div></div>
+          ${primaryMode ? `<div class="kpi-box"><div class="kpi-label">Stock Cost Value</div><div class="kpi-val">${formatRs(totalCostValue)}</div></div>` : ''}
           <div class="kpi-box"><div class="kpi-label">Active Offers</div><div class="kpi-val">${activeOffersInv}</div></div>
         </div>
 
+        ${primaryMode ? `
         <div class="order-card" style="margin-bottom:14px;">
           <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-plus-circle"></i> Add Product to Inventory &amp; Store</h3>
           <form onsubmit="ownerAddInventoryItem(event)" class="form-grid two-col">
@@ -2117,6 +2270,7 @@ function _renderOwnerTabBodyCore() {
             <button type="submit" class="btn btn-primary" style="grid-column:1/-1;"><i class="fa-solid fa-plus"></i> Save to Inventory &amp; Publish to Store</button>
           </form>
         </div>
+        ` : ''}
 
         <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:12px;">
           <div class="chip-row">
@@ -2143,8 +2297,8 @@ function _renderOwnerTabBodyCore() {
                 const eff = getEffectivePrice(m);
                 const cost = Number(m.cost_price || 0);
                 const stk = Number(m.stock_qty || 0);
-                const vend = vendors.find(v => v.id === m.vendor_id);
-                const profit = cost > 0 ? (eff - cost) : null;
+                const vend = primaryMode ? vendors.find(v => v.id === m.vendor_id) : null;
+                const profit = primaryMode && cost > 0 ? (eff - cost) : null;
                 const stkCls = stk <= 0 ? 'zero' : (stk <= 5 ? 'low' : '');
                 return `
                   <div class="owner-menu-item ${pct > 0 ? 'has-offer' : ''}">
@@ -2162,17 +2316,20 @@ function _renderOwnerTabBodyCore() {
                             <span>${escapeHtml(m.category)}</span>
                             <span>·</span>
                             <span>Selling: <strong style="color:var(--crimson);">${formatRs(eff)}</strong></span>
-                            ${cost > 0 ? `<span>· Cost: <strong>${formatRs(cost)}</strong></span>` : ''}
+                            ${primaryMode && cost > 0 ? `<span>· Cost: <strong>${formatRs(cost)}</strong></span>` : ''}
                             ${vend ? `<span>· ${escapeHtml(vend.name)}</span>` : ''}
                           </div>
                         </div>
                       </div>
+                      ${primaryMode ? `
                       <div class="ow-menu-head-actions">
                         <button class="btn btn-sm ${m.available ? 'btn-success' : 'btn-outline'}" onclick="toggleDishAvailability('${m.id}', ${!m.available})">${m.available ? 'In Stock' : 'Sold Out'}</button>
                         <button class="btn btn-danger btn-sm" onclick="ownerDeleteMenuItem('${m.id}', '${escapeHtml(m.name).replace(/'/g, '')}')" title="Delete Item" aria-label="Delete"><i class="fa-solid fa-trash"></i></button>
                       </div>
+                      ` : `<span class="verify-badge ${m.available ? 'ok' : 'pending'}">${m.available ? 'In Stock' : 'Sold Out'}</span>`}
                     </div>
 
+                    ${primaryMode ? `
                     <div class="owner-offer-controls owner-inv-controls">
                       <div class="owner-field-mini">
                         <label>Cost (Rs.)</label>
@@ -2205,6 +2362,7 @@ function _renderOwnerTabBodyCore() {
                         ${pct > 0 ? `<button type="button" class="offer-quick-btn clear-btn" onclick="ownerQuickSetItemPct('${m.id}', 0)">Clear</button>` : ''}
                       </div>
                     </div>
+                    ` : ''}
                   </div>
                 `;
               }).join('')
@@ -2377,6 +2535,154 @@ function _renderOwnerTabBodyCore() {
     `;
   }
 
+  // 2B. CR GOOD VENDOR — Separate Simple Credit Taken Ledger (Primary Owner ONLY — Hidden from Co-Owners)
+  else if (ownerTab === 'vendors') {
+    if (!isPrimaryOwner()) {
+      body.innerHTML = `<div class="empty-state"><i class="fa-solid fa-lock"></i>CR Good Vendor is restricted to the Primary Owner.</div>`;
+      return;
+    }
+
+    const totalDue = computeTotalCrGoodDue();
+    const totalPaid = crGoodVendors.reduce((s, e) => s + Math.min(Number(e.amount || 0), Number(e.paid_amount || 0)), 0);
+    const openCount = crGoodVendors.filter(e => e.status !== 'paid').length;
+    const overdueCount = crGoodVendors.filter(e => isCrGoodOverdue(e)).length;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const uniqueNames = [...new Set(crGoodVendors.map(e => (e.vendor_name || '').trim()).filter(Boolean))];
+
+    const qc = (ownerCrGoodSearch || '').trim().toLowerCase();
+    const filteredList = crGoodVendors.filter(e => {
+      if (ownerCrGoodFilter === 'unpaid' && e.status === 'paid') return false;
+      if (ownerCrGoodFilter === 'paid' && e.status !== 'paid') return false;
+      if (ownerCrGoodFilter === 'overdue' && !isCrGoodOverdue(e)) return false;
+      if (qc) {
+        const hay = `${e.vendor_name || ''} ${e.item_details || ''} ${e.phone || ''} ${e.note || ''}`.toLowerCase();
+        if (!hay.includes(qc)) return false;
+      }
+      return true;
+    });
+
+    body.innerHTML = `
+      <div class="kb-fin-grid" style="grid-template-columns:repeat(3, 1fr); margin-bottom:14px;">
+        <div class="kb-fin-card red">
+          <span class="kb-fin-lbl">Pending To Pay (Due)</span>
+          <strong class="kb-fin-val">${formatRs(totalDue)}</strong>
+          <small>${openCount} open credit${openCount === 1 ? '' : 's'}${overdueCount > 0 ? ` · ${overdueCount} overdue` : ''}</small>
+        </div>
+        <div class="kb-fin-card green">
+          <span class="kb-fin-lbl">Total Paid / Cleared</span>
+          <strong class="kb-fin-val">${formatRs(totalPaid)}</strong>
+          <small>Settled amount</small>
+        </div>
+        <div class="kb-fin-card">
+          <span class="kb-fin-lbl">Total Entries</span>
+          <strong class="kb-fin-val">${crGoodVendors.length}</strong>
+          <small>Separate from Inventory Vendors</small>
+        </div>
+      </div>
+
+      <div class="ow-split-panel">
+        <div class="order-card ow-sticky-panel" style="margin:0;">
+          <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-plus-circle"></i> Add CR Good Vendor Entry</h3>
+          <form onsubmit="ownerAddCrGoodEntry(event)" class="form-grid">
+            <div class="form-group">
+              <label class="form-label">Name / From Whom <span class="req">*</span></label>
+              <input type="text" id="crgNameIn" class="form-input" list="crgVendorNamesList" placeholder="e.g. Ramesh Wholesale, Meat Pasal, Shop Name" required />
+              <datalist id="crgVendorNamesList">
+                ${uniqueNames.map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Goods / What Taken on Credit <span class="req">*</span></label>
+              <input type="text" id="crgItemIn" class="form-input" placeholder="e.g. Chicken 15kg, 2 Crates Beer, Gas, Groceries" required />
+            </div>
+            <div class="form-grid two-col">
+              <div class="form-group">
+                <label class="form-label">Amount (Rs.) <span class="req">*</span></label>
+                <input type="number" id="crgAmtIn" class="form-input" min="1" placeholder="5000" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Phone (Optional)</label>
+                <input type="tel" id="crgPhoneIn" class="form-input" placeholder="98XXXXXXXX" />
+              </div>
+            </div>
+            <div class="form-grid two-col">
+              <div class="form-group">
+                <label class="form-label">Taken Date</label>
+                <input type="date" id="crgTakenDateIn" class="form-input" value="${todayStr}" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Return / Due Date (Optional)</label>
+                <input type="date" id="crgDueDateIn" class="form-input" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Note (Optional)</label>
+              <input type="text" id="crgNoteIn" class="form-input" placeholder="e.g. Will pay next week" />
+            </div>
+            <button type="submit" id="crgAddBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save CR Good Entry</button>
+          </form>
+        </div>
+
+        <div>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+            <div class="chip-row" style="margin:0;">
+              <button class="chip ${ownerCrGoodFilter === 'all' ? 'active' : ''}" onclick="ownerCrGoodFilter='all'; renderOwnerTabBody()">All (${crGoodVendors.length})</button>
+              <button class="chip ${ownerCrGoodFilter === 'unpaid' ? 'active' : ''}" onclick="ownerCrGoodFilter='unpaid'; renderOwnerTabBody()">Pending (${openCount})</button>
+              <button class="chip ${ownerCrGoodFilter === 'paid' ? 'active' : ''}" onclick="ownerCrGoodFilter='paid'; renderOwnerTabBody()">Paid</button>
+              <button class="chip ${ownerCrGoodFilter === 'overdue' ? 'active' : ''}" onclick="ownerCrGoodFilter='overdue'; renderOwnerTabBody()">Overdue (${overdueCount})</button>
+            </div>
+            <div class="self-search-wrap" style="min-width:180px; flex:1; max-width:240px;">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" id="ownerCrGoodSearchInput" class="form-input" style="padding-top:6px; padding-bottom:6px; font-size:0.8rem;" placeholder="Search name or item..." value="${escapeHtml(ownerCrGoodSearch)}" oninput="onOwnerCrGoodSearchInput(this.value)" />
+            </div>
+          </div>
+
+          ${filteredList.length === 0
+            ? `<div class="empty-state"><i class="fa-solid fa-receipt"></i>No CR Good Vendor entries yet. Add one on the left whenever you take goods on credit for a time.</div>`
+            : filteredList.map(e => {
+                const paidAmt = Math.min(Number(e.amount || 0), Number(e.paid_amount || 0));
+                const rem = Math.max(0, Number(e.amount || 0) - paidAmt);
+                const overdue = isCrGoodOverdue(e);
+                return `
+                  <div class="order-card" style="margin-bottom:9px; padding:12px 14px; ${overdue ? 'border-color:var(--closed);' : ''}">
+                    <div class="order-head" style="margin-bottom:6px;">
+                      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <strong style="font-size:0.94rem; color:var(--cream);">${escapeHtml(e.vendor_name)}</strong>
+                        <span class="pay-verify-pill ${e.status === 'paid' ? 'verified' : (overdue ? 'unpaid' : 'pending')}">
+                          ${e.status === 'paid' ? 'Paid' : overdue ? 'Overdue' : e.status === 'partial' ? 'Partial' : 'Unpaid'}
+                        </span>
+                      </div>
+                      <div style="text-align:right;">
+                        <strong style="font-size:0.96rem; color:${rem > 0 ? 'var(--closed)' : 'var(--open-text)'};">
+                          ${rem > 0 ? `Due ${formatRs(rem)}` : `Paid ${formatRs(e.amount)}`}
+                        </strong>
+                      </div>
+                    </div>
+                    <div style="font-size:0.83rem; font-weight:600; color:var(--cream); margin-bottom:4px;">${escapeHtml(e.item_details)}</div>
+                    <div style="font-size:0.74rem; color:var(--text-muted); margin-bottom:8px;">
+                      Total: <strong>${formatRs(e.amount)}</strong>${paidAmt > 0 && rem > 0 ? ` · Paid: <strong style="color:var(--open-text);">${formatRs(paidAmt)}</strong>` : ''}
+                      · Taken: ${escapeHtml(e.taken_date || '')}
+                      ${e.due_date ? ` · Due: <strong style="color:${overdue ? 'var(--closed)' : 'inherit'};">${escapeHtml(e.due_date)}</strong>` : ''}
+                      ${e.phone ? ` · <a href="tel:${escapeHtml(e.phone)}" style="color:var(--crimson); font-weight:600;">${escapeHtml(e.phone)}</a>` : ''}
+                      ${e.note ? `<div style="color:var(--text-secondary); margin-top:2px;">${escapeHtml(e.note)}</div>` : ''}
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      ${rem > 0 ? `
+                        <button type="button" class="btn-confirm-paid" style="padding:5px 10px; font-size:0.75rem;" onclick="ownerMarkCrGoodPaid('${e.id}')"><i class="fa-solid fa-check"></i> Mark Paid</button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="openCrGoodPartialPayModal('${e.id}')">Partial Pay</button>
+                      ` : ''}
+                      <button type="button" class="btn btn-ghost btn-sm" onclick="openEditCrGoodModal('${e.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
+                      <button type="button" class="btn btn-danger btn-sm" onclick="ownerDeleteCrGoodEntry('${e.id}')" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                  </div>
+                `;
+              }).join('')
+          }
+        </div>
+      </div>
+    `;
+  }
+
   // 3. ANALYTICS & PROFIT REPORTS (Karobar-Grade Financial Clarity)
   else if (ownerTab === 'analytics') {
     const periodOrders = getFilteredAnalyticsOrders();
@@ -2400,12 +2706,16 @@ function _renderOwnerTabBodyCore() {
     });
     const periodExpenses = periodTx.filter(t => t.tx_type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
     const periodOtherIncome = periodTx.filter(t => t.tx_type === 'other_income').reduce((s, t) => s + Number(t.amount || 0), 0);
-    const periodPurchases = vendorPurchases.filter(p => {
+    const periodPurchases = isPrimaryOwner() ? vendorPurchases.filter(p => {
       const ms = new Date(p.purchased_at || p.created_at).getTime();
       return ms >= rangeBounds.startMs && ms <= rangeBounds.endMs;
-    }).reduce((s, p) => s + Number(p.total_cost || 0), 0);
+    }).reduce((s, p) => s + Number(p.total_cost || 0), 0) : 0;
+    const periodStaffPay = staffPayments.filter(sp => {
+      const ms = new Date(`${sp.paid_date || (sp.created_at || '').slice(0, 10)}T12:00:00`).getTime();
+      return ms >= rangeBounds.startMs && ms <= rangeBounds.endMs;
+    }).reduce((s, sp) => s + Number(sp.amount || 0), 0);
 
-    const totalOutflow = periodExpenses + periodPurchases;
+    const totalOutflow = periodExpenses + periodPurchases + periodStaffPay;
     const netProfit = periodRevenue + periodOtherIncome - totalOutflow;
 
     const realizedOrders = validOrders.filter(o => getOrderRealizedSales(o) > 0);
@@ -2509,9 +2819,9 @@ function _renderOwnerTabBodyCore() {
           <small>Owner: ${formatRs(ownerPendingCredit)} · Rider: ${formatRs(riderPendingCredit)}</small>
         </div>
         <div class="kb-fin-card red">
-          <span class="kb-fin-lbl"><i class="fa-solid fa-receipt"></i> Expenses &amp; Purchases</span>
+          <span class="kb-fin-lbl"><i class="fa-solid fa-receipt"></i> ${isPrimaryOwner() ? 'Expenses, Stock &amp; Staff' : 'Total Expenses'}</span>
           <strong class="kb-fin-val">${formatRs(totalOutflow)}</strong>
-          <small>Expenses: ${formatRs(periodExpenses)} · Stock: ${formatRs(periodPurchases)}</small>
+          <small>Exp: ${formatRs(periodExpenses)}${isPrimaryOwner() ? ` · Stock: ${formatRs(periodPurchases)} · Staff: ${formatRs(periodStaffPay)}` : ''}</small>
         </div>
         <div class="kb-fin-card ${netProfit >= 0 ? 'blue' : 'red'}">
           <span class="kb-fin-lbl"><i class="fa-solid fa-scale-balanced"></i> Net Cash Flow / Profit</span>
@@ -2713,11 +3023,12 @@ function _renderOwnerTabBodyCore() {
             <i class="fa-solid fa-address-book"></i> Credit Parties (${activePartiesCount}/${creditParties.length})
           </button>
         </div>
-        ${primaryMode ? `
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          ${!primaryMode ? `<span class="origin-tag" style="background:#fef3c7; color:#92400e; border-color:#fcd34d;"><i class="fa-solid fa-user-shield"></i> Co-Owner · Edits Logged to Owner</span>` : ''}
           <button type="button" class="btn btn-primary btn-sm" style="min-height:38px;" onclick="openCreditPartyModal()">
             <i class="fa-solid fa-user-plus"></i> Add Credit Party
           </button>
-        ` : `<span class="origin-tag"><i class="fa-solid fa-eye"></i> Co-Owner View</span>`}
+        </div>
       </div>
     `;
 
@@ -2743,11 +3054,9 @@ function _renderOwnerTabBodyCore() {
                 ${overLimit ? `<span class="pay-verify-pill unpaid"><i class="fa-solid fa-triangle-exclamation"></i> Over Limit</span>` : ''}
               </div>
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                ${primaryMode ? `
-                  <button type="button" class="btn btn-outline btn-sm" onclick="openCreditPartyModal('${p.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
-                  <button type="button" class="btn btn-ghost btn-sm" onclick="ownerToggleCreditPartyActive('${p.id}', ${!p.is_active})">${p.is_active ? 'Pause' : 'Enable'}</button>
-                  <button type="button" class="btn btn-danger btn-sm" onclick="ownerDeleteCreditParty('${p.id}', '${escapeHtml(p.full_name)}')" aria-label="Delete party"><i class="fa-solid fa-trash"></i></button>
-                ` : ''}
+                <button type="button" class="btn btn-outline btn-sm" onclick="openCreditPartyModal('${p.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="ownerToggleCreditPartyActive('${p.id}', ${!p.is_active})">${p.is_active ? 'Pause' : 'Enable'}</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="ownerDeleteCreditParty('${p.id}', '${escapeHtml(p.full_name)}')" aria-label="Delete party"><i class="fa-solid fa-trash"></i></button>
               </div>
             </div>
             <div class="meta-grid">
@@ -2903,19 +3212,23 @@ function _renderOwnerTabBodyCore() {
                       <button type="button" class="btn btn-outline btn-sm" onclick="openRecordCreditPayModal('${o.id}')">
                         <i class="fa-solid fa-money-bill-trend-up"></i> Partial Pay
                       </button>
-                      ${primaryMode && paidAmt > 0 ? `
+                      <button type="button" class="btn btn-outline btn-sm" onclick="openEditCreditModal('${o.id}')" title="Edit party name, amount, paid status, due date or note">
+                        <i class="fa-solid fa-pen"></i> Edit
+                      </button>
+                      ${paidAmt > 0 ? `
                         <button type="button" class="btn btn-danger btn-sm" onclick="ownerUndoCreditSettlement('${o.id}')" title="Cancel recorded payment and restore full credit due">
                           <i class="fa-solid fa-rotate-left"></i> Cancel Paid
                         </button>
                       ` : ''}
-                      ${primaryMode ? `
-                        <button type="button" class="btn btn-ghost btn-sm" onclick="openEditCreditDueModal('${o.id}')">
-                          <i class="fa-regular fa-calendar"></i> Due
-                        </button>
-                      ` : ''}
+                      <button type="button" class="btn btn-ghost btn-sm" onclick="openEditCreditDueModal('${o.id}')">
+                        <i class="fa-regular fa-calendar"></i> Due
+                      </button>
                     ` : `
                       <span class="status-pill status-delivered"><i class="fa-solid fa-circle-check"></i> ${o.credit_status === 'deducted_from_salary' ? 'Deducted' : 'Done &amp; Paid'}</span>
-                      ${primaryMode && o.credit_status !== 'deducted_from_salary' ? `
+                      ${o.credit_status !== 'deducted_from_salary' ? `
+                        <button type="button" class="btn btn-outline btn-sm" onclick="openEditCreditModal('${o.id}')" title="Edit credit record">
+                          <i class="fa-solid fa-pen"></i> Edit
+                        </button>
                         <button type="button" class="btn btn-outline btn-sm" onclick="ownerUndoCreditSettlement('${o.id}')" title="Cancel settlement if marked paid by mistake">
                           <i class="fa-solid fa-rotate-left"></i> Cancel Settled
                         </button>
@@ -2946,19 +3259,16 @@ function _renderOwnerTabBodyCore() {
     `;
   }
 
-  // 3C. EXPENSES & OTHER INCOME (Karobar-style Business Ledger)
+  // 3C. EXPENSES & OTHER INCOME (Full Control for Owner & Authorized Co-Owner; Audited)
   else if (ownerTab === 'finance') {
-    const primaryMode = isPrimaryOwner();
     const expTotal = businessTransactions.filter(t => t.tx_type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
     const incTotal = businessTransactions.filter(t => t.tx_type === 'other_income').reduce((s, t) => s + Number(t.amount || 0), 0);
     const list = businessTransactions.filter(t => ownerFinanceFilter === 'all' ? true : t.tx_type === ownerFinanceFilter);
     const todayStr = new Date().toISOString().slice(0, 10);
 
     body.innerHTML = `
-      ${!primaryMode ? `<div class="note-box" style="margin-bottom:12px; font-size:0.8rem;"><i class="fa-solid fa-lock" style="color:var(--crimson);"></i> <strong>Co-Owner View Only:</strong> You can view all expenses and income entries, but only the Primary Owner can add or delete financial entries.</div>` : ''}
-      <div class="form-grid ${primaryMode ? 'two-col' : ''}" style="align-items:start;">
-        ${primaryMode ? `
-        <div class="order-card" style="margin:0;">
+      <div class="ow-split-panel">
+        <div class="order-card ow-sticky-panel" style="margin:0;">
           <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-plus-circle"></i> Record Expense / Other Income</h3>
           <form onsubmit="ownerAddBusinessTx(event)" class="form-grid">
             <div class="form-grid two-col">
@@ -3013,7 +3323,6 @@ function _renderOwnerTabBodyCore() {
             <button type="submit" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save Entry</button>
           </form>
         </div>
-        ` : ''}
 
         <div>
           <div class="kb-fin-grid" style="grid-template-columns:repeat(2,1fr); margin-bottom:12px;">
@@ -3037,7 +3346,7 @@ function _renderOwnerTabBodyCore() {
                     </div>
                     <div style="display:flex; align-items:center; gap:8px;">
                       <strong style="color:${t.tx_type === 'expense' ? 'var(--closed)' : 'var(--open-text)'};">${t.tx_type === 'expense' ? '-' : '+'}${formatRs(t.amount)}</strong>
-                      ${primaryMode ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px; color:var(--closed);" onclick="ownerDeleteBusinessTx('${t.id}')" title="Delete"><i class="fa-solid fa-trash"></i></button>` : ''}
+                      <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px; color:var(--closed);" onclick="ownerDeleteBusinessTx('${t.id}')" title="Delete"><i class="fa-solid fa-trash"></i></button>
                     </div>
                   </div>
                 </div>
@@ -3133,56 +3442,116 @@ function _renderOwnerTabBodyCore() {
     `;
   }
 
-  // 3D. OWNER PROFILE & BUSINESS SETTINGS
+  // 3D. OWNER PROFILE & STORE SETTINGS (Primary Owner ONLY)
   else if (ownerTab === 'profile') {
     const primaryMode = isPrimaryOwner();
+    if (!primaryMode) {
+      body.innerHTML = `<div class="empty-state"><i class="fa-solid fa-lock"></i>Owner Settings are restricted to the Primary Owner.</div>`;
+      return;
+    }
     const ownerName = storeSettings.owner_display_name || currentUser?.user_metadata?.full_name || 'Owner';
     const dueDays = Math.max(1, Number(storeSettings.rider_credit_due_days ?? 90));
+    const sched = getStoreScheduleLabels(storeSettings);
+    const contact = getStoreContactConfig(storeSettings);
     body.innerHTML = `
       ${!primaryMode ? `
         <div class="note-box" style="margin-bottom:14px; border-left-color:#d97706;">
           <i class="fa-solid fa-user-shield" style="color:#d97706;"></i>
-          <strong>Authorized Co-Owner Account:</strong> You can view all store details, accept/decline/deliver orders, print KOT &amp; Bills, place Self Orders, and collect credit payments.
-          You <strong>cannot delete</strong> any records or change business settings, salaries, or prices — and all your actions are recorded in the Primary Owner's Security Activity Log.
+          <strong>Authorized Co-Owner Account:</strong> You can view orders, edit sales, accept/decline/deliver orders, print KOT &amp; Bills, place Self Orders, and <strong>make / edit paid &amp; credit entries</strong>.
+          You <strong>cannot see Vendors</strong>, delete records, or change store settings/salaries — and every edit or action you make is visible in the Primary Owner's Activity Log.
         </div>
       ` : ''}
       <div class="form-grid two-col" style="align-items:start;">
         <div class="order-card" style="margin:0;">
-          <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-crown"></i> Owner Profile &amp; Business Details</h3>
+          <h3 style="font-size:0.96rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-store"></i> Store Profile, Auto Hours &amp; Contact Settings</h3>
           <form onsubmit="ownerSaveBusinessProfile(event)" class="form-grid">
-            <div class="form-group">
-              <label class="form-label">Owner Name (Shown on Owner Self Delivery) <span class="req">*</span></label>
-              <input type="text" id="profOwnerName" class="form-input" value="${escapeHtml(ownerName)}" ${primaryMode ? 'required' : 'disabled'} />
-            </div>
-            <div class="form-group">
-              <label class="form-label">Signed-In Email</label>
-              <input type="email" class="form-input" value="${escapeHtml(currentUser?.email || '')}" disabled />
-            </div>
             <div class="form-grid two-col">
               <div class="form-group">
-                <label class="form-label">Business Phone</label>
-                <input type="tel" id="profBizPhone" class="form-input" value="${escapeHtml(storeSettings.business_phone || '9822551213')}" ${primaryMode ? '' : 'disabled'} />
+                <label class="form-label">Owner Name <span class="req">*</span></label>
+                <input type="text" id="profOwnerName" class="form-input" value="${escapeHtml(ownerName)}" ${primaryMode ? 'required' : 'disabled'} />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Signed-In Email</label>
+                <input type="email" class="form-input" value="${escapeHtml(currentUser?.email || '')}" disabled />
+              </div>
+            </div>
+
+            <div class="ow-settings-subbox">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                <strong style="font-size:0.84rem; color:var(--cream);"><i class="fa-regular fa-clock" style="color:var(--crimson);"></i> Auto Open / Close Schedule (Nepal Time)</strong>
+                <span id="profSchedulePreview" class="pay-verify-pill verified">${escapeHtml(sched.rangeFull)}</span>
+              </div>
+              <div class="form-grid two-col">
+                <div class="form-group">
+                  <label class="form-label">Auto Open Time</label>
+                  <input type="time" id="profAutoOpen" class="form-input" value="${escapeHtml(sched.openTime)}" ${primaryMode ? 'oninput="updateStoreSchedulePreview()" required' : 'disabled'} />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Auto Close Time</label>
+                  <input type="time" id="profAutoClose" class="form-input" value="${escapeHtml(sched.closeTime)}" ${primaryMode ? 'oninput="updateStoreSchedulePreview()" required' : 'disabled'} />
+                </div>
+              </div>
+              ${primaryMode ? `
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+                  <button type="button" class="offer-quick-btn" onclick="applyStoreSchedulePreset('21:00','04:00')">9 PM – 4 AM</button>
+                  <button type="button" class="offer-quick-btn" onclick="applyStoreSchedulePreset('18:00','02:00')">6 PM – 2 AM</button>
+                  <button type="button" class="offer-quick-btn" onclick="applyStoreSchedulePreset('10:00','22:00')">10 AM – 10 PM</button>
+                  <button type="button" class="offer-quick-btn" onclick="applyStoreSchedulePreset('00:00','00:00')">24 Hours</button>
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="ow-settings-subbox">
+              <strong style="font-size:0.84rem; color:var(--cream); display:block; margin-bottom:8px;"><i class="fa-brands fa-whatsapp" style="color:#16a34a;"></i> WhatsApp &amp; Contact Numbers (Live on Website &amp; Bills)</strong>
+              <div class="form-group">
+                <label class="form-label">WhatsApp Number</label>
+                <input type="tel" id="profWhatsappNo" class="form-input" value="${escapeHtml(contact.whatsappNumber)}" placeholder="e.g. 9804364438" ${primaryMode ? '' : 'disabled'} />
+              </div>
+              <div class="form-grid two-col" style="margin-top:8px;">
+                <div class="form-group">
+                  <label class="form-label">Primary Contact Number</label>
+                  <input type="tel" id="profBizPhone" class="form-input" value="${escapeHtml(contact.primaryPhone)}" placeholder="98XXXXXXXX" ${primaryMode ? '' : 'disabled'} />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Primary Contact Type / Label</label>
+                  <input type="text" id="profPrimaryLabel" class="form-input" value="${escapeHtml(contact.primaryLabel)}" placeholder="e.g. Kitchen Desk" ${primaryMode ? '' : 'disabled'} />
+                </div>
+              </div>
+              <div class="form-grid two-col" style="margin-top:8px;">
+                <div class="form-group">
+                  <label class="form-label">Secondary Contact Number</label>
+                  <input type="tel" id="profSecondaryPhone" class="form-input" value="${escapeHtml(contact.secondaryPhone)}" placeholder="Optional second number" ${primaryMode ? '' : 'disabled'} />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Secondary Contact Type / Label</label>
+                  <input type="text" id="profSecondaryLabel" class="form-input" value="${escapeHtml(contact.secondaryLabel)}" placeholder="e.g. Delivery Support" ${primaryMode ? '' : 'disabled'} />
+                </div>
+              </div>
+            </div>
+
+            <div class="form-grid two-col">
+              <div class="form-group">
+                <label class="form-label">Business Address</label>
+                <input type="text" id="profBizAddr" class="form-input" value="${escapeHtml(contact.address)}" ${primaryMode ? '' : 'disabled'} />
               </div>
               <div class="form-group">
                 <label class="form-label">Rider Credit Due Period (Days)</label>
                 <input type="number" id="profCreditDays" class="form-input" value="${dueDays}" min="1" max="730" ${primaryMode ? 'required' : 'disabled'} />
               </div>
             </div>
-            <div class="form-group">
-              <label class="form-label">Business Address</label>
-              <input type="text" id="profBizAddr" class="form-input" value="${escapeHtml(storeSettings.business_address || 'Biratnagar, Morang, Nepal')}" ${primaryMode ? '' : 'disabled'} />
-            </div>
-            ${primaryMode ? `<button type="submit" id="profSaveBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save Owner Profile</button>` : ''}
+            ${primaryMode ? `<button type="submit" id="profSaveBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save Store Profile, Hours &amp; Contacts</button>` : ''}
           </form>
         </div>
 
         <div class="order-card" style="margin:0;">
-          <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-shield-halved"></i> Active Security &amp; Business Rules</h3>
+          <h3 style="font-size:0.96rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-shield-halved"></i> Active Store &amp; Security Rules</h3>
           <div class="kb-mini-stats" style="grid-template-columns:1fr;">
-            <div class="kb-mini-stat"><span>Your Access Level</span><strong>${primaryMode ? 'Primary Owner (Full Control)' : 'Authorized Co-Owner (View & Orders)'}</strong></div>
+            <div class="kb-mini-stat"><span>Your Access Level</span><strong>${primaryMode ? 'Primary Owner (Full Control)' : 'Authorized Co-Owner (Orders & Credits)'}</strong></div>
+            <div class="kb-mini-stat"><span>Auto Schedule (NPT)</span><strong>${escapeHtml(sched.rangeFull)}</strong></div>
+            <div class="kb-mini-stat"><span>WhatsApp Support</span><strong>${escapeHtml(contact.whatsappNumber)}</strong></div>
+            <div class="kb-mini-stat"><span>Contact Numbers</span><strong>${escapeHtml(contact.telLine)}</strong></div>
             <div class="kb-mini-stat"><span>Default Rider Credit Limit</span><strong>${dueDays} Days (${(dueDays / 30).toFixed(1).replace(/\.0$/, '')} Months)</strong></div>
-            <div class="kb-mini-stat"><span>Owner Credit Sales Rule</span><strong>Counted Only When Paid</strong></div>
-            <div class="kb-mini-stat"><span>Rider Credit Rule</span><strong>Excluded from Sales &amp; Commission</strong></div>
+            <div class="kb-mini-stat"><span>Vendor Visibility</span><strong>Primary Owner Only (Hidden from Co-Owners)</strong></div>
           </div>
           <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
             ${primaryMode ? `<button type="button" class="btn btn-primary btn-sm" onclick="setOwnerTab('audit')"><i class="fa-solid fa-shield-halved"></i> View Security Activity Log</button>` : ''}
@@ -3197,8 +3566,8 @@ function _renderOwnerTabBodyCore() {
       <div class="order-card" style="margin-top:14px;">
         <div class="order-head" style="margin-bottom:8px;">
           <div>
-            <h3 style="font-size:0.96rem; color:var(--crimson);"><i class="fa-solid fa-user-shield"></i> Authorized Co-Owner Accounts (Limited &amp; Monitored)</h3>
-            <p class="panel-sub">Co-Owners can view all details, accept/decline/assign/deliver orders &amp; print bills, but <strong>cannot delete anything or change settings/prices/salaries</strong>. Every action is logged in Activity Log.</p>
+            <h3 style="font-size:0.96rem; color:var(--crimson);"><i class="fa-solid fa-user-shield"></i> Authorized Co-Owner Accounts (Monitored)</h3>
+            <p class="panel-sub">Authorized Co-Owners can manage orders, make/edit paid &amp; credit entries, and edit sales — but <strong>cannot see Vendors</strong>, delete records, or edit settings/salaries. Every edit or action appears in your Activity Log.</p>
           </div>
           <span class="origin-tag">${coOwnersList.length || 1} Authorized</span>
         </div>
@@ -3262,15 +3631,188 @@ function _renderOwnerTabBodyCore() {
     `;
   }
 
-  // 3. RIDERS & PAYROLL (Clean Fleet Cards + Full Salary, Commission, Sales Target & Live Payable Editor)
+  // 3. STAFF & PAYROLL (Primary Owner ONLY — Hidden from Authorized Co-Owners)
   else if (ownerTab === 'riders') {
     const primaryMode = isPrimaryOwner();
+    if (!primaryMode) {
+      body.innerHTML = `<div class="empty-state"><i class="fa-solid fa-lock"></i>Staff &amp; Payroll is restricted to the Primary Owner.</div>`;
+      return;
+    }
+    const activeStaff = staffMembers.filter(s => s.is_active !== false);
+    const cooksCount = activeStaff.filter(s => String(s.role || '').toLowerCase() === 'cook').length;
+    const staffRidersCount = activeStaff.filter(s => String(s.role || '').toLowerCase() === 'rider').length;
+    const monthPrefix = new Date().toISOString().slice(0, 7);
+    const monthStaffPaidTotal = staffPayments
+      .filter(p => String(p.paid_date || (p.created_at || '').slice(0, 10)).startsWith(monthPrefix))
+      .reduce((s, p) => s + Number(p.amount || 0), 0);
+
+    const subBarHtml = `
+      <div class="rp-sec-bar" style="margin-bottom:14px;">
+        <div class="rp-seg-switch">
+          <button type="button" class="rp-seg-btn ${ownerStaffSubTab === 'team' ? 'active' : ''}" onclick="ownerStaffSubTab='team'; renderOwnerTabBody()">
+            <i class="fa-solid fa-users"></i> Staff (Cooks, Riders &amp; Team) (${staffMembers.length})
+          </button>
+          <button type="button" class="rp-seg-btn ${ownerStaffSubTab === 'riders' ? 'active' : ''}" onclick="ownerStaffSubTab='riders'; renderOwnerTabBody()">
+            <i class="fa-solid fa-motorcycle"></i> Delivery Riders App (${riders.length})
+          </button>
+        </div>
+        ${primaryMode && ownerStaffSubTab === 'team' ? `
+          <button type="button" class="btn btn-primary btn-sm" style="min-height:38px;" onclick="openStaffMemberModal()">
+            <i class="fa-solid fa-user-plus"></i> Add Staff
+          </button>
+        ` : ''}
+      </div>
+    `;
+
+    if (ownerStaffSubTab === 'team') {
+      const qs = (ownerStaffSearch || '').trim().toLowerCase();
+      const filteredStaff = staffMembers.filter(st => {
+        const rLow = String(st.role || 'cook').toLowerCase();
+        if (ownerStaffRoleFilter === 'cook' && rLow !== 'cook') return false;
+        if (ownerStaffRoleFilter === 'rider' && rLow !== 'rider') return false;
+        if (ownerStaffRoleFilter === 'other' && (rLow === 'cook' || rLow === 'rider')) return false;
+        if (ownerStaffRoleFilter === 'inactive' && st.is_active !== false) return false;
+        if (ownerStaffRoleFilter !== 'inactive' && st.is_active === false && ownerStaffRoleFilter !== 'all') return false;
+        if (qs) {
+          const hay = `${st.full_name} ${st.role} ${st.phone || ''} ${st.note || ''}`.toLowerCase();
+          if (!hay.includes(qs)) return false;
+        }
+        return true;
+      });
+
+      const payTypeLabels = { monthly: 'Monthly Salary', daily: 'Daily Wage', weekly: 'Weekly Wage', custom: 'Custom / Shift' };
+      const payKindLabels = { salary: 'Salary', advance: 'Advance', bonus: 'Bonus', wage: 'Wage', other: 'Allowance' };
+
+      body.innerHTML = `
+        ${!primaryMode ? `<div class="note-box" style="margin-bottom:12px; font-size:0.8rem;"><i class="fa-solid fa-lock" style="color:var(--crimson);"></i> <strong>Co-Owner View Only:</strong> You can view staff roster &amp; payout records, but only the Primary Owner can add/edit/delete staff or give salary/money.</div>` : ''}
+        ${subBarHtml}
+
+        <div class="kb-fin-grid" style="margin-bottom:14px;">
+          <div class="kb-fin-card">
+            <span class="kb-fin-lbl"><i class="fa-solid fa-users"></i> Active Staff</span>
+            <strong class="kb-fin-val">${activeStaff.length}</strong>
+            <small>${staffMembers.length} total in roster</small>
+          </div>
+          <div class="kb-fin-card amber">
+            <span class="kb-fin-lbl"><i class="fa-solid fa-kitchen-set"></i> Cooks</span>
+            <strong class="kb-fin-val">${cooksCount}</strong>
+            <small>Kitchen team</small>
+          </div>
+          <div class="kb-fin-card blue">
+            <span class="kb-fin-lbl"><i class="fa-solid fa-motorcycle"></i> Riders</span>
+            <strong class="kb-fin-val">${staffRidersCount} <small style="font-weight:600; font-size:0.74rem; color:var(--text-muted);">+ ${riders.length} app</small></strong>
+            <small>Delivery fleet</small>
+          </div>
+          <div class="kb-fin-card green">
+            <span class="kb-fin-lbl"><i class="fa-solid fa-money-bill-wave"></i> Paid This Month</span>
+            <strong class="kb-fin-val">${formatRs(monthStaffPaidTotal)}</strong>
+            <small>Salaries, advances &amp; bonuses</small>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+          <div class="chip-row" style="margin:0;">
+            <button class="chip ${ownerStaffRoleFilter === 'all' ? 'active' : ''}" onclick="ownerStaffRoleFilter='all'; renderOwnerTabBody()">All (${staffMembers.length})</button>
+            <button class="chip ${ownerStaffRoleFilter === 'cook' ? 'active' : ''}" onclick="ownerStaffRoleFilter='cook'; renderOwnerTabBody()"><i class="fa-solid fa-kitchen-set"></i> Cooks (${cooksCount})</button>
+            <button class="chip ${ownerStaffRoleFilter === 'rider' ? 'active' : ''}" onclick="ownerStaffRoleFilter='rider'; renderOwnerTabBody()"><i class="fa-solid fa-motorcycle"></i> Riders (${staffRidersCount})</button>
+            <button class="chip ${ownerStaffRoleFilter === 'other' ? 'active' : ''}" onclick="ownerStaffRoleFilter='other'; renderOwnerTabBody()">Helpers &amp; Others</button>
+            <button class="chip ${ownerStaffRoleFilter === 'inactive' ? 'active' : ''}" onclick="ownerStaffRoleFilter='inactive'; renderOwnerTabBody()">Inactive</button>
+          </div>
+          <div class="self-search-wrap" style="min-width:210px; flex:1; max-width:300px;">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="ownerStaffSearchInput" class="form-input" style="padding-top:7px; padding-bottom:7px; font-size:0.82rem;" placeholder="Search staff name, role, phone..." value="${escapeHtml(ownerStaffSearch)}" oninput="onOwnerStaffSearchInput(this.value)" />
+            ${ownerStaffSearch ? `<button type="button" class="v2-search-clear" onclick="ownerStaffSearch=''; renderOwnerTabBody()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>` : ''}
+          </div>
+        </div>
+
+        ${filteredStaff.length === 0
+          ? `<div class="empty-state"><i class="fa-solid fa-users"></i>No staff members added yet.${primaryMode ? ' Click <strong>Add Staff</strong> above to add Cooks, Riders, Helpers or any team member.' : ''}</div>`
+          : filteredStaff.map(st => {
+              const meta = getStaffRoleMeta(st.role);
+              const stats = computeStaffMonthSummary(st);
+              const initials = String(st.full_name || 'S').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+              const baseAmt = Number(st.base_salary || 0);
+              const remainingEst = st.pay_type === 'monthly' && baseAmt > 0 ? Math.max(0, baseAmt - stats.monthPaid) : null;
+              return `
+                <div class="order-card ow-staff-card" style="margin-bottom:12px; ${st.is_active === false ? 'opacity:0.72;' : ''}">
+                  <div class="order-head" style="margin-bottom:8px;">
+                    <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                      <div class="rp-avatar" style="background:${meta.bg}; color:${meta.color};">${escapeHtml(initials)}</div>
+                      <div style="min-width:0;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                          <strong style="font-family:var(--font-display); font-size:1rem; color:var(--cream);">${escapeHtml(st.full_name)}</strong>
+                          <span class="pay-type-pill" style="background:${meta.bg}; color:${meta.color};"><i class="fa-solid ${meta.icon}"></i> ${escapeHtml(meta.label)}</span>
+                          <span class="verify-badge ${st.is_active !== false ? 'ok' : 'pending'}">${st.is_active !== false ? 'Active' : 'Inactive'}</span>
+                        </div>
+                        <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;">
+                          ${st.phone ? `<i class="fa-solid fa-phone" style="color:var(--crimson);"></i> <a href="tel:${escapeHtml(st.phone)}" style="color:var(--crimson); font-weight:600;">${escapeHtml(st.phone)}</a> · ` : ''}
+                          ${escapeHtml(payTypeLabels[st.pay_type] || st.pay_type)}: <strong style="color:var(--cream);">${formatRs(baseAmt)}</strong>
+                          ${st.joined_date ? ` · Joined ${escapeHtml(st.joined_date)}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    ${primaryMode ? `
+                      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-success btn-sm" onclick="openGiveStaffMoneyModal('${st.id}')">
+                          <i class="fa-solid fa-hand-holding-dollar"></i> Give Money / Salary
+                        </button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="openStaffMemberModal('${st.id}')">
+                          <i class="fa-solid fa-pen"></i> Edit
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="ownerDeleteStaffMember('${st.id}', '${escapeHtml(st.full_name).replace(/'/g, '')}')" title="Delete Staff">
+                          <i class="fa-solid fa-trash"></i>
+                        </button>
+                      </div>
+                    ` : ''}
+                  </div>
+
+                  <div class="payroll-breakdown-grid" style="margin-bottom:${stats.recentPayments.length > 0 ? '10px' : '0'};">
+                    <div class="payroll-metric"><span>Salary / Rate (${escapeHtml(payTypeLabels[st.pay_type] || 'Custom')})</span><strong>${formatRs(baseAmt)}</strong></div>
+                    <div class="payroll-metric"><span>Given This Month</span><strong style="color:var(--open-text);">${formatRs(stats.monthPaid)}</strong></div>
+                    <div class="payroll-metric"><span>Total All-Time Given</span><strong>${formatRs(stats.allTimePaid)}</strong></div>
+                    ${remainingEst !== null
+                      ? `<div class="payroll-metric highlight"><span>Remaining Monthly Est.</span><strong>${formatRs(remainingEst)}</strong></div>`
+                      : `<div class="payroll-metric"><span>Payments Recorded</span><strong>${stats.totalCount}</strong></div>`
+                    }
+                  </div>
+                  ${st.note ? `<div style="font-size:0.75rem; color:var(--text-secondary); margin-top:6px;"><i class="fa-regular fa-note-sticky"></i> ${escapeHtml(st.note)}</div>` : ''}
+
+                  ${stats.recentPayments.length > 0 ? `
+                    <div class="payout-history-box">
+                      <div class="payout-history-title"><i class="fa-solid fa-clock-rotate-left"></i> Money &amp; Salary Given (${stats.totalCount})</div>
+                      ${stats.recentPayments.slice(0, 5).map(sp => `
+                        <div class="payout-history-row">
+                          <div>
+                            <span class="pay-verify-pill verified" style="padding:2px 7px; font-size:0.66rem;">${escapeHtml(payKindLabels[sp.payment_type] || sp.payment_type)}</span>
+                            <strong style="margin-left:5px;">${formatRs(sp.amount)}</strong>
+                            <span style="font-size:0.72rem; color:var(--text-muted); margin-left:4px;">· ${escapeHtml(sp.payment_mode || 'Cash')} · ${escapeHtml(sp.paid_date || '')}</span>
+                            ${sp.note ? `<div style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px;">${escapeHtml(sp.note)}</div>` : ''}
+                          </div>
+                          ${primaryMode ? `
+                            <div style="display:flex; align-items:center; gap:4px;">
+                              <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px;" onclick="openGiveStaffMoneyModal('${st.id}', '${sp.id}')" title="Edit Payment"><i class="fa-solid fa-pen"></i></button>
+                              <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px; color:var(--closed);" onclick="ownerDeleteStaffPayment('${sp.id}', '${escapeHtml(st.full_name).replace(/'/g, '')}')" title="Delete Payment"><i class="fa-solid fa-trash"></i></button>
+                            </div>
+                          ` : ''}
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')
+        }
+      `;
+      return;
+    }
+
     const showAddForm = primaryMode && (ownerShowAddRiderForm || riders.length === 0);
     const totalPayableAll = riders.reduce((s, r) => s + computeRiderMonthlyPayroll(r, orders).totalPayout, 0);
     const totalOnline = riders.filter(r => r.is_online).length;
 
     body.innerHTML = `
       ${!primaryMode ? `<div class="note-box" style="margin-bottom:12px; font-size:0.8rem;"><i class="fa-solid fa-lock" style="color:var(--crimson);"></i> <strong>Co-Owner View Only:</strong> You can view all rider details and payroll summaries, but only the Primary Owner can add, edit, pay, or delete riders.</div>` : ''}
+      ${subBarHtml}
       <div class="ow-riders-top">
         <div class="kb-fin-grid" style="grid-template-columns:repeat(3, 1fr); margin-bottom:0; flex:1;">
           <div class="kb-fin-card">
@@ -3479,7 +4021,7 @@ function _renderOwnerTabBodyCore() {
       return true;
     });
 
-    const activeUiMode = storeSettings.customer_ui_mode === 'v2' ? 'v2' : 'v1';
+    const activeUiMode = ['v1', 'v2', 'v3'].includes(storeSettings.customer_ui_mode) ? storeSettings.customer_ui_mode : 'v1';
     const winterOn = Boolean(storeSettings.christmas_theme_enabled);
     const subTab = ownerMenuSubTab || 'items';
 
@@ -3738,10 +4280,10 @@ function _renderOwnerTabBodyCore() {
         <div class="order-card" style="margin-bottom:14px;">
           <div class="order-head">
             <div>
-              <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-mobile-screen-button"></i> Customer Storefront Layout (1st View vs 2nd View)</h3>
-              <p class="panel-sub">Switch live between the Classic storefront and the Modern App view with banner slideshow.</p>
+              <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-mobile-screen-button"></i> Customer Storefront Layout (1st, 2nd &amp; 3rd View)</h3>
+              <p class="panel-sub">Switch live between Classic, Modern App, and the new Maroon Delivery App (3rd View).</p>
             </div>
-            <span class="pay-verify-pill verified"><i class="fa-solid fa-circle-check"></i> ${activeUiMode === 'v2' ? '2nd View Active' : '1st View Active'}</span>
+            <span class="pay-verify-pill verified"><i class="fa-solid fa-circle-check"></i> ${activeUiMode === 'v3' ? '3rd View Active' : activeUiMode === 'v2' ? '2nd View Active' : '1st View Active'}</span>
           </div>
           <div class="ui-mode-grid">
             <button type="button" class="ui-mode-card ${activeUiMode === 'v1' ? 'active' : ''}" onclick="changeCustomerUiMode('v1')">
@@ -3757,6 +4299,13 @@ function _renderOwnerTabBodyCore() {
                 <span class="ui-mode-badge">${activeUiMode === 'v2' ? 'Active' : 'Select'}</span>
               </div>
               <p>App greeting header, search bar, Offer / Top Menu / Liquors banner slideshow &amp; "What's on your mind?" visual grid.</p>
+            </button>
+            <button type="button" class="ui-mode-card ${activeUiMode === 'v3' ? 'active' : ''}" onclick="changeCustomerUiMode('v3')">
+              <div class="ui-mode-top">
+                <strong><i class="fa-solid fa-utensils"></i> 3rd View — Delivery App UI (Maroon)</strong>
+                <span class="ui-mode-badge">${activeUiMode === 'v3' ? 'Active' : 'Select'}</span>
+              </div>
+              <p>Clean delivery-first app UI with warm hero banner, photo category bar, Recommended rail, 2-column food grid, sticky cart bar &amp; delivery notes.</p>
             </button>
           </div>
         </div>
@@ -3969,7 +4518,7 @@ function _renderOwnerTabBodyCore() {
       <div class="kp-so-page-head">
         <div>
           <h3 class="rp-sec-title"><i class="fa-solid fa-file-invoice"></i> Self Order / Sales Bill</h3>
-          <p class="kp-so-page-sub">Walk-in, phone, or credit order · Instant KOT &amp; Bill</p>
+          <p class="kp-so-page-sub">Dining (Khante Pinte Office), walk-in, phone, or credit order · Instant KOT &amp; Bill</p>
         </div>
         <button type="button" class="btn btn-ghost btn-sm kp-so-sync-btn" onclick="loadOwnerMenuItems(true)" title="Sync latest menu">
           <i class="fa-solid fa-rotate ${ownerMenuLoading ? 'fa-spin' : ''}"></i> Sync
@@ -4036,7 +4585,10 @@ function _renderOwnerTabBodyCore() {
           <div class="rp-card-box kp-so-card">
             <div class="kp-so-card-head">
               <span class="rp-form-section-title" style="padding:0;"><i class="fa-solid fa-address-card"></i> Customer Details</span>
-              <button type="button" class="btn btn-outline btn-sm" style="min-height:32px; padding:4px 10px; font-size:0.74rem;" onclick="fillOwnerWalkinDetails()"><i class="fa-solid fa-store"></i> Walk-in</button>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" style="min-height:32px; padding:4px 10px; font-size:0.74rem;" onclick="fillOwnerDiningDetails()"><i class="fa-solid fa-utensils"></i> Dining Order</button>
+                <button type="button" class="btn btn-outline btn-sm" style="min-height:32px; padding:4px 10px; font-size:0.74rem;" onclick="fillOwnerWalkinDetails()"><i class="fa-solid fa-store"></i> Walk-in</button>
+              </div>
             </div>
 
             <div class="form-grid two-col">
@@ -4101,9 +4653,10 @@ function _renderOwnerTabBodyCore() {
             </div>
 
             <div class="form-group">
-              <label class="form-label">Delivery Assignment</label>
-              <select id="ownerSelfRider" class="form-select">
+              <label class="form-label">Delivery / Service Assignment</label>
+              <select id="ownerSelfRider" class="form-select" onchange="onOwnerSelfRiderChange(this.value)">
                 <option value="__OWNER__">👑 Owner Self Delivery (${escapeHtml(storeSettings.owner_display_name || 'Owner')})</option>
+                <option value="__DINING__">🍽️ Dining Order (Khante Pinte Office)</option>
                 <option value="">-- Assign Later --</option>
                 ${riders.map(r => `<option value="${r.id}">${escapeHtml(r.full_name)} (${r.is_online ? 'Online' : 'Offline'})</option>`).join('')}
               </select>
@@ -4236,13 +4789,13 @@ async function changeStoreOverride(val) {
   const allowed = ['auto', 'open', 'closed'];
   const next = allowed.includes(val) ? val : 'auto';
   try {
-    const res = await callKhanteApi({ action: 'owner_update_store_settings', hours_override: next });
+    const res = await callKhanteBusiness({ action: 'owner_update_store_settings', hours_override: next });
     if (!res?.settings) throw new Error('Could not save store hours.');
     storeSettings = res.settings;
     broadcastStoreSettingsUpdate(storeSettings);
     renderOwnerPortal();
     const labelMap = {
-      auto: 'Auto Schedule (9:00 PM – 4:00 AM NPT)',
+      auto: `Auto Schedule (${getStoreScheduleLabels(storeSettings).rangeFull})`,
       open: 'Force Open (Accepting Orders Now)',
       closed: 'Force Closed (Ordering Paused)'
     };
@@ -4254,20 +4807,19 @@ async function changeStoreOverride(val) {
 }
 
 async function changeCustomerUiMode(mode) {
-  const next = mode === 'v2' ? 'v2' : 'v1';
+  const next = ['v1', 'v2', 'v3'].includes(mode) ? mode : 'v1';
   try {
-    const res = await callKhanteApi({ action: 'owner_update_store_settings', customer_ui_mode: next });
+    const res = await callKhanteBusiness({ action: 'owner_update_store_settings', customer_ui_mode: next });
     if (!res?.settings) throw new Error('Could not switch storefront view.');
-    storeSettings = res.settings;
+    storeSettings = { ...storeSettings, ...res.settings };
     broadcastStoreSettingsUpdate(storeSettings);
     renderOwnerPortal();
-    showToast(
-      next === 'v2'
-        ? 'Customer Storefront switched to 2nd View (Modern App UI)!'
-        : 'Customer Storefront switched to 1st View (Classic UI).',
-      'success',
-      'Storefront View Updated'
-    );
+    const labelMap = {
+      v1: 'Customer Storefront switched to 1st View (Classic UI).',
+      v2: 'Customer Storefront switched to 2nd View (Modern App UI)!',
+      v3: 'Customer Storefront switched to 3rd View (Maroon Delivery App UI)!'
+    };
+    showToast(labelMap[next], 'success', 'Storefront View Updated');
   } catch (err) {
     showToast(err?.message || 'Could not switch storefront view. Please sign in to Owner Portal.', 'error');
     renderOwnerPortal();
@@ -4277,7 +4829,7 @@ async function changeCustomerUiMode(mode) {
 async function changeChristmasTheme(enabled) {
   const next = Boolean(enabled);
   try {
-    const res = await callKhanteApi({ action: 'owner_update_store_settings', christmas_theme_enabled: next });
+    const res = await callKhanteBusiness({ action: 'owner_update_store_settings', christmas_theme_enabled: next });
     if (!res?.settings) throw new Error('Could not update Winter Theme.');
     storeSettings = res.settings;
     broadcastStoreSettingsUpdate(storeSettings);
@@ -4362,6 +4914,7 @@ async function ownerAddDeliveryZone(e) {
     is_active: true
   });
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('zone_add', 'added', `Delivery Zone: ${name}`, `Charge: ${formatRs(charge)}`);
   ownerZoneGpsLat = null;
   ownerZoneGpsLng = null;
   await loadAllOwnerData();
@@ -4370,25 +4923,31 @@ async function ownerAddDeliveryZone(e) {
 }
 
 async function ownerQuickSetZoneCharge(id, charge) {
+  const z = deliveryZones.find(x => x.id === id);
   const { error } = await sb.from('delivery_zones').update({ charge: Math.max(0, Math.round(Number(charge))) }).eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('zone_edit', 'changed', `Delivery Zone: ${z?.name || id}`, `Charge: ${formatRs(z?.charge || 0)} → ${formatRs(charge)}`);
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast(`Location charge updated to ${formatRs(charge)}.`, 'success');
 }
 
 async function ownerSaveZoneCharge(id) {
+  const z = deliveryZones.find(x => x.id === id);
   const charge = Math.max(0, Math.round(Number(document.getElementById(`zoneFee_${id}`)?.value || 0)));
   const { error } = await sb.from('delivery_zones').update({ charge }).eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('zone_edit', 'changed', `Delivery Zone: ${z?.name || id}`, `Charge: ${formatRs(z?.charge || 0)} → ${formatRs(charge)}`);
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast(`Location charge saved (${formatRs(charge)}).`, 'success');
 }
 
 async function ownerToggleZoneActive(id, isActive) {
+  const z = deliveryZones.find(x => x.id === id);
   const { error } = await sb.from('delivery_zones').update({ is_active: isActive }).eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('zone_toggle', 'changed', `Delivery Zone: ${z?.name || id}`, isActive ? 'Enabled delivery zone' : 'Paused delivery zone');
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast(isActive ? 'Delivery location enabled.' : 'Delivery location paused.', 'info');
@@ -4398,6 +4957,7 @@ async function ownerDeleteDeliveryZone(id, name) {
   if (!confirm(`Delete delivery location "${name}"?`)) return;
   const { error } = await sb.from('delivery_zones').delete().eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('zone_delete', 'deleted', `Delivery Zone: ${name}`, 'Deleted delivery zone');
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast(`Removed "${name}".`, 'info');
@@ -4420,17 +4980,40 @@ function ownerSetKitchenGps() {
 async function ownerAssignRider(orderId, riderId) {
   const order = orders.find(o => o.id === orderId);
   const ownerDisplayName = storeSettings.owner_display_name || currentUser?.user_metadata?.full_name || 'Owner';
+  const isDiningSel = riderId === '__DINING__';
   const isOwnerDelivery = riderId === '__OWNER__';
-  const nextStatus = (isOwnerDelivery || riderId) && order && ['placed', 'confirmed', 'preparing'].includes(order.status)
-    ? (isOwnerDelivery ? 'out_for_delivery' : 'assigned')
-    : order?.status;
+  const wasDining = isDiningOrder(order);
+
+  const nextStatus = isDiningSel
+    ? (order && ['placed', 'confirmed'].includes(order.status) ? 'preparing' : order?.status)
+    : ((isOwnerDelivery || riderId) && order && ['placed', 'confirmed', 'preparing'].includes(order.status)
+        ? (isOwnerDelivery ? 'out_for_delivery' : 'assigned')
+        : order?.status);
+
   const patch = {
-    rider_id: isOwnerDelivery ? null : (riderId || null),
+    rider_id: (isOwnerDelivery || isDiningSel) ? null : (riderId || null),
     delivered_by_owner: isOwnerDelivery,
-    delivered_by_name: isOwnerDelivery ? ownerDisplayName : null,
+    delivered_by_name: isDiningSel ? 'Dining — Khante Pinte Office' : (isOwnerDelivery ? ownerDisplayName : null),
     status: nextStatus,
     updated_at: new Date().toISOString()
   };
+
+  if (isDiningSel) {
+    patch.delivery_ride_type = 'dining';
+    patch.delivery_fee = 0;
+    patch.eta = 'Dining — Khante Pinte Office';
+    if (order) {
+      patch.total = Math.max(0, Number(order.subtotal || 0) - Number(order.discount || 0) + Number(order.rider_tip || 0));
+      if (!String(order.location_address || '').trim()) {
+        patch.location_address = 'Dining — Khante Pinte Office';
+      }
+    }
+  } else if (wasDining) {
+    const fee = Number(order?.delivery_fee || 0);
+    patch.delivery_ride_type = fee >= Number(storeSettings.long_delivery_fee ?? 150) ? 'long' : 'short';
+    patch.eta = '30-40 mins';
+  }
+
   patchLocalOrder(orderId, patch);
   renderOwnerPortal();
   const { error } = await sb.from('orders').update(patch).eq('id', orderId);
@@ -4439,14 +5022,18 @@ async function ownerAssignRider(orderId, riderId) {
     renderOwnerPortal();
     return showToast(error.message, 'error');
   }
-  const assignedLabel = isOwnerDelivery
-    ? `Owner Self Delivery (${ownerDisplayName})`
-    : (riderId ? (riders.find(r => r.id === riderId)?.full_name || 'Rider') : 'Unassigned');
-  logOwnerActivity('order_assign', 'changed', `Order ${order?.order_code || orderId}`, `Assigned delivery to: ${assignedLabel}`);
+  const assignedLabel = isDiningSel
+    ? 'Dining Order (Khante Pinte Office)'
+    : isOwnerDelivery
+      ? `Owner Self Delivery (${ownerDisplayName})`
+      : (riderId ? (riders.find(r => r.id === riderId)?.full_name || 'Rider') : 'Unassigned');
+  logOwnerActivity('order_assign', 'changed', `Order ${order?.order_code || orderId}`, `Assigned to: ${assignedLabel}`);
   showToast(
-    isOwnerDelivery
-      ? `Assigned to Owner Self Delivery (${ownerDisplayName})!`
-      : (riderId ? 'Rider assigned!' : 'Assignment cleared.'),
+    isDiningSel
+      ? 'Set to Dining Order (Khante Pinte Office) — Rs. 0 delivery!'
+      : isOwnerDelivery
+        ? `Assigned to Owner Self Delivery (${ownerDisplayName})!`
+        : (riderId ? 'Rider assigned!' : 'Assignment cleared.'),
     'success'
   );
 }
@@ -4883,7 +5470,6 @@ function ensureEditOrderSaleModal() {
 }
 
 function openEditOrderSaleModal(orderId) {
-  if (!requirePrimaryOwnerUi('edit order sale totals')) return;
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
   ensureEditOrderSaleModal();
@@ -5119,8 +5705,9 @@ async function ownerAddMenuItem(e) {
   const offer_price = rawOffer ? Number(rawOffer) : null;
   if (offer_price && offer_price >= price) return showToast('Offer price must be lower than regular price.', 'error');
 
+  const dishName = document.getElementById('addDishName').value.trim();
   const { error } = await sb.from('menu_items').insert({
-    name: document.getElementById('addDishName').value.trim(),
+    name: dishName,
     price,
     offer_price,
     category: cat,
@@ -5133,6 +5720,7 @@ async function ownerAddMenuItem(e) {
     sort_order: cat === 'liquors' ? 250 : (cat === 'party' ? 300 : (cat === 'cigarettes' ? 350 : (cat === 'momo' ? 10 : 50)))
   });
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('menu_add', 'added', `Menu Item: ${dishName}`, `Category: ${cat} · Price: ${formatRs(price)}${offer_price ? ` · Offer: ${formatRs(offer_price)}` : ''}`);
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast('Item added to menu.', 'success');
@@ -5198,6 +5786,7 @@ async function ownerQuickSetItemPct(id, pct) {
   const offer_price = pct > 0 ? Math.max(1, Math.round(price * (1 - pct / 100))) : null;
   const { error } = await sb.from('menu_items').update({ price, offer_price }).eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('menu_edit', 'changed', `Menu Item: ${item.name}`, offer_price ? `Set -${pct}% offer (${formatRs(offer_price)}, regular ${formatRs(price)})` : `Cleared offer (${formatRs(price)})`);
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast(
@@ -5222,6 +5811,7 @@ async function ownerApplyBulkOffer() {
     const offer_price = Math.max(1, Math.round(Number(m.price) * (1 - pct / 100)));
     return sb.from('menu_items').update({ offer_price }).eq('id', m.id);
   }));
+  logOwnerActivity('menu_bulk_offer', 'changed', `Bulk Offer (${cat})`, `Applied -${pct}% discount to ${targets.length} menu items`);
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast(`-${pct}% offer applied to ${targets.length} items!`, 'success');
@@ -5237,12 +5827,14 @@ async function ownerClearBulkOffer() {
   q = cat === 'all' ? q.not('offer_price', 'is', null) : q.eq('category', cat);
   const { error } = await q;
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('menu_bulk_offer', 'changed', `Clear Bulk Offer (${cat})`, `Cleared offers from ${targets.length} menu items`);
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast(`Cleared offers from ${targets.length} items.`, 'info');
 }
 
 async function ownerUpdateItemPriceOffer(id) {
+  const item = menuItems.find(m => m.id === id);
   const price = Number(document.getElementById(`mpPrice_${id}`).value);
   const rawPct = (document.getElementById(`mpPct_${id}`)?.value || '').trim();
   const rawOffer = document.getElementById(`mpOffer_${id}`).value.trim();
@@ -5256,6 +5848,7 @@ async function ownerUpdateItemPriceOffer(id) {
   }
   const { error } = await sb.from('menu_items').update({ price, offer_price }).eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('menu_edit', 'changed', `Menu Item: ${item?.name || id}`, `Price: ${formatRs(item?.price || 0)} → ${formatRs(price)}${offer_price ? ` · Offer: ${formatRs(offer_price)}` : ' · No Offer'}`);
   await loadAllOwnerData();
   renderOwnerTabBody();
   const pct = offer_price ? Math.round(((price - offer_price) / price) * 100) : 0;
@@ -5263,8 +5856,10 @@ async function ownerUpdateItemPriceOffer(id) {
 }
 
 async function toggleDishAvailability(id, available) {
+  const item = menuItems.find(m => m.id === id);
   const { error } = await sb.from('menu_items').update({ available }).eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('menu_availability', 'changed', `Menu Item: ${item?.name || id}`, available ? 'Marked In Stock / Available' : 'Marked Sold Out');
   await loadAllOwnerData();
   renderOwnerTabBody();
 }
@@ -5273,6 +5868,7 @@ async function ownerDeleteMenuItem(id, name) {
   if (!confirm(`Delete "${name}" from the menu permanently?`)) return;
   const { error } = await sb.from('menu_items').delete().eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('menu_delete', 'deleted', `Menu Item: ${name}`, 'Deleted menu item permanently');
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast(`Deleted "${name}" from menu.`, 'info');
@@ -5292,22 +5888,27 @@ async function ownerCreateVoucher(e) {
   if (!code || discount_value <= 0) return showToast('Enter a valid voucher code and discount.', 'error');
   const { error } = await sb.from('vouchers').insert({ code, discount_type, discount_value, min_order, max_discount, expires_at, is_active: true });
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('voucher_add', 'added', `Voucher: ${code}`, `${discount_type === 'percent' ? `${discount_value}%` : formatRs(discount_value)} off (min ${formatRs(min_order)})`);
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast(`Voucher ${code} created!`, 'success');
 }
 
 async function ownerToggleVoucher(id, active) {
+  const v = vouchers.find(x => x.id === id);
   const { error } = await sb.from('vouchers').update({ is_active: active }).eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('voucher_toggle', 'changed', `Voucher: ${v?.code || id}`, active ? 'Activated voucher' : 'Paused voucher');
   await loadAllOwnerData();
   renderOwnerTabBody();
 }
 
 async function ownerDeleteVoucher(id) {
-  if (!confirm('Delete this voucher code?')) return;
+  const v = vouchers.find(x => x.id === id);
+  if (!confirm(`Delete voucher code "${v?.code || ''}"?`)) return;
   const { error } = await sb.from('vouchers').delete().eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('voucher_delete', 'deleted', `Voucher: ${v?.code || id}`, 'Deleted voucher code');
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast('Voucher deleted.', 'info');
@@ -5559,6 +6160,29 @@ function fillOwnerWalkinDetails() {
   if (a) a.value = 'Khante Pinte Counter, Biratnagar';
 }
 
+function fillOwnerDiningDetails() {
+  const n = document.getElementById('ownerSelfName');
+  const p = document.getElementById('ownerSelfPhone');
+  const a = document.getElementById('ownerSelfAddress');
+  const r = document.getElementById('ownerSelfRider');
+  if (n && !n.value.trim()) n.value = 'Dining Guest';
+  if (p && !p.value.trim()) p.value = storeSettings.business_phone || '9822551213';
+  if (a) a.value = 'Dining — Khante Pinte Office';
+  if (r) r.value = '__DINING__';
+  if (typeof setOwnerSelfDeliveryFee === 'function') setOwnerSelfDeliveryFee(0);
+  showToast('Dining Order (Khante Pinte Office) selected — Rs. 0 delivery.', 'info');
+}
+
+function onOwnerSelfRiderChange(val) {
+  if (val === '__DINING__') {
+    const a = document.getElementById('ownerSelfAddress');
+    if (a && (!a.value.trim() || a.value.trim() === 'Khante Pinte Counter, Biratnagar')) {
+      a.value = 'Dining — Khante Pinte Office';
+    }
+    if (typeof setOwnerSelfDeliveryFee === 'function') setOwnerSelfDeliveryFee(0);
+  }
+}
+
 function getOwnerSelfDeliveryFee() {
   return Math.max(0, Number(document.getElementById('ownerSelfDeliveryFee')?.value ?? ownerSelfDeliveryFeeVal ?? 0));
 }
@@ -5641,8 +6265,11 @@ async function submitOwnerSelfOrder(e) {
   const grandTotal = subtotal + deliveryFee;
   const payMethod = document.getElementById('ownerSelfPay').value;
   const rawRiderVal = document.getElementById('ownerSelfRider').value || '';
+  const isDiningOrderSel = rawRiderVal === '__DINING__';
   const isOwnerDelivery = rawRiderVal === '__OWNER__';
-  const riderId = isOwnerDelivery ? null : (rawRiderVal || null);
+  const riderId = (isOwnerDelivery || isDiningOrderSel) ? null : (rawRiderVal || null);
+  const effectiveDeliveryFee = isDiningOrderSel ? 0 : deliveryFee;
+  const effectiveGrandTotal = subtotal + effectiveDeliveryFee;
   const ownerDisplayName = storeSettings.owner_display_name || currentUser?.user_metadata?.full_name || 'Owner';
   const isOwnerCredit = payMethod === 'owner_credit';
   const creditDueVal = document.getElementById('ownerSelfCreditDue')?.value || '';
@@ -5658,16 +6285,19 @@ async function submitOwnerSelfOrder(e) {
 
   const btn = document.getElementById('ownerSelfSubmitBtn');
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
-  const isImmediateDone = isOwnerDelivery || (isOwnerCredit && !riderId);
+  const isImmediateDone = (!isDiningOrderSel && isOwnerDelivery) || (isOwnerCredit && !riderId && !isDiningOrderSel);
+  const addressVal = document.getElementById('ownerSelfAddress').value.trim() || (isDiningOrderSel ? 'Dining — Khante Pinte Office' : '');
   const { data: insertedOrder, error } = await sb.from('orders').insert({
     order_code: orderCode,
     user_id: currentUser.id,
     source: 'owner_self',
-    placed_by_label: isOwnerCredit ? 'Owner Credit Invoice' : 'Owner Order',
+    placed_by_label: isDiningOrderSel
+      ? (isOwnerCredit ? 'Dining Credit (Khante Pinte Office)' : 'Dining Order (Khante Pinte Office)')
+      : (isOwnerCredit ? 'Owner Credit Invoice' : 'Owner Order'),
     customer_name: custName,
     customer_phone: custPhone,
     is_guest: false,
-    location_address: document.getElementById('ownerSelfAddress').value.trim(),
+    location_address: addressVal,
     lat: storeSettings.kitchen_lat ?? 26.5294,
     lng: storeSettings.kitchen_lng ?? 87.2799,
     landmark: '',
@@ -5683,11 +6313,17 @@ async function submitOwnerSelfOrder(e) {
     credit_paid_amount: 0,
     credit_due_at: creditDueIso,
     credit_note: isOwnerCredit ? noteVal : null,
-    delivered_by_owner: isOwnerDelivery || (isOwnerCredit && !riderId),
-    delivered_by_name: (isOwnerDelivery || (isOwnerCredit && !riderId)) ? ownerDisplayName : null,
-    items, subtotal, delivery_fee: deliveryFee, delivery_ride_type: deliveryFee >= Number(storeSettings.long_delivery_fee ?? 150) ? 'long' : 'short', discount: 0, rider_tip: 0, total: grandTotal,
-    status: isImmediateDone ? 'delivered' : (riderId ? 'assigned' : 'confirmed'),
-    rider_id: riderId, eta: isImmediateDone ? 'Delivered' : '20 mins', is_preorder: false
+    delivered_by_owner: !isDiningOrderSel && (isOwnerDelivery || (isOwnerCredit && !riderId)),
+    delivered_by_name: isDiningOrderSel
+      ? 'Dining — Khante Pinte Office'
+      : ((isOwnerDelivery || (isOwnerCredit && !riderId)) ? ownerDisplayName : null),
+    items, subtotal, delivery_fee: effectiveDeliveryFee,
+    delivery_ride_type: isDiningOrderSel ? 'dining' : (effectiveDeliveryFee >= Number(storeSettings.long_delivery_fee ?? 150) ? 'long' : 'short'),
+    discount: 0, rider_tip: 0, total: effectiveGrandTotal,
+    status: isDiningOrderSel ? (isOwnerCredit ? 'delivered' : 'preparing') : (isImmediateDone ? 'delivered' : (riderId ? 'assigned' : 'confirmed')),
+    rider_id: riderId,
+    eta: isDiningOrderSel ? 'Dining — Khante Pinte Office' : (isImmediateDone ? 'Delivered' : '20 mins'),
+    is_preorder: false
   }).select('*').single();
   if (error) {
     if (btn) { btn.disabled = false; refreshOwnerSelfTotalUI(); }
@@ -5699,7 +6335,7 @@ async function submitOwnerSelfOrder(e) {
     isOwnerCredit ? 'credit_created' : 'order_created',
     'added',
     `Order ${createdOrderLabel} (${custName})`,
-    `Created ${isOwnerCredit ? 'Owner Credit' : paymentLabel(payMethod)} order for ${formatRs(grandTotal)}`
+    `Created ${isDiningOrderSel ? 'Dining Order (Khante Pinte Office) · ' : ''}${isOwnerCredit ? 'Owner Credit' : paymentLabel(payMethod)} order for ${formatRs(effectiveGrandTotal)}`
   );
   ownerSelfCart = {};
   ownerSelfStep = 'menu';
@@ -5709,8 +6345,10 @@ async function submitOwnerSelfOrder(e) {
   renderOwnerPortal();
   showToast(
     isOwnerCredit
-      ? `Owner Credit ${createdOrderLabel} saved & completed (excluded from Sales until paid).`
-      : `Order ${createdOrderLabel} placed for ${custName}!`,
+      ? `${isDiningOrderSel ? 'Dining Credit' : 'Owner Credit'} ${createdOrderLabel} saved & completed (excluded from Sales until paid).`
+      : isDiningOrderSel
+        ? `Dining Order ${createdOrderLabel} (Khante Pinte Office) placed — ready to print KOT & Bill!`
+        : `Order ${createdOrderLabel} placed for ${custName}!`,
     'success'
   );
 }
@@ -5802,7 +6440,6 @@ function ensureCreditPartyModal() {
 }
 
 function openCreditPartyModal(partyId = '') {
-  if (!requirePrimaryOwnerUi('add or edit credit parties')) return;
   const existing = partyId ? creditParties.find(x => x.id === partyId) : null;
   ensureCreditPartyModal();
   const titleEl = document.getElementById('ownerCreditPartyModalTitle');
@@ -5848,7 +6485,6 @@ function openCreditPartyModal(partyId = '') {
 
 async function submitCreditPartyForm(e, partyId = '') {
   e.preventDefault();
-  if (!requirePrimaryOwnerUi('save credit party')) return;
   const btn = document.getElementById('cpSaveBtn');
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
   const payload = {
@@ -5884,7 +6520,6 @@ async function submitCreditPartyForm(e, partyId = '') {
 }
 
 async function ownerToggleCreditPartyActive(partyId, nextActive) {
-  if (!requirePrimaryOwnerUi('change credit party status')) return;
   const p = creditParties.find(x => x.id === partyId);
   if (!p) return;
   p.is_active = nextActive;
@@ -5900,7 +6535,6 @@ async function ownerToggleCreditPartyActive(partyId, nextActive) {
 }
 
 async function ownerDeleteCreditParty(partyId, name) {
-  if (!requirePrimaryOwnerUi('delete a credit party')) return;
   if (!confirm(`Delete credit party "${name}"? Existing credit orders will remain in the ledger.`)) return;
   creditParties = creditParties.filter(x => x.id !== partyId);
   renderOwnerTabBody();
@@ -5915,7 +6549,6 @@ async function ownerDeleteCreditParty(partyId, name) {
 }
 
 function openConvertToCreditModal(orderId) {
-  if (!requirePrimaryOwnerUi('convert orders to credit')) return;
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
   ensureOwnerCreditModal();
@@ -6082,7 +6715,6 @@ async function ownerQuickMarkCreditDone(orderId) {
 }
 
 async function ownerUndoCreditSettlement(orderId) {
-  if (!requirePrimaryOwnerUi('cancel a settled credit')) return;
   const o = orders.find(x => x.id === orderId);
   if (!o) return;
   const label = o.credit_type === 'rider_credit' ? 'Rider Credit' : 'Owner Credit';
@@ -6198,6 +6830,7 @@ async function ownerSaveRiderCreditDays(days) {
 
 async function ownerSaveBusinessProfile(e) {
   e.preventDefault();
+  if (!requirePrimaryOwnerUi('change store settings')) return;
   const btn = document.getElementById('profSaveBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
   try {
@@ -6205,15 +6838,24 @@ async function ownerSaveBusinessProfile(e) {
       action: 'owner_update_business_profile',
       owner_display_name: document.getElementById('profOwnerName').value.trim(),
       business_phone: document.getElementById('profBizPhone').value.trim(),
+      secondary_phone: (document.getElementById('profSecondaryPhone')?.value || '').trim(),
+      whatsapp_number: (document.getElementById('profWhatsappNo')?.value || '').trim(),
+      contact_label_primary: (document.getElementById('profPrimaryLabel')?.value || 'Kitchen Desk').trim(),
+      contact_label_secondary: (document.getElementById('profSecondaryLabel')?.value || 'Delivery Support').trim(),
       business_address: document.getElementById('profBizAddr').value.trim(),
+      auto_open_time: document.getElementById('profAutoOpen')?.value || '21:00',
+      auto_close_time: document.getElementById('profAutoClose')?.value || '04:00',
       rider_credit_due_days: Number(document.getElementById('profCreditDays').value || 90)
     });
-    if (res?.settings) storeSettings = res.settings;
+    if (res?.settings) {
+      storeSettings = { ...storeSettings, ...res.settings };
+      broadcastStoreSettingsUpdate(storeSettings);
+    }
     renderOwnerPortal();
-    showToast('Owner profile & business settings saved!', 'success');
+    showToast('Store profile, auto hours, WhatsApp & contacts saved live!', 'success');
   } catch (err) {
     showToast(err.message || 'Could not save profile.', 'error');
-    if (btn) { btn.disabled = false; btn.textContent = 'Save Owner Profile'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check"></i> Save Store Profile, Hours &amp; Contacts'; }
   }
 }
 
@@ -6264,7 +6906,6 @@ async function ownerRemoveCoOwner(userId, email) {
 
 async function ownerAddBusinessTx(e) {
   e.preventDefault();
-  if (!requirePrimaryOwnerUi('add expenses or income entries')) return;
   const payload = {
     tx_type: document.getElementById('txTypeIn').value,
     category: document.getElementById('txCatIn').value,
@@ -6285,7 +6926,6 @@ async function ownerAddBusinessTx(e) {
 }
 
 async function ownerDeleteBusinessTx(id) {
-  if (!requirePrimaryOwnerUi('delete expenses or income entries')) return;
   const existing = businessTransactions.find(t => t.id === id);
   if (!confirm(`Delete entry "${existing?.title || ''}"?`)) return;
   businessTransactions = businessTransactions.filter(t => t.id !== id);
@@ -6527,6 +7167,7 @@ async function ownerSaveInventoryRow(id) {
 
 async function ownerCreateVendor(e) {
   e.preventDefault();
+  if (!requirePrimaryOwnerUi('add vendors')) return;
   const name = document.getElementById('vendName').value.trim();
   const phone = document.getElementById('vendPhone').value.trim();
   const category = document.getElementById('vendCat').value;
@@ -6535,17 +7176,20 @@ async function ownerCreateVendor(e) {
 
   const { error } = await sb.from('vendors').insert({ name, phone, category, address, notes });
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('vendor_add', 'added', `Vendor: ${name}`, `Added ${category} vendor (${phone || 'no phone'})`);
   await loadAllOwnerData();
-  renderOwnerTabBody();
+  renderOwnerPortal();
   showToast(`Vendor "${name}" added!`, 'success');
 }
 
 async function ownerDeleteVendor(id, name) {
+  if (!requirePrimaryOwnerUi('delete vendors')) return;
   if (!confirm(`Delete vendor "${name}"?`)) return;
   const { error } = await sb.from('vendors').delete().eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('vendor_delete', 'deleted', `Vendor: ${name}`, 'Deleted inventory vendor');
   await loadAllOwnerData();
-  renderOwnerTabBody();
+  renderOwnerPortal();
   showToast('Vendor removed.', 'info');
 }
 
@@ -6570,6 +7214,7 @@ function updatePurTotalPreview() {
 
 async function ownerRecordVendorPurchase(e) {
   e.preventDefault();
+  if (!requirePrimaryOwnerUi('record vendor purchases')) return;
   const vendor_id = document.getElementById('purVendorId').value;
   const menu_item_id = document.getElementById('purMenuItemId').value || null;
   const item_name = document.getElementById('purItemName').value.trim();
@@ -6609,17 +7254,740 @@ async function ownerRecordVendorPurchase(e) {
   }
 
   await loadAllOwnerData();
-  renderOwnerTabBody();
+  renderOwnerPortal();
   showToast(`Saved vendor purchase: ${quantity}× ${item_name} @ ${formatRs(unit_cost)}`, 'success');
 }
 
 async function ownerDeletePurchase(id) {
+  if (!requirePrimaryOwnerUi('delete vendor purchase records')) return;
   if (!confirm('Delete this purchase log entry?')) return;
   const { error } = await sb.from('vendor_purchases').delete().eq('id', id);
   if (error) return showToast(error.message, 'error');
+  logOwnerActivity('vendor_purchase_delete', 'deleted', 'Vendor Purchase', `Deleted purchase entry ${id.slice(0, 8)}`);
   await loadAllOwnerData();
-  renderOwnerTabBody();
+  renderOwnerPortal();
   showToast('Purchase record deleted.', 'info');
+}
+
+/* ==========================================================================
+   AUTO SCHEDULE PRESETS & LIVE PREVIEW (Owner Store Settings)
+   ========================================================================== */
+function updateStoreSchedulePreview() {
+  const openVal = document.getElementById('profAutoOpen')?.value || '21:00';
+  const closeVal = document.getElementById('profAutoClose')?.value || '04:00';
+  const el = document.getElementById('profSchedulePreview');
+  if (el) {
+    el.textContent = getStoreScheduleLabels({ auto_open_time: openVal, auto_close_time: closeVal }).rangeFull;
+  }
+}
+
+function applyStoreSchedulePreset(openHHMM, closeHHMM) {
+  const oEl = document.getElementById('profAutoOpen');
+  const cEl = document.getElementById('profAutoClose');
+  if (oEl) oEl.value = openHHMM;
+  if (cEl) cEl.value = closeHHMM;
+  updateStoreSchedulePreview();
+}
+
+/* ==========================================================================
+   EDIT CREDIT RECORD MODAL (Allowed for Primary Owner + Authorized Co-Owner;
+   Every change is logged to owner_audit_logs for Primary Owner review)
+   ========================================================================== */
+function openEditCreditModal(orderId) {
+  const o = orders.find(x => x.id === orderId);
+  if (!o) return;
+  ensureOwnerCreditModal();
+  const curDate = o.credit_due_at
+    ? new Date(o.credit_due_at).toISOString().slice(0, 10)
+    : new Date(Date.now() + Math.max(1, Number(storeSettings.rider_credit_due_days ?? 90)) * 86400000).toISOString().slice(0, 10);
+  const activeParties = creditParties.filter(p => p.is_active);
+  document.getElementById('ownerCreditModalTitle').innerHTML = `<i class="fa-solid fa-pen-to-square" style="color:var(--crimson);"></i> Edit Credit Record`;
+  document.getElementById('ownerCreditModalBody').innerHTML = `
+    <form onsubmit="submitEditCredit(event, '${o.id}')" class="form-grid">
+      <div class="note-box" style="font-size:0.78rem;">
+        <strong>${escapeHtml(formatOrderTitleCode(o, orders))}</strong> · ${o.credit_type === 'rider_credit' ? 'Rider Credit' : 'Owner Credit (Udharo)'}
+        ${!isPrimaryOwner() ? '<br/><span style="color:#b45309;"><i class="fa-solid fa-shield-halved"></i> All edits are recorded in the Owner Activity Log.</span>' : ''}
+      </div>
+      ${activeParties.length > 0 ? `
+        <div class="form-group">
+          <label class="form-label">Quick-Fill Approved Party</label>
+          <select class="form-select" onchange="const p=creditParties.find(x=>x.id===this.value); if(p){ document.getElementById('ecPartyName').value=p.full_name||''; if(p.phone) document.getElementById('ecPartyPhone').value=p.phone; }">
+            <option value="">-- Keep current or pick party --</option>
+            ${activeParties.map(p => `<option value="${p.id}">${escapeHtml(p.full_name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}</option>`).join('')}
+          </select>
+        </div>
+      ` : ''}
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Party Name <span class="req">*</span></label>
+          <input type="text" id="ecPartyName" class="form-input" value="${escapeHtml(o.credit_party_name || o.customer_name || '')}" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Party Phone</label>
+          <input type="tel" id="ecPartyPhone" class="form-input" value="${escapeHtml(o.credit_party_phone || o.customer_phone || '')}" />
+        </div>
+      </div>
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Credit Total (Rs.) <span class="req">*</span></label>
+          <input type="number" id="ecTotal" class="form-input" value="${Math.max(0, Math.round(Number(o.total || 0)))}" min="0" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Amount Paid (Rs.)</label>
+          <input type="number" id="ecPaidAmt" class="form-input" value="${Math.max(0, Math.round(Number(o.credit_paid_amount || 0)))}" min="0" required />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Due Date <span class="req">*</span></label>
+        <input type="date" id="ecDueDate" class="form-input" value="${curDate}" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Credit Note</label>
+        <input type="text" id="ecNote" class="form-input" value="${escapeHtml(o.credit_note || '')}" placeholder="Optional payment or edit note" />
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-ghost btn-block" onclick="closeModal('ownerCreditModal')">Cancel</button>
+        <button type="submit" id="ecSaveBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save Credit Changes</button>
+      </div>
+    </form>
+  `;
+  openModal('ownerCreditModal');
+}
+
+async function submitEditCredit(e, orderId) {
+  e.preventDefault();
+  const btn = document.getElementById('ecSaveBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+  try {
+    const res = await callKhanteBusiness({
+      action: 'owner_manage_credit',
+      sub_action: 'edit_credit',
+      order_id: orderId,
+      party_name: document.getElementById('ecPartyName').value.trim(),
+      party_phone: document.getElementById('ecPartyPhone').value.trim(),
+      total: Number(document.getElementById('ecTotal').value || 0),
+      credit_paid_amount: Number(document.getElementById('ecPaidAmt').value || 0),
+      credit_due_at: `${document.getElementById('ecDueDate').value}T23:59:59`,
+      note: document.getElementById('ecNote').value.trim()
+    });
+    if (res?.order) patchLocalOrder(orderId, res.order);
+    closeModal('ownerCreditModal');
+    renderOwnerPortal();
+    showToast('Credit record updated & logged!', 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not update credit.', 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check"></i> Save Credit Changes'; }
+  }
+}
+
+/* ==========================================================================
+   STAFF & SALARY MANAGEMENT (Cooks, Riders & Custom Team + Give Money/Salary)
+   ========================================================================== */
+function getStaffRoleMeta(role) {
+  const r = String(role || 'cook').trim().toLowerCase();
+  if (r === 'cook' || r === 'chef') return { label: 'Cook', icon: 'fa-kitchen-set', color: '#b45309', bg: 'rgba(245,158,11,0.14)' };
+  if (r === 'rider' || r === 'delivery') return { label: 'Rider', icon: 'fa-motorcycle', color: '#0369a1', bg: 'rgba(14,165,233,0.14)' };
+  if (r === 'helper' || r === 'kitchen helper') return { label: 'Kitchen Helper', icon: 'fa-utensils', color: '#7c3aed', bg: 'rgba(124,58,237,0.14)' };
+  if (r === 'cashier' || r === 'manager') return { label: r.charAt(0).toUpperCase() + r.slice(1), icon: 'fa-user-tie', color: '#15803d', bg: 'rgba(22,163,74,0.14)' };
+  if (r === 'cleaner') return { label: 'Cleaner', icon: 'fa-broom', color: '#475569', bg: 'rgba(100,116,139,0.14)' };
+  const cleanLabel = String(role || 'Staff').trim();
+  return { label: cleanLabel.charAt(0).toUpperCase() + cleanLabel.slice(1), icon: 'fa-id-badge', color: 'var(--crimson)', bg: 'rgba(119,39,40,0.12)' };
+}
+
+function computeStaffMonthSummary(st) {
+  const list = staffPayments.filter(p => p.staff_id === st.id);
+  const monthPrefix = new Date().toISOString().slice(0, 7);
+  const monthPaid = list
+    .filter(p => String(p.paid_date || (p.created_at || '').slice(0, 10)).startsWith(monthPrefix))
+    .reduce((s, p) => s + Number(p.amount || 0), 0);
+  const allTimePaid = list.reduce((s, p) => s + Number(p.amount || 0), 0);
+  return { monthPaid, allTimePaid, totalCount: list.length, recentPayments: list };
+}
+
+function onOwnerStaffSearchInput(val) {
+  ownerStaffSearch = String(val || '');
+  renderOwnerTabBody();
+  const inp = document.getElementById('ownerStaffSearchInput');
+  if (inp) {
+    inp.focus();
+    const len = inp.value.length;
+    try { inp.setSelectionRange(len, len); } catch (_) {}
+  }
+}
+
+function ensureStaffModal() {
+  let m = document.getElementById('ownerStaffModal');
+  if (m) return m;
+  m = document.createElement('div');
+  m.id = 'ownerStaffModal';
+  m.className = 'modal-backdrop';
+  m.style.zIndex = '120';
+  m.setAttribute('onclick', "if(event.target===this) closeModal('ownerStaffModal')");
+  m.innerHTML = `
+    <div class="modal-sheet" style="max-width:480px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 id="ownerStaffModalTitle" class="modal-title"><i class="fa-solid fa-users" style="color:var(--crimson);"></i> Staff</h3>
+        <button type="button" class="close-btn" onclick="closeModal('ownerStaffModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="ownerStaffModalBody"></div>
+    </div>
+  `;
+  document.body.appendChild(m);
+  return m;
+}
+
+function onStaffRoleSelectChange(val) {
+  const customWrap = document.getElementById('stCustomRoleWrap');
+  if (customWrap) customWrap.classList.toggle('hidden', val !== 'custom');
+}
+
+function openStaffMemberModal(staffId = '') {
+  if (!requirePrimaryOwnerUi('add or edit staff members')) return;
+  const existing = staffId ? staffMembers.find(x => x.id === staffId) : null;
+  ensureStaffModal();
+  const presetRoles = ['cook', 'rider', 'helper', 'cashier', 'manager', 'cleaner'];
+  const curRole = String(existing?.role || 'cook').toLowerCase();
+  const isCustomRole = existing && !presetRoles.includes(curRole);
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  document.getElementById('ownerStaffModalTitle').innerHTML = `<i class="fa-solid ${existing ? 'fa-pen' : 'fa-user-plus'}" style="color:var(--crimson);"></i> ${existing ? 'Edit Staff & Salary' : 'Add New Staff Member'}`;
+  document.getElementById('ownerStaffModalBody').innerHTML = `
+    <form onsubmit="submitStaffMemberForm(event, '${existing ? existing.id : ''}')" class="form-grid">
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Staff Full Name <span class="req">*</span></label>
+          <input type="text" id="stNameIn" class="form-input" value="${escapeHtml(existing?.full_name || '')}" placeholder="e.g. Hari Bahadur" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone Number</label>
+          <input type="tel" id="stPhoneIn" class="form-input" value="${escapeHtml(existing?.phone || '')}" placeholder="98XXXXXXXX" />
+        </div>
+      </div>
+
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Staff Role <span class="req">*</span></label>
+          <select id="stRoleSel" class="form-select" onchange="onStaffRoleSelectChange(this.value)">
+            <option value="cook" ${!isCustomRole && curRole === 'cook' ? 'selected' : ''}>Cook / Chef</option>
+            <option value="rider" ${!isCustomRole && curRole === 'rider' ? 'selected' : ''}>Rider / Delivery</option>
+            <option value="helper" ${!isCustomRole && curRole === 'helper' ? 'selected' : ''}>Kitchen Helper</option>
+            <option value="cashier" ${!isCustomRole && curRole === 'cashier' ? 'selected' : ''}>Cashier</option>
+            <option value="manager" ${!isCustomRole && curRole === 'manager' ? 'selected' : ''}>Manager</option>
+            <option value="cleaner" ${!isCustomRole && curRole === 'cleaner' ? 'selected' : ''}>Cleaner</option>
+            <option value="custom" ${isCustomRole ? 'selected' : ''}>Other / Custom Role</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Joined Date</label>
+          <input type="date" id="stJoinDateIn" class="form-input" value="${escapeHtml(existing?.joined_date || todayStr)}" />
+        </div>
+      </div>
+
+      <div id="stCustomRoleWrap" class="form-group ${isCustomRole ? '' : 'hidden'}">
+        <label class="form-label">Custom Role Name</label>
+        <input type="text" id="stCustomRoleIn" class="form-input" value="${isCustomRole ? escapeHtml(existing.role) : ''}" placeholder="e.g. Tandoor Master, Security" />
+      </div>
+
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Salary / Pay Type (Editable)</label>
+          <select id="stPayTypeSel" class="form-select">
+            <option value="monthly" ${(existing?.pay_type || 'monthly') === 'monthly' ? 'selected' : ''}>Monthly Salary</option>
+            <option value="daily" ${existing?.pay_type === 'daily' ? 'selected' : ''}>Daily Wage</option>
+            <option value="weekly" ${existing?.pay_type === 'weekly' ? 'selected' : ''}>Weekly Wage</option>
+            <option value="custom" ${existing?.pay_type === 'custom' ? 'selected' : ''}>Custom / Per Shift</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Salary / Rate Amount (Rs.)</label>
+          <input type="number" id="stBaseSalaryIn" class="form-input" value="${Number(existing?.base_salary || 0)}" min="0" placeholder="e.g. 18000" required />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Notes (Optional)</label>
+        <input type="text" id="stNoteIn" class="form-input" value="${escapeHtml(existing?.note || '')}" placeholder="Shift, address, ID note..." />
+      </div>
+
+      <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; font-weight:600; cursor:pointer;">
+        <input type="checkbox" id="stActiveIn" ${existing ? (existing.is_active !== false ? 'checked' : '') : 'checked'} />
+        Active Staff Member
+      </label>
+
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-ghost btn-block" onclick="closeModal('ownerStaffModal')">Cancel</button>
+        <button type="submit" id="stSaveBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> ${existing ? 'Update Staff' : 'Add Staff'}</button>
+      </div>
+    </form>
+  `;
+  openModal('ownerStaffModal');
+}
+
+async function submitStaffMemberForm(e, staffId = '') {
+  e.preventDefault();
+  if (!requirePrimaryOwnerUi('save staff details')) return;
+  const btn = document.getElementById('stSaveBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+
+  const selRole = document.getElementById('stRoleSel').value;
+  const customRole = (document.getElementById('stCustomRoleIn')?.value || '').trim();
+  const role = (selRole === 'custom' ? (customRole || 'staff') : selRole).slice(0, 40);
+  const payload = {
+    full_name: document.getElementById('stNameIn').value.trim(),
+    role,
+    phone: document.getElementById('stPhoneIn').value.trim(),
+    pay_type: document.getElementById('stPayTypeSel').value,
+    base_salary: Math.max(0, Math.round(Number(document.getElementById('stBaseSalaryIn').value || 0))),
+    joined_date: document.getElementById('stJoinDateIn').value || new Date().toISOString().slice(0, 10),
+    note: document.getElementById('stNoteIn').value.trim(),
+    is_active: Boolean(document.getElementById('stActiveIn')?.checked),
+    updated_at: new Date().toISOString()
+  };
+
+  try {
+    if (staffId) {
+      const { data, error } = await sb.from('staff_members').update(payload).eq('id', staffId).select('*').single();
+      if (error) throw error;
+      const idx = staffMembers.findIndex(x => x.id === staffId);
+      if (idx >= 0 && data) staffMembers[idx] = data;
+      logOwnerActivity('staff_edit', 'changed', `Staff: ${payload.full_name}`, `Updated ${payload.role} · ${payload.pay_type} ${formatRs(payload.base_salary)}`);
+      showToast(`Updated staff "${payload.full_name}".`, 'success');
+    } else {
+      const { data, error } = await sb.from('staff_members').insert({ ...payload, created_by: currentUser?.id || null }).select('*').single();
+      if (error) throw error;
+      if (data) staffMembers.unshift(data);
+      logOwnerActivity('staff_add', 'added', `Staff: ${payload.full_name}`, `Added ${payload.role} · ${payload.pay_type} ${formatRs(payload.base_salary)}`);
+      showToast(`Added ${payload.full_name} (${payload.role}) to Staff!`, 'success');
+    }
+    closeModal('ownerStaffModal');
+    renderOwnerPortal();
+  } catch (err) {
+    showToast(err.message || 'Could not save staff member.', 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-check"></i> ${staffId ? 'Update Staff' : 'Add Staff'}`; }
+  }
+}
+
+async function ownerDeleteStaffMember(staffId, name) {
+  if (!requirePrimaryOwnerUi('delete staff members')) return;
+  if (!confirm(`Delete staff member "${name}" and their payment history?`)) return;
+  const { error } = await sb.from('staff_members').delete().eq('id', staffId);
+  if (error) return showToast(error.message, 'error');
+  staffMembers = staffMembers.filter(x => x.id !== staffId);
+  staffPayments = staffPayments.filter(x => x.staff_id !== staffId);
+  logOwnerActivity('staff_delete', 'deleted', `Staff: ${name}`, 'Deleted staff member from roster');
+  renderOwnerPortal();
+  showToast(`Deleted "${name}" from Staff.`, 'info');
+}
+
+function openGiveStaffMoneyModal(staffId, paymentId = '') {
+  if (!requirePrimaryOwnerUi('give salary or money to staff')) return;
+  const st = staffMembers.find(x => x.id === staffId);
+  if (!st) return;
+  const existing = paymentId ? staffPayments.find(x => x.id === paymentId) : null;
+  ensureStaffModal();
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const stats = computeStaffMonthSummary(st);
+  const suggestedAmt = existing ? Number(existing.amount || 0) : (st.pay_type === 'monthly' && Number(st.base_salary || 0) > 0 ? Math.max(500, Number(st.base_salary) - stats.monthPaid) : Number(st.base_salary || 0));
+
+  document.getElementById('ownerStaffModalTitle').innerHTML = `<i class="fa-solid fa-hand-holding-dollar" style="color:var(--open);"></i> ${existing ? 'Edit Staff Payment' : 'Give Money / Salary'}`;
+  document.getElementById('ownerStaffModalBody').innerHTML = `
+    <form onsubmit="submitGiveStaffMoney(event, '${st.id}', '${existing ? existing.id : ''}')" class="form-grid">
+      <div class="note-box" style="font-size:0.78rem;">
+        <strong>${escapeHtml(st.full_name)}</strong> (${escapeHtml(getStaffRoleMeta(st.role).label)})<br/>
+        Base Rate: <strong>${formatRs(st.base_salary || 0)}</strong> (${escapeHtml(st.pay_type || 'monthly')}) · Given This Month: <strong style="color:var(--open-text);">${formatRs(stats.monthPaid)}</strong>
+      </div>
+
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Payment Type <span class="req">*</span></label>
+          <select id="spTypeSel" class="form-select">
+            <option value="salary" ${(existing?.payment_type || 'salary') === 'salary' ? 'selected' : ''}>Salary</option>
+            <option value="advance" ${existing?.payment_type === 'advance' ? 'selected' : ''}>Advance Money</option>
+            <option value="wage" ${existing?.payment_type === 'wage' ? 'selected' : ''}>Daily / Weekly Wage</option>
+            <option value="bonus" ${existing?.payment_type === 'bonus' ? 'selected' : ''}>Bonus / Tip</option>
+            <option value="other" ${existing?.payment_type === 'other' ? 'selected' : ''}>Allowance / Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Amount Given (Rs.) <span class="req">*</span></label>
+          <input type="number" id="spAmtIn" class="form-input" value="${suggestedAmt > 0 ? suggestedAmt : ''}" min="1" placeholder="e.g. 5000" required />
+        </div>
+      </div>
+
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Payment Mode</label>
+          <select id="spModeSel" class="form-select">
+            <option value="Cash" ${(existing?.payment_mode || 'Cash') === 'Cash' ? 'selected' : ''}>Cash</option>
+            <option value="eSewa" ${existing?.payment_mode === 'eSewa' ? 'selected' : ''}>eSewa</option>
+            <option value="Khalti" ${existing?.payment_mode === 'Khalti' ? 'selected' : ''}>Khalti</option>
+            <option value="Bank / Fonepay" ${existing?.payment_mode === 'Bank / Fonepay' ? 'selected' : ''}>Bank / Fonepay</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Date</label>
+          <input type="date" id="spDateIn" class="form-input" value="${escapeHtml(existing?.paid_date || todayStr)}" required />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Note (Optional)</label>
+        <input type="text" id="spNoteIn" class="form-input" value="${escapeHtml(existing?.note || '')}" placeholder="e.g. Monthly salary, Advance for home..." />
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-ghost btn-block" onclick="closeModal('ownerStaffModal')">Cancel</button>
+        <button type="submit" id="spSaveBtn" class="btn btn-success btn-block"><i class="fa-solid fa-check"></i> ${existing ? 'Update Payment' : 'Confirm Give Money'}</button>
+      </div>
+    </form>
+  `;
+  openModal('ownerStaffModal');
+}
+
+async function submitGiveStaffMoney(e, staffId, paymentId = '') {
+  e.preventDefault();
+  if (!requirePrimaryOwnerUi('record staff payments')) return;
+  const st = staffMembers.find(x => x.id === staffId);
+  const btn = document.getElementById('spSaveBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+
+  const payload = {
+    staff_id: staffId,
+    payment_type: document.getElementById('spTypeSel').value,
+    amount: Math.max(1, Math.round(Number(document.getElementById('spAmtIn').value || 0))),
+    payment_mode: document.getElementById('spModeSel').value,
+    paid_date: document.getElementById('spDateIn').value || new Date().toISOString().slice(0, 10),
+    note: document.getElementById('spNoteIn').value.trim(),
+    updated_at: new Date().toISOString()
+  };
+
+  try {
+    if (paymentId) {
+      const { data, error } = await sb.from('staff_payments').update(payload).eq('id', paymentId).select('*').single();
+      if (error) throw error;
+      const idx = staffPayments.findIndex(x => x.id === paymentId);
+      if (idx >= 0 && data) staffPayments[idx] = data;
+      logOwnerActivity('staff_payment_edit', 'changed', `Staff Pay: ${st?.full_name || 'Staff'}`, `Updated ${payload.payment_type}: ${formatRs(payload.amount)} (${payload.payment_mode})`);
+      showToast(`Updated payment for ${st?.full_name || 'staff'}.`, 'success');
+    } else {
+      const { data, error } = await sb.from('staff_payments').insert({ ...payload, paid_by: currentUser?.id || null }).select('*').single();
+      if (error) throw error;
+      if (data) staffPayments.unshift(data);
+      logOwnerActivity('staff_paid', 'paid', `Staff: ${st?.full_name || 'Staff'}`, `Gave ${formatRs(payload.amount)} (${payload.payment_type} · ${payload.payment_mode})${payload.note ? ` — ${payload.note}` : ''}`);
+      showToast(`Recorded ${formatRs(payload.amount)} ${payload.payment_type} to ${st?.full_name || 'staff'}!`, 'success');
+    }
+    closeModal('ownerStaffModal');
+    renderOwnerPortal();
+  } catch (err) {
+    showToast(err.message || 'Could not save staff payment.', 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-check"></i> ${paymentId ? 'Update Payment' : 'Confirm Give Money'}`; }
+  }
+}
+
+async function ownerDeleteStaffPayment(paymentId, staffName) {
+  if (!requirePrimaryOwnerUi('delete staff payment entries')) return;
+  if (!confirm(`Delete this payment record for "${staffName}"?`)) return;
+  const { error } = await sb.from('staff_payments').delete().eq('id', paymentId);
+  if (error) return showToast(error.message, 'error');
+  staffPayments = staffPayments.filter(x => x.id !== paymentId);
+  logOwnerActivity('staff_payment_delete', 'deleted', `Staff Pay: ${staffName}`, 'Deleted staff payment entry');
+  renderOwnerPortal();
+  showToast('Payment entry deleted.', 'info');
+}
+
+/* ==========================================================================
+   CR GOOD VENDOR — Separate Standalone Credit Ledger (Primary Owner ONLY)
+   ========================================================================== */
+function isCrGoodOverdue(entry) {
+  if (!entry || entry.status === 'paid' || !entry.due_date) return false;
+  const dueMs = new Date(`${entry.due_date}T23:59:59`).getTime();
+  return Number.isFinite(dueMs) && dueMs < Date.now();
+}
+
+function computeTotalCrGoodDue() {
+  return crGoodVendors.reduce((sum, e) => {
+    if (e.status === 'paid') return sum;
+    return sum + Math.max(0, Number(e.amount || 0) - Number(e.paid_amount || 0));
+  }, 0);
+}
+
+function onOwnerCrGoodSearchInput(val) {
+  ownerCrGoodSearch = String(val || '');
+  renderOwnerTabBody();
+  const inp = document.getElementById('ownerCrGoodSearchInput');
+  if (inp) {
+    inp.focus();
+    const len = inp.value.length;
+    try { inp.setSelectionRange(len, len); } catch (_) {}
+  }
+}
+
+function ensureCrGoodModal() {
+  let m = document.getElementById('ownerCrGoodModal');
+  if (m) return m;
+  m = document.createElement('div');
+  m.id = 'ownerCrGoodModal';
+  m.className = 'modal-backdrop';
+  m.style.zIndex = '121';
+  m.setAttribute('onclick', "if(event.target===this) closeModal('ownerCrGoodModal')");
+  m.innerHTML = `
+    <div class="modal-sheet" style="max-width:460px;">
+      <div class="sheet-handle"></div>
+      <div class="modal-head">
+        <h3 id="ownerCrGoodModalTitle" class="modal-title"><i class="fa-solid fa-receipt" style="color:var(--crimson);"></i> CR Good Vendor</h3>
+        <button type="button" class="close-btn" onclick="closeModal('ownerCrGoodModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="ownerCrGoodModalBody"></div>
+    </div>
+  `;
+  document.body.appendChild(m);
+  return m;
+}
+
+async function ownerAddCrGoodEntry(e) {
+  e.preventDefault();
+  if (!requirePrimaryOwnerUi('add CR Good Vendor entries')) return;
+  const btn = document.getElementById('crgAddBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+
+  const payload = {
+    vendor_name: document.getElementById('crgNameIn').value.trim(),
+    item_details: document.getElementById('crgItemIn').value.trim(),
+    amount: Math.max(1, Math.round(Number(document.getElementById('crgAmtIn').value || 0))),
+    paid_amount: 0,
+    status: 'unpaid',
+    payment_mode: 'Credit',
+    phone: (document.getElementById('crgPhoneIn')?.value || '').trim(),
+    taken_date: document.getElementById('crgTakenDateIn')?.value || new Date().toISOString().slice(0, 10),
+    due_date: (document.getElementById('crgDueDateIn')?.value || '').trim() || null,
+    note: (document.getElementById('crgNoteIn')?.value || '').trim(),
+    created_by: currentUser?.id || null
+  };
+
+  try {
+    const { data, error } = await sb.from('cr_good_vendors').insert(payload).select('*').single();
+    if (error) throw error;
+    if (data) crGoodVendors.unshift(data);
+    logOwnerActivity('cr_good_add', 'added', `CR Good Vendor: ${payload.vendor_name}`, `Added ${formatRs(payload.amount)} — ${payload.item_details}`);
+    renderOwnerPortal();
+    showToast(`Saved CR Good Vendor entry for "${payload.vendor_name}"!`, 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not save entry.', 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check"></i> Save CR Good Entry'; }
+  }
+}
+
+async function ownerMarkCrGoodPaid(entryId) {
+  if (!requirePrimaryOwnerUi('mark CR Good Vendor entries paid')) return;
+  const e = crGoodVendors.find(x => x.id === entryId);
+  if (!e) return;
+  const rem = Math.max(0, Number(e.amount || 0) - Number(e.paid_amount || 0));
+  if (!confirm(`Mark "${e.vendor_name}" (${formatRs(rem)} remaining) as PAID?`)) return;
+
+  const nowIso = new Date().toISOString();
+  const { data, error } = await sb
+    .from('cr_good_vendors')
+    .update({ paid_amount: e.amount, status: 'paid', paid_at: nowIso, updated_at: nowIso })
+    .eq('id', entryId)
+    .select('*')
+    .single();
+  if (error) return showToast(error.message, 'error');
+  const idx = crGoodVendors.findIndex(x => x.id === entryId);
+  if (idx >= 0 && data) crGoodVendors[idx] = data;
+  logOwnerActivity('cr_good_paid', 'paid', `CR Good Vendor: ${e.vendor_name}`, `Marked PAID: ${formatRs(e.amount)} (${e.item_details})`);
+  renderOwnerPortal();
+  showToast(`Marked "${e.vendor_name}" PAID!`, 'success');
+}
+
+function openCrGoodPartialPayModal(entryId) {
+  if (!requirePrimaryOwnerUi('record partial payment')) return;
+  const e = crGoodVendors.find(x => x.id === entryId);
+  if (!e) return;
+  const paidAmt = Math.min(Number(e.amount || 0), Number(e.paid_amount || 0));
+  const rem = Math.max(0, Number(e.amount || 0) - paidAmt);
+  ensureCrGoodModal();
+  document.getElementById('ownerCrGoodModalTitle').innerHTML = `<i class="fa-solid fa-money-bill-wave" style="color:var(--open);"></i> Pay CR Good Vendor`;
+  document.getElementById('ownerCrGoodModalBody').innerHTML = `
+    <form onsubmit="submitCrGoodPartialPay(event, '${e.id}')" class="form-grid">
+      <div class="note-box" style="font-size:0.78rem;">
+        <strong>${escapeHtml(e.vendor_name)}</strong> · ${escapeHtml(e.item_details)}<br/>
+        Total: ${formatRs(e.amount)} · Paid: ${formatRs(paidAmt)} · <strong>Remaining: ${formatRs(rem)}</strong>
+      </div>
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Amount Paid Now (Rs.) <span class="req">*</span></label>
+          <input type="number" id="crgPayNowIn" class="form-input" value="${rem}" min="1" max="${rem}" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Payment Mode</label>
+          <select id="crgPayModeSel" class="form-select">
+            <option value="Cash">Cash</option>
+            <option value="eSewa">eSewa</option>
+            <option value="Khalti">Khalti</option>
+            <option value="Bank / Fonepay">Bank / Fonepay</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Note (Optional)</label>
+        <input type="text" id="crgPayNoteIn" class="form-input" placeholder="Optional payment note" />
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-ghost btn-block" onclick="closeModal('ownerCrGoodModal')">Cancel</button>
+        <button type="submit" id="crgPayBtn" class="btn btn-success btn-block"><i class="fa-solid fa-check"></i> Confirm Payment</button>
+      </div>
+    </form>
+  `;
+  openModal('ownerCrGoodModal');
+}
+
+async function submitCrGoodPartialPay(ev, entryId) {
+  ev.preventDefault();
+  const e = crGoodVendors.find(x => x.id === entryId);
+  if (!e) return;
+  const btn = document.getElementById('crgPayBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+
+  const delta = Math.max(1, Math.round(Number(document.getElementById('crgPayNowIn').value || 0)));
+  const mode = document.getElementById('crgPayModeSel').value;
+  const extraNote = document.getElementById('crgPayNoteIn').value.trim();
+  const nextPaid = Math.min(Number(e.amount || 0), Number(e.paid_amount || 0) + delta);
+  const isFull = nextPaid >= Number(e.amount || 0);
+  const notePart = extraNote ? `Paid Rs.${delta} (${mode}): ${extraNote}` : `Paid Rs.${delta} (${mode})`;
+  const mergedNote = [e.note, notePart].filter(Boolean).join(' | ').slice(0, 400);
+  const nowIso = new Date().toISOString();
+
+  try {
+    const { data, error } = await sb
+      .from('cr_good_vendors')
+      .update({
+        paid_amount: nextPaid,
+        status: isFull ? 'paid' : 'partial',
+        payment_mode: mode,
+        paid_at: isFull ? nowIso : e.paid_at,
+        note: mergedNote,
+        updated_at: nowIso
+      })
+      .eq('id', entryId)
+      .select('*')
+      .single();
+    if (error) throw error;
+    const idx = crGoodVendors.findIndex(x => x.id === entryId);
+    if (idx >= 0 && data) crGoodVendors[idx] = data;
+    logOwnerActivity('cr_good_paid', 'paid', `CR Good Vendor: ${e.vendor_name}`, `Paid ${formatRs(delta)} (${mode})${isFull ? ' — Fully Paid' : ''}`);
+    closeModal('ownerCrGoodModal');
+    renderOwnerPortal();
+    showToast(isFull ? `Fully paid "${e.vendor_name}"!` : `Recorded ${formatRs(delta)} payment.`, 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not record payment.', 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check"></i> Confirm Payment'; }
+  }
+}
+
+function openEditCrGoodModal(entryId) {
+  if (!requirePrimaryOwnerUi('edit CR Good Vendor entries')) return;
+  const e = crGoodVendors.find(x => x.id === entryId);
+  if (!e) return;
+  ensureCrGoodModal();
+  document.getElementById('ownerCrGoodModalTitle').innerHTML = `<i class="fa-solid fa-pen" style="color:var(--crimson);"></i> Edit CR Good Entry`;
+  document.getElementById('ownerCrGoodModalBody').innerHTML = `
+    <form onsubmit="submitEditCrGood(event, '${e.id}')" class="form-grid">
+      <div class="form-group">
+        <label class="form-label">Name / From Whom <span class="req">*</span></label>
+        <input type="text" id="ecrgName" class="form-input" value="${escapeHtml(e.vendor_name || '')}" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Goods / What Taken <span class="req">*</span></label>
+        <input type="text" id="ecrgItem" class="form-input" value="${escapeHtml(e.item_details || '')}" required />
+      </div>
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Total Amount (Rs.) <span class="req">*</span></label>
+          <input type="number" id="ecrgAmt" class="form-input" value="${Number(e.amount || 0)}" min="1" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Amount Paid (Rs.)</label>
+          <input type="number" id="ecrgPaid" class="form-input" value="${Number(e.paid_amount || 0)}" min="0" required />
+        </div>
+      </div>
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Taken Date</label>
+          <input type="date" id="ecrgTaken" class="form-input" value="${escapeHtml(e.taken_date || '')}" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Due Date (Optional)</label>
+          <input type="date" id="ecrgDue" class="form-input" value="${escapeHtml(e.due_date || '')}" />
+        </div>
+      </div>
+      <div class="form-grid two-col">
+        <div class="form-group">
+          <label class="form-label">Phone</label>
+          <input type="tel" id="ecrgPhone" class="form-input" value="${escapeHtml(e.phone || '')}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Note</label>
+          <input type="text" id="ecrgNote" class="form-input" value="${escapeHtml(e.note || '')}" />
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-ghost btn-block" onclick="closeModal('ownerCrGoodModal')">Cancel</button>
+        <button type="submit" id="ecrgSaveBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save Changes</button>
+      </div>
+    </form>
+  `;
+  openModal('ownerCrGoodModal');
+}
+
+async function submitEditCrGood(ev, entryId) {
+  ev.preventDefault();
+  const btn = document.getElementById('ecrgSaveBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Saving...'; }
+
+  const amount = Math.max(1, Math.round(Number(document.getElementById('ecrgAmt').value || 0)));
+  const paid_amount = Math.min(amount, Math.max(0, Math.round(Number(document.getElementById('ecrgPaid').value || 0))));
+  const status = paid_amount >= amount ? 'paid' : (paid_amount > 0 ? 'partial' : 'unpaid');
+  const nowIso = new Date().toISOString();
+  const payload = {
+    vendor_name: document.getElementById('ecrgName').value.trim(),
+    item_details: document.getElementById('ecrgItem').value.trim(),
+    amount,
+    paid_amount,
+    status,
+    taken_date: document.getElementById('ecrgTaken').value,
+    due_date: document.getElementById('ecrgDue').value || null,
+    phone: document.getElementById('ecrgPhone').value.trim(),
+    note: document.getElementById('ecrgNote').value.trim(),
+    paid_at: status === 'paid' ? nowIso : null,
+    updated_at: nowIso
+  };
+
+  try {
+    const { data, error } = await sb.from('cr_good_vendors').update(payload).eq('id', entryId).select('*').single();
+    if (error) throw error;
+    const idx = crGoodVendors.findIndex(x => x.id === entryId);
+    if (idx >= 0 && data) crGoodVendors[idx] = data;
+    logOwnerActivity('cr_good_edit', 'changed', `CR Good Vendor: ${payload.vendor_name}`, `Updated ${payload.item_details} (${formatRs(amount)}, Paid ${formatRs(paid_amount)})`);
+    closeModal('ownerCrGoodModal');
+    renderOwnerPortal();
+    showToast('CR Good Vendor entry updated!', 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not update entry.', 'error');
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check"></i> Save Changes'; }
+  }
+}
+
+async function ownerDeleteCrGoodEntry(entryId) {
+  if (!requirePrimaryOwnerUi('delete CR Good Vendor entries')) return;
+  const e = crGoodVendors.find(x => x.id === entryId);
+  if (!confirm(`Delete CR Good Vendor entry "${e?.vendor_name || ''}" (${formatRs(e?.amount || 0)})?`)) return;
+  const { error } = await sb.from('cr_good_vendors').delete().eq('id', entryId);
+  if (error) return showToast(error.message, 'error');
+  crGoodVendors = crGoodVendors.filter(x => x.id !== entryId);
+  logOwnerActivity('cr_good_delete', 'deleted', `CR Good Vendor: ${e?.vendor_name || ''}`, `Deleted ${e?.item_details || ''}`);
+  renderOwnerPortal();
+  showToast('CR Good Vendor entry deleted.', 'info');
 }
 
 document.addEventListener('DOMContentLoaded', async () => {

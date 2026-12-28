@@ -1362,7 +1362,7 @@ Deno.serve(async (req: Request) => {
       }
       if (body.customer_ui_mode !== undefined) {
         const mv = String(body.customer_ui_mode);
-        if (!["v1", "v2"].includes(mv)) {
+        if (!["v1", "v2", "v3"].includes(mv)) {
           return json({ error: "Invalid customer_ui_mode value" }, 400);
         }
         patch.customer_ui_mode = mv;

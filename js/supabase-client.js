@@ -515,29 +515,125 @@ function formatOrderTitleCode(order, allOrders = null) {
 }
 
 /* ==========================================================================
-   NEPAL TIME ENGINE (UTC+5:45 • Open 9:00 PM – 4:00 AM NPT)
+   DYNAMIC STORE HOURS, WHATSAPP & CONTACT HELPERS (Owner-Editable in DB)
    ========================================================================== */
-function getNepalTimeParts(hoursOverride = 'auto') {
+function parseStoreTimeMinutes(hhmm, fallbackMin) {
+  const s = String(hhmm || '').trim();
+  const m = s.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (!m) return fallbackMin;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function formatStoreTime12h(hhmm, compact = false) {
+  const totalMin = parseStoreTimeMinutes(hhmm, 21 * 60);
+  const h24 = Math.floor(totalMin / 60) % 24;
+  const min = totalMin % 60;
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  if (compact && min === 0) return `${h12} ${ampm}`;
+  return `${h12}:${String(min).padStart(2, '0')} ${ampm}`;
+}
+
+function getStoreScheduleLabels(settings = null) {
+  const cfg = settings || (typeof storeSettings !== 'undefined' ? storeSettings : {}) || {};
+  const openTime = String(cfg.auto_open_time || '21:00').trim() || '21:00';
+  const closeTime = String(cfg.auto_close_time || '04:00').trim() || '04:00';
+  const openMin = parseStoreTimeMinutes(openTime, 21 * 60);
+  const closeMin = parseStoreTimeMinutes(closeTime, 4 * 60);
+  const is24h = openMin === closeMin;
+  const openLabel = formatStoreTime12h(openTime, false);
+  const closeLabel = formatStoreTime12h(closeTime, false);
+  const openShort = formatStoreTime12h(openTime, true);
+  const closeShort = formatStoreTime12h(closeTime, true);
+  return {
+    openTime,
+    closeTime,
+    openMin,
+    closeMin,
+    is24h,
+    openLabel,
+    closeLabel,
+    openShort,
+    closeShort,
+    rangeFull: is24h ? 'Open 24 Hours (NPT)' : `${openLabel} – ${closeLabel} NPT`,
+    rangeNoTz: is24h ? 'Open 24 Hours' : `${openLabel} – ${closeLabel}`,
+    rangeShort: is24h ? 'Open 24 Hours' : `${openShort} – ${closeShort}`
+  };
+}
+
+function buildWhatsappHref(phone) {
+  const digits = String(phone || '9804364438').replace(/\D/g, '');
+  if (!digits) return 'https://wa.me/9779804364438';
+  if (digits.length === 10 && digits.startsWith('9')) return `https://wa.me/977${digits}`;
+  return `https://wa.me/${digits}`;
+}
+
+function getStoreContactConfig(settings = null) {
+  const cfg = settings || (typeof storeSettings !== 'undefined' ? storeSettings : {}) || {};
+  const primaryPhone = String(cfg.business_phone || '9822551213').trim() || '9822551213';
+  const secondaryPhone = String(cfg.secondary_phone ?? '9849073408').trim();
+  const whatsappNumber = String(cfg.whatsapp_number || '9804364438').trim() || '9804364438';
+  const primaryLabel = String(cfg.contact_label_primary || 'Kitchen Desk').trim() || 'Kitchen Desk';
+  const secondaryLabel = String(cfg.contact_label_secondary || 'Delivery Support').trim() || 'Delivery Support';
+  const address = String(cfg.business_address || 'Biratnagar, Morang, Nepal').trim() || 'Biratnagar, Morang, Nepal';
+  const telLine = [primaryPhone, secondaryPhone].filter(Boolean).join(' / ');
+  return {
+    primaryPhone,
+    secondaryPhone,
+    whatsappNumber,
+    whatsappHref: buildWhatsappHref(whatsappNumber),
+    primaryLabel,
+    secondaryLabel,
+    address,
+    telLine
+  };
+}
+
+/* ==========================================================================
+   NEPAL TIME ENGINE (UTC+5:45 • Dynamic Owner-Configurable Auto Schedule)
+   ========================================================================== */
+function getNepalTimeParts(hoursOverride = 'auto', settings = null) {
+  const sched = getStoreScheduleLabels(settings);
   const nptMs = Date.now() + (5 * 60 + 45) * 60 * 1000;
   const d = new Date(nptMs);
   const hours24 = d.getUTCHours();
   const minutes = d.getUTCMinutes();
   const seconds = d.getUTCSeconds();
   const pad = n => String(n).padStart(2, '0');
-  const isScheduleOpen = (hours24 >= 21 || hours24 < 4);
 
   const nowSec = hours24 * 3600 + minutes * 60 + seconds;
+  const openSec = sched.openMin * 60;
+  const closeSec = sched.closeMin * 60;
+  const daySec = 24 * 3600;
+
+  let isScheduleOpen = false;
   let diffSec = 0;
-  if (isScheduleOpen) {
-    const closeSec = 4 * 3600;
-    diffSec = hours24 >= 21 ? (24 * 3600 - nowSec) + closeSec : (closeSec - nowSec);
+
+  if (sched.is24h) {
+    isScheduleOpen = true;
+    diffSec = 0;
+  } else if (openSec < closeSec) {
+    // Same-day schedule (e.g. 10:00 – 22:00)
+    isScheduleOpen = nowSec >= openSec && nowSec < closeSec;
+    if (isScheduleOpen) {
+      diffSec = closeSec - nowSec;
+    } else {
+      diffSec = nowSec < openSec ? (openSec - nowSec) : (daySec - nowSec + openSec);
+    }
   } else {
-    diffSec = (21 * 3600) - nowSec;
+    // Overnight schedule (e.g. 21:00 – 04:00)
+    isScheduleOpen = nowSec >= openSec || nowSec < closeSec;
+    if (isScheduleOpen) {
+      diffSec = nowSec >= openSec ? (daySec - nowSec + closeSec) : (closeSec - nowSec);
+    } else {
+      diffSec = openSec - nowSec;
+    }
   }
+
   const ch = Math.floor(diffSec / 3600);
   const cm = Math.floor((diffSec % 3600) / 60);
   const cs = diffSec % 60;
-  const countdownStr = `${ch}h ${pad(cm)}m ${pad(cs)}s`;
+  const countdownStr = sched.is24h ? '24 Hours' : `${ch}h ${pad(cm)}m ${pad(cs)}s`;
 
   let effectiveOpen = isScheduleOpen;
   let overrideNote = '';
@@ -549,7 +645,16 @@ function getNepalTimeParts(hoursOverride = 'auto') {
     overrideNote = ' (Paused)';
   }
 
-  return { hours24, minutes, seconds, isScheduleOpen, effectiveOpen, overrideNote, countdownStr };
+  return {
+    hours24,
+    minutes,
+    seconds,
+    isScheduleOpen,
+    effectiveOpen,
+    overrideNote,
+    countdownStr,
+    ...sched
+  };
 }
 
 /* ==========================================================================

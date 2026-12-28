@@ -166,7 +166,7 @@ function applyFreshStoreSettings(fresh) {
   const prevHours = storeSettings?.hours_override || 'auto';
   const prevWinter = Boolean(storeSettings?.christmas_theme_enabled);
   const prevUpdated = storeSettings?.updated_at || '';
-  const nextMode = fresh.customer_ui_mode === 'v2' ? 'v2' : 'v1';
+  const nextMode = ['v1', 'v2', 'v3'].includes(fresh.customer_ui_mode) ? fresh.customer_ui_mode : 'v1';
   const nextHours = fresh.hours_override || 'auto';
   const nextWinter = fresh.christmas_theme_enabled !== undefined
     ? Boolean(fresh.christmas_theme_enabled)
@@ -184,6 +184,7 @@ function applyFreshStoreSettings(fresh) {
 
   applyCustomerUiMode();
   applyChristmasWinterTheme(nextWinter);
+  applyDynamicStoreContactAndHours(storeSettings);
   updateClockUI();
   updateHeaderMenuUI();
   if (changed) {
@@ -308,13 +309,51 @@ function setupRealtime() {
   }, 8000);
 }
 
+function applyDynamicStoreContactAndHours(cfg = storeSettings) {
+  const sched = getStoreScheduleLabels(cfg);
+  const contact = getStoreContactConfig(cfg);
+
+  document.querySelectorAll('[data-kp-hours-full]').forEach(el => { el.textContent = sched.rangeFull; });
+  document.querySelectorAll('[data-kp-hours-notz]').forEach(el => { el.textContent = sched.rangeNoTz; });
+  document.querySelectorAll('[data-kp-hours-short]').forEach(el => { el.textContent = sched.rangeShort; });
+  document.querySelectorAll('[data-kp-brand-sub]').forEach(el => { el.textContent = `Biratnagar • ${sched.rangeFull}`; });
+  document.querySelectorAll('[data-kp-cart-closed-hours]').forEach(el => { el.textContent = `Open ${sched.rangeFull}.`; });
+  document.querySelectorAll('[data-kp-biz-addr]').forEach(el => { el.textContent = contact.address; });
+
+  const supSub = document.getElementById('kpSupportHoursSub');
+  if (supSub) {
+    supSub.textContent = sched.is24h
+      ? 'Need help with an order, payment, or delivery in Biratnagar? Reach our team anytime — we are open 24 hours.'
+      : `Need help with an order, payment, or delivery in Biratnagar? Reach our team directly between ${sched.openLabel} and ${sched.closeLabel} Nepal Time.`;
+  }
+
+  document.querySelectorAll('[data-kp-wa-link]').forEach(el => { el.setAttribute('href', contact.whatsappHref); });
+  document.querySelectorAll('[data-kp-wa-text]').forEach(el => { el.textContent = contact.whatsappNumber; });
+
+  document.querySelectorAll('[data-kp-phone-primary-link]').forEach(el => { el.setAttribute('href', `tel:${contact.primaryPhone}`); });
+  document.querySelectorAll('[data-kp-phone-primary-text]').forEach(el => { el.textContent = contact.primaryPhone; });
+  document.querySelectorAll('[data-kp-phone-primary-label]').forEach(el => { el.textContent = contact.primaryLabel; });
+
+  document.querySelectorAll('[data-kp-phone-secondary-link]').forEach(el => {
+    if (contact.secondaryPhone) {
+      el.classList.remove('hidden');
+      el.setAttribute('href', `tel:${contact.secondaryPhone}`);
+    } else {
+      el.classList.add('hidden');
+    }
+  });
+  document.querySelectorAll('[data-kp-phone-secondary-text]').forEach(el => { el.textContent = contact.secondaryPhone; });
+  document.querySelectorAll('[data-kp-phone-secondary-label]').forEach(el => { el.textContent = contact.secondaryLabel; });
+}
+
 function isStoreCurrentlyOpen() {
-  return getNepalTimeParts(storeSettings.hours_override || 'auto').effectiveOpen;
+  return getNepalTimeParts(storeSettings.hours_override || 'auto', storeSettings).effectiveOpen;
 }
 
 function updateClockUI() {
   const modeOverride = storeSettings.hours_override || 'auto';
-  const npt = getNepalTimeParts(modeOverride);
+  const npt = getNepalTimeParts(modeOverride, storeSettings);
+  applyDynamicStoreContactAndHours(storeSettings);
   const badge = document.getElementById('heroStatusBadge');
   const dot = document.getElementById('heroStatusDot');
   const text = document.getElementById('heroStatusText');
@@ -347,6 +386,14 @@ function updateClockUI() {
   }
 
   if (npt.effectiveOpen) {
+    const v3Pill = document.getElementById('v3StatusDotPill');
+    const v3Dot = document.getElementById('v3StatusDot');
+    const v3Txt = document.getElementById('v3StatusText');
+    const v3Closed = document.getElementById('v3ClosedBanner');
+    if (v3Pill) { v3Pill.classList.add('is-open'); v3Pill.classList.remove('is-closed'); }
+    if (v3Dot) v3Dot.className = 'status-dot open';
+    if (v3Txt) v3Txt.textContent = modeOverride === 'open' && !npt.isScheduleOpen ? 'Open' : 'Open';
+    if (v3Closed) v3Closed.classList.add('hidden');
     if (badge) badge.classList.add('is-open');
     if (dot) dot.className = 'status-dot open';
     if (v2Dot) v2Dot.className = 'status-dot open';
@@ -356,8 +403,12 @@ function updateClockUI() {
       hmPill.className = 'hm-about-pill is-open';
       hmPill.textContent = modeOverride === 'open' && !npt.isScheduleOpen ? 'Open Now (Extended)' : 'Open Now';
     }
-    if (text) text.textContent = `OPEN NOW${npt.overrideNote} • Until 4:00 AM NPT`;
-    if (countdown) countdown.textContent = npt.isScheduleOpen ? `Closes in ${npt.countdownStr}` : 'Open by store override';
+    if (text) text.textContent = npt.is24h
+      ? `OPEN NOW${npt.overrideNote} • 24 Hours NPT`
+      : `OPEN NOW${npt.overrideNote} • Until ${npt.closeLabel} NPT`;
+    if (countdown) countdown.textContent = npt.isScheduleOpen
+      ? (npt.is24h ? 'Open 24 Hours' : `Closes in ${npt.countdownStr}`)
+      : 'Open by store override';
     if (closedNotice) closedNotice.classList.add('hidden');
     if (menuClosedBanner) menuClosedBanner.classList.add('hidden');
     if (v2ClosedBanner) v2ClosedBanner.classList.add('hidden');
@@ -373,29 +424,41 @@ function updateClockUI() {
     if (dot) dot.className = 'status-dot';
     if (v2Dot) v2Dot.className = 'status-dot';
     if (v2StatusChip) v2StatusChip.classList.remove('is-open');
-    if (v2StatusLbl) v2StatusLbl.textContent = modeOverride === 'closed' ? 'Closed' : 'Closed · 9 PM';
+    if (v2StatusLbl) v2StatusLbl.textContent = modeOverride === 'closed' ? 'Closed' : `Closed · ${npt.openShort}`;
     if (hmPill) {
       hmPill.className = 'hm-about-pill is-closed';
-      hmPill.textContent = modeOverride === 'closed' ? 'Temporarily Closed' : 'Closed • Opens 9 PM';
+      hmPill.textContent = modeOverride === 'closed' ? 'Temporarily Closed' : `Closed • Opens ${npt.openShort}`;
     }
-    if (text) text.textContent = modeOverride === 'closed' ? 'CLOSED (Paused) • Ordering Disabled' : `CLOSED • Opens 9:00 PM NPT`;
+    if (text) text.textContent = modeOverride === 'closed' ? 'CLOSED (Paused) • Ordering Disabled' : `CLOSED • Opens ${npt.openLabel} NPT`;
     if (countdown) countdown.textContent = modeOverride === 'closed' ? 'Temporarily paused by store' : `Opens in ${npt.countdownStr}`;
     if (closedNotice) closedNotice.classList.remove('hidden');
     if (menuClosedBanner) menuClosedBanner.classList.remove('hidden');
     if (v2ClosedBanner) v2ClosedBanner.classList.remove('hidden');
     const closedSubText = modeOverride === 'closed'
       ? 'Ordering is temporarily paused by management. Please check back shortly.'
-      : `Ordering is disabled while closed. Opens in ${npt.countdownStr} (9:00 PM – 4:00 AM NPT).`;
+      : `Ordering is disabled while closed. Opens in ${npt.countdownStr} (${npt.rangeFull}).`;
     if (menuClosedBannerSub) menuClosedBannerSub.textContent = closedSubText;
     if (v2ClosedBannerTitle) {
       v2ClosedBannerTitle.textContent = modeOverride === 'closed' ? 'Store Temporarily Closed' : 'Store is Currently Closed';
     }
     if (v2ClosedBannerSub) v2ClosedBannerSub.textContent = closedSubText;
+    const v3Pill = document.getElementById('v3StatusDotPill');
+    const v3Dot = document.getElementById('v3StatusDot');
+    const v3Txt = document.getElementById('v3StatusText');
+    const v3Closed = document.getElementById('v3ClosedBanner');
+    const v3ClosedTitle = document.getElementById('v3ClosedBannerTitle');
+    const v3ClosedSub = document.getElementById('v3ClosedBannerSub');
+    if (v3Pill) { v3Pill.classList.remove('is-open'); v3Pill.classList.add('is-closed'); }
+    if (v3Dot) v3Dot.className = 'status-dot';
+    if (v3Txt) v3Txt.textContent = modeOverride === 'closed' ? 'Closed' : `Opens ${npt.openShort}`;
+    if (v3Closed) v3Closed.classList.remove('hidden');
+    if (v3ClosedTitle) v3ClosedTitle.textContent = modeOverride === 'closed' ? 'Store Temporarily Closed' : 'Store is Currently Closed';
+    if (v3ClosedSub) v3ClosedSub.textContent = closedSubText;
     if (coSubmitBtn && !coSubmitBtn.dataset.submitting) {
       coSubmitBtn.disabled = true;
       coSubmitBtn.innerHTML = modeOverride === 'closed'
         ? '<i class="fa-solid fa-lock"></i> Store Temporarily Closed'
-        : '<i class="fa-solid fa-lock"></i> Store Closed — Opens 9:00 PM NPT';
+        : `<i class="fa-solid fa-lock"></i> Store Closed — Opens ${npt.openLabel} NPT`;
     }
   }
 
@@ -487,7 +550,33 @@ function updateAuthUI() {
         if (hBtn) hBtn.classList.remove('has-avatar');
       }
     }
+    const v3Img = document.getElementById('v3UserAvatar');
+    const v3Ic = document.getElementById('v3UserIcon');
+    const v3Btn = document.getElementById('v3ProfileBtn');
+    const v3Tick = document.getElementById('v3VerifiedTick');
+    if (v3Btn) v3Btn.classList.add('is-logged-in');
+    if (v3Tick) v3Tick.classList.remove('hidden');
+    if (v3Img && v3Ic) {
+      if (avatarUrl) {
+        v3Img.src = avatarUrl;
+        v3Img.classList.remove('hidden');
+        v3Ic.classList.add('hidden');
+        if (v3Btn) v3Btn.classList.add('has-avatar');
+      } else {
+        v3Img.classList.add('hidden');
+        v3Ic.classList.remove('hidden');
+        if (v3Btn) v3Btn.classList.remove('has-avatar');
+      }
+    }
   } else {
+    const v3Img = document.getElementById('v3UserAvatar');
+    const v3Ic = document.getElementById('v3UserIcon');
+    const v3Btn = document.getElementById('v3ProfileBtn');
+    const v3Tick = document.getElementById('v3VerifiedTick');
+    if (v3Img) v3Img.classList.add('hidden');
+    if (v3Ic) v3Ic.classList.remove('hidden');
+    if (v3Btn) v3Btn.classList.remove('is-logged-in', 'has-avatar');
+    if (v3Tick) v3Tick.classList.add('hidden');
     if (v2Hello) v2Hello.textContent = 'Hello, Guest!';
     if (hBtn) {
       hBtn.classList.remove('is-logged-in', 'has-avatar');
@@ -968,6 +1057,7 @@ function renderMenu() {
 
   if (items.length === 0) {
     grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><i class="fa-solid fa-utensils"></i>${activeDiet === 'offers' ? 'No discounted offer items in this category right now.' : 'No menu items found.'}</div>`;
+    renderV3Home();
     return;
   }
 
@@ -1000,7 +1090,7 @@ function renderMenu() {
             ${!item.available
               ? `<span class="status-pill status-cancelled">Sold Out</span>`
               : !storeOpen
-                ? `<span class="closed-item-pill" title="Store is currently closed (Open 9:00 PM – 4:00 AM NPT)"><i class="fa-solid fa-lock"></i> Closed</span>`
+                ? `<span class="closed-item-pill" title="Store is currently closed (Open ${escapeHtml(getStoreScheduleLabels(storeSettings).rangeFull)})"><i class="fa-solid fa-lock"></i> Closed</span>`
                 : qty > 0
                   ? `<div class="qty-control">
                        <button class="qty-btn" onclick="updateCartQty('${item.id}', -1)" aria-label="${qty === 1 ? 'Remove' : 'Decrease'}">${qty === 1
@@ -1016,6 +1106,7 @@ function renderMenu() {
       </article>
     `;
   }).join('');
+  renderV3Home();
 }
 
 let lastTouchedCartItemId = null;
@@ -1155,6 +1246,7 @@ function updateCartBadges() {
   const { count, subtotal } = getCartTotals();
   const hBadge = document.getElementById('headerCartBadge');
   const v2Badge = document.getElementById('v2HeaderCartBadge');
+  const v3Badge = document.getElementById('v3TopCartBadge');
   const mBadge = document.getElementById('mobileCartBadge');
   const floatBar = document.getElementById('floatingCartBar');
 
@@ -1162,6 +1254,7 @@ function updateCartBadges() {
     document.body.classList.add('has-floating-cart');
     if (hBadge) { hBadge.textContent = count; hBadge.classList.remove('hidden'); }
     if (v2Badge) { v2Badge.textContent = count; v2Badge.classList.remove('hidden'); }
+    if (v3Badge) { v3Badge.textContent = count; v3Badge.classList.remove('hidden'); }
     if (mBadge) { mBadge.textContent = count; mBadge.classList.remove('hidden'); }
     if (floatBar) {
       floatBar.classList.remove('hidden');
@@ -1191,14 +1284,31 @@ function updateCartBadges() {
       headPill.textContent = `${count} ${count === 1 ? 'item' : 'items'}`;
       headPill.classList.remove('hidden');
     }
+    const v3Bar = document.getElementById('v3StickyCartBar');
+    if (v3Bar) {
+      v3Bar.classList.remove('hidden');
+      const v3Cnt = document.getElementById('v3StickyCartCount');
+      const v3Tot = document.getElementById('v3StickyCartTotal');
+      const v3Thumb = document.getElementById('v3StickyCartThumb');
+      const latestItem = cart.find(c => c.id === lastTouchedCartItemId) || cart[cart.length - 1];
+      if (v3Cnt) v3Cnt.textContent = `${count} ${count === 1 ? 'Item' : 'Items'} added`;
+      if (v3Tot) v3Tot.textContent = formatRs(subtotal);
+      if (v3Thumb && latestItem) {
+        const mObj = menuItems.find(m => m.id === latestItem.id) || latestItem;
+        v3Thumb.src = resolveMenuImage(mObj);
+      }
+    }
   } else {
     document.body.classList.remove('has-floating-cart');
     if (hBadge) hBadge.classList.add('hidden');
     if (v2Badge) v2Badge.classList.add('hidden');
+    if (v3Badge) v3Badge.classList.add('hidden');
     if (mBadge) mBadge.classList.add('hidden');
     if (floatBar) floatBar.classList.add('hidden');
     const headPill = document.getElementById('cartHeadCountPill');
     if (headPill) headPill.classList.add('hidden');
+    const v3Bar = document.getElementById('v3StickyCartBar');
+    if (v3Bar) v3Bar.classList.add('hidden');
   }
 }
 
@@ -1424,16 +1534,29 @@ async function confirmCheckoutLocationDone() {
   updateCartBadges();
   renderCheckoutDeliveryZoneChips();
   updateDeliveryLocationSummaryUI();
+  v3SyncHeaderLocation();
   closeLocationMapModal();
   showToast(`Delivery location set: ${addr}`, 'success', 'Location Confirmed');
 }
 
+let v3PaymentUserPicked = false;
 function openCartModal() {
   cartStoreCardCollapsed = false;
   coDeliveryDrawerOpen = false;
   coDeliveryZonesOpen = false;
+  if (getActiveCustomerUiMode() === 'v3' && !v3PaymentUserPicked) {
+    selectedPayment = 'cod';
+  }
+  document.querySelectorAll('#coPaymentGrid .pay-card').forEach(el => {
+    el.classList.toggle('selected', el.dataset.method === selectedPayment);
+  });
   renderCartModal();
   updateDeliveryLocationSummaryUI();
+  const savedDelivNote = (document.getElementById('coNote')?.value || '').trim();
+  const dPrev = document.getElementById('coDeliveryNotePreview');
+  const dAct = document.getElementById('coDeliveryNoteAction');
+  if (dPrev) { dPrev.textContent = savedDelivNote || 'Instructions to reach location'; dPrev.classList.toggle('has-val', Boolean(savedDelivNote)); }
+  if (dAct) dAct.textContent = savedDelivNote ? 'Edit' : 'Add';
   openModal('cartModal');
   if (currentUser) refreshCustomerProfileLive();
 }
@@ -1595,37 +1718,51 @@ function renderCartModal() {
   const listEl = document.getElementById('cartItemsList');
   const bodyEl = document.getElementById('cartCheckoutBody');
 
+  const headClearBtn = document.getElementById('v3HeadClearCartBtn');
+  const cartModalEl = document.getElementById('cartModal');
   if (cart.length === 0) {
     cartCheckoutExpanded = false;
+    if (cartModalEl) cartModalEl.classList.add('is-cart-empty');
+    if (headClearBtn) headClearBtn.classList.add('hidden');
     listEl.innerHTML = `
-      <div class="empty-state">
-        <i class="fa-solid fa-bag-shopping"></i>
-        Your cart is empty.<br/>
-        <button class="btn btn-primary btn-sm" style="margin-top:12px;" onclick="closeModal('cartModal')">Browse Menu</button>
+      <div class="kp-empty-cart">
+        <div class="kp-empty-cart-ic"><i class="fa-solid fa-bag-shopping"></i></div>
+        <h4>Your cart is empty</h4>
+        <p>Add your favorite dishes or drinks from the menu to start your order.</p>
+        <button type="button" class="btn btn-primary kp-empty-cart-btn" onclick="closeModal('cartModal')">
+          <i class="fa-solid fa-utensils"></i> Browse Menu
+        </button>
       </div>
     `;
     bodyEl.classList.add('hidden');
     return;
   }
+  if (cartModalEl) cartModalEl.classList.remove('is-cart-empty');
+  if (headClearBtn) headClearBtn.classList.toggle('hidden', getActiveCustomerUiMode() !== 'v3');
 
   const { subtotal, count } = getCartTotals();
   bodyEl.classList.remove('hidden');
 
+  const isV3 = getActiveCustomerUiMode() === 'v3';
   const rowsHtml = cart.map(c => {
     const live = menuItems.find(m => m.id === c.id);
     const offPct = live ? getOfferPercent(live) : 0;
     const unitPrice = live ? getEffectivePrice(live) : c.price;
     const lineTotal = unitPrice * c.qty;
+    const thumb = live ? resolveMenuImage(live) : 'assets/logo.jpg';
     return `
       <div class="kp-cart-item-row">
-        <div class="kp-cart-item-left">
-          <div class="kp-cart-item-name">
-            <span>${escapeHtml(c.name)}</span>
-            ${offPct > 0 ? `<span class="offer-pill">-${offPct}%</span>` : ''}
-          </div>
-          <div class="kp-cart-item-price">
-            <span>${formatRs(lineTotal)}</span>
-            ${offPct > 0 ? `<span class="price-old">${formatRs(live.price * c.qty)}</span>` : ''}
+        <div class="kp-cart-item-left" style="${isV3 ? 'display:flex; align-items:center; gap:10px;' : ''}">
+          ${isV3 ? `<img src="${escapeHtml(thumb)}" alt="" class="v3-cart-thumb" />` : ''}
+          <div>
+            <div class="kp-cart-item-name">
+              <span>${escapeHtml(c.name)}</span>
+              ${offPct > 0 ? `<span class="offer-pill">-${offPct}%</span>` : ''}
+            </div>
+            <div class="kp-cart-item-price">
+              <span>${formatRs(lineTotal)}</span>
+              ${offPct > 0 ? `<span class="price-old">${formatRs(live.price * c.qty)}</span>` : ''}
+            </div>
           </div>
         </div>
         <div class="kp-cart-pill-stepper">
@@ -1647,12 +1784,22 @@ function renderCartModal() {
     <div class="kp-cart-store-card">
       <div class="kp-cart-store-head-row">
         <span class="kp-cart-store-name">Khante Pinte <small class="kp-cart-count-inline">· ${count} ${count === 1 ? 'item' : 'items'}</small></span>
-        <button type="button" class="kp-cart-add-inline" onclick="closeModal('cartModal')">+ Add more</button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          ${isV3 ? `<button type="button" class="v3-clear-cart-pill" onclick="v3ClearCartQuick()"><i class="fa-regular fa-trash-can"></i> Clear cart</button>` : ''}
+          <button type="button" class="kp-cart-add-inline" onclick="closeModal('cartModal')">+ Add more</button>
+        </div>
       </div>
 
       <div id="kpCartItemsInner" class="kp-cart-items-inner">
         ${rowsHtml}
       </div>
+
+      ${isV3 ? `
+        <div class="v3-cart-quick-pills">
+          <button type="button" class="v3-cart-mini-pill" onclick="closeModal('cartModal')"><i class="fa-solid fa-plus"></i> Add Items</button>
+          <button type="button" class="v3-cart-mini-pill" onclick="document.getElementById('coOrderNote')?.focus()"><i class="fa-regular fa-pen-to-square"></i> Cooking Requests</button>
+        </div>
+      ` : ''}
     </div>
   `;
 
@@ -2256,6 +2403,7 @@ function toggleAdditionalLocation() {
 }
 
 function selectPaymentMethod(method) {
+  v3PaymentUserPicked = true;
   selectedPayment = method;
   document.querySelectorAll('#coPaymentGrid .pay-card').forEach(el => {
     el.classList.toggle('selected', el.dataset.method === method);
@@ -2285,28 +2433,24 @@ function renderPaymentExtra() {
   const { total } = getCartTotals();
 
   const renderManualQrBlock = (title, logoSrc, colorVar, placeholder) => `
-    <div style="display:flex; align-items:center; gap:7px; font-weight:700; color:${colorVar}; margin-bottom:6px;">
-      <img src="${logoSrc}" alt="" class="pay-logo-sm" style="margin:0;" />
-      <span>${title}${activeGw?.merchant_id ? ` · ${escapeHtml(activeGw.merchant_id)}` : ''}</span>
-    </div>
-    ${activeGw?.qr_image_url ? `
-      <div class="qr-checkout-box">
-        <div style="font-size:0.78rem; font-weight:700;">Scan &amp; pay <span style="color:var(--crimson);">${formatRs(total)}</span></div>
-        <img src="${escapeHtml(activeGw.qr_image_url)}" alt="${title} QR" />
-        <div style="font-size:0.7rem; color:#555;">Enter reference ID below after paying.</div>
+    <div class="qr-checkout-clean">
+      <div class="qr-checkout-clean-head" style="color:${colorVar};">
+        <img src="${logoSrc}" alt="" class="pay-logo-sm" style="margin:0;" />
+        <span>Scan &amp; Pay ${formatRs(total)}${activeGw?.merchant_id ? ` · ${escapeHtml(activeGw.merchant_id)}` : ''}</span>
       </div>
-    ` : ''}
-    <input type="text" id="coPayRef" class="form-input" placeholder="${placeholder}" />
+      ${activeGw?.qr_image_url ? `<img src="${escapeHtml(activeGw.qr_image_url)}" alt="${title} QR" class="qr-checkout-clean-img" />` : ''}
+      <span class="qr-checkout-clean-sub">Scan with ${title} app and enter transaction ID below</span>
+      <input type="text" id="coPayRef" class="form-input" placeholder="${placeholder}" />
+    </div>
   `;
 
   if (selectedPayment === 'esewa') {
     if (activeGw?.api_ready) {
       box.innerHTML = `
-        <div style="display:flex; align-items:center; gap:7px; font-weight:700; color:var(--esewa-text);">
+        <div class="pay-extra-note">
           <img src="assets/payments/esewa.webp" alt="eSewa" class="pay-logo-sm" style="margin:0;" />
-          <span>eSewa Checkout</span>
+          <span>Pay <strong>${formatRs(total)}</strong> securely via eSewa.</span>
         </div>
-        <div style="color:var(--text-secondary); margin-top:3px; font-size:0.78rem;">Pay ${formatRs(total)} securely on eSewa.</div>
       `;
     } else {
       box.innerHTML = renderManualQrBlock('eSewa', 'assets/payments/esewa.webp', 'var(--esewa-text)', 'Transaction reference (optional)');
@@ -2314,11 +2458,10 @@ function renderPaymentExtra() {
   } else if (selectedPayment === 'khalti') {
     if (activeGw?.api_ready) {
       box.innerHTML = `
-        <div style="display:flex; align-items:center; gap:7px; font-weight:700; color:var(--khalti-text);">
+        <div class="pay-extra-note">
           <img src="assets/payments/khalti.webp" alt="Khalti" class="pay-logo-sm" style="margin:0;" />
-          <span>Khalti Checkout</span>
+          <span>Pay <strong>${formatRs(total)}</strong> securely via Khalti Wallet or QR.</span>
         </div>
-        <div style="color:var(--text-secondary); margin-top:3px; font-size:0.78rem;">Pay ${formatRs(total)} via Khalti Wallet or QR.</div>
       `;
     } else {
       box.innerHTML = renderManualQrBlock('Khalti', 'assets/payments/khalti.webp', 'var(--khalti-text)', 'Transaction reference (optional)');
@@ -2326,19 +2469,20 @@ function renderPaymentExtra() {
   } else if (selectedPayment === 'mobile_bank') {
     if (activeGw?.api_ready) {
       box.innerHTML = `
-        <div style="display:flex; align-items:center; gap:7px; font-weight:700; color:var(--bank-text);">
+        <div class="pay-extra-note">
           <img src="assets/payments/fonepay.png" alt="Fonepay" class="pay-logo-sm" style="margin:0;" />
-          <span>Fonepay Checkout</span>
+          <span>Scan Fonepay QR with any mobile banking app.</span>
         </div>
-        <div style="color:var(--text-secondary); margin-top:3px; font-size:0.78rem;">Scan dynamic QR with any mobile banking app.</div>
       `;
     } else {
-      box.innerHTML = renderManualQrBlock('Fonepay QR', 'assets/payments/fonepay.png', 'var(--bank-text)', 'Reference ID (optional)');
+      box.innerHTML = renderManualQrBlock('Fonepay', 'assets/payments/fonepay.png', 'var(--bank-text)', 'Reference ID (optional)');
     }
   } else {
     box.innerHTML = `
-      <div style="font-weight:700; color:var(--cream);"><i class="fa-solid fa-money-bill-wave" style="color:var(--crimson); margin-right:5px;"></i>Cash on Delivery</div>
-      <div style="color:var(--text-secondary); margin-top:2px; font-size:0.78rem;">Pay cash or scan rider QR at doorstep.</div>
+      <div class="pay-extra-note">
+        <i class="fa-solid fa-money-bill-wave" style="color:var(--crimson);"></i>
+        <span>Pay cash or scan rider QR at doorstep.</span>
+      </div>
     `;
   }
 }
@@ -2363,7 +2507,7 @@ async function submitCustomerOrder(e) {
   if (cart.length === 0) return;
 
   if (!isStoreCurrentlyOpen()) {
-    showToast('Orders cannot be placed while closed. We open 9:00 PM – 4:00 AM Nepal Time.', 'error', 'Store Currently Closed');
+    showToast(`Orders cannot be placed while closed. We open ${getStoreScheduleLabels(storeSettings).rangeFull}.`, 'error', 'Store Currently Closed');
     return;
   }
 
@@ -3393,6 +3537,99 @@ function renderAccountView() {
     { id: 'rewards',   icon: 'fa-solid fa-award',        label: 'Rewards' }
   ];
 
+  // V3 Clean Delivery App Profile Layout (Matches Your Profile design with maroon accents)
+  if (getActiveCustomerUiMode() === 'v3' && accountSubTab === 'profile') {
+    const hr = new Date().getHours();
+    const greet = hr < 12 ? 'Good Morning,' : hr < 17 ? 'Good Afternoon,' : 'Good Evening,';
+    wrap.innerHTML = `
+      <div class="v3-prof-shell">
+        <div class="v3-prof-topbar">
+          <button type="button" class="v3-back-sq" onclick="switchCustomerView('menu')" aria-label="Back to Menu">
+            <i class="fa-solid fa-chevron-left"></i>
+          </button>
+          <h2>Your Profile</h2>
+        </div>
+
+        <div class="v3-prof-card">
+          <div class="v3-prof-user-row">
+            <div class="v3-prof-av">
+              ${avatarUrl
+                ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(displayName)}" />`
+                : `<span>${getInitials(displayName)}</span>`
+              }
+            </div>
+            <div class="v3-prof-user-meta">
+              <span class="v3-prof-greet">${greet}</span>
+              <strong>${escapeHtml(displayName)}</strong>
+              <span class="v3-prof-mail"><i class="fa-regular fa-envelope"></i> ${escapeHtml(currentUser.email || '')}</span>
+            </div>
+            <button type="button" class="v3-prof-view-link" onclick="setAccountSubTab('edit')">View Profile <i class="fa-solid fa-chevron-right"></i></button>
+          </div>
+
+          <div class="v3-prof-stats">
+            <div class="v3-prof-stat" onclick="setAccountSubTab('orders')">
+              <span class="v3-ps-lbl"><i class="fa-solid fa-bag-shopping" style="color:var(--crimson);"></i> ORDERS</span>
+              <strong style="color:var(--crimson);">${userOrders.length}</strong>
+            </div>
+            <div class="v3-prof-stat" onclick="setAccountSubTab('rewards')">
+              <span class="v3-ps-lbl"><i class="fa-solid fa-tag" style="color:#d97706;"></i> LOYALTY DISCOUNT</span>
+              <strong style="color:#d97706;">${tierInfo.current.discount_pct}% off</strong>
+            </div>
+            <div class="v3-prof-stat" onclick="setAccountSubTab('rewards')">
+              <span class="v3-ps-lbl"><i class="fa-solid fa-star" style="color:#eab308;"></i> POINTS</span>
+              <strong>${formatPoints(ptsBalance)}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="v3-prof-group-card">
+          <div class="v3-prof-group-title">Account</div>
+          <button type="button" class="v3-prof-row" onclick="setAccountSubTab('addresses')">
+            <span><i class="fa-solid fa-location-dot"></i> Saved Address</span>
+            <span class="v3-prof-row-r">${savedAddrs.length > 0 ? `${savedAddrs.length} saved` : 'Add'} <i class="fa-solid fa-chevron-right"></i></span>
+          </button>
+          <button type="button" class="v3-prof-row" onclick="setAccountSubTab('orders')">
+            <span><i class="fa-regular fa-clock"></i> Order History</span>
+            <span class="v3-prof-row-r">${userOrders.length} <i class="fa-solid fa-chevron-right"></i></span>
+          </button>
+          <button type="button" class="v3-prof-row" onclick="setAccountSubTab('password')">
+            <span><i class="fa-solid fa-key"></i> Password &amp; Security</span>
+            <span class="v3-prof-row-r"><i class="fa-solid fa-chevron-right"></i></span>
+          </button>
+        </div>
+
+        <div class="v3-prof-group-card">
+          <div class="v3-prof-group-title">Rewards</div>
+          <button type="button" class="v3-prof-row" onclick="setAccountSubTab('rewards')">
+            <span><i class="fa-solid fa-award"></i> Active Loyalty (${escapeHtml(tierInfo.current.name)})</span>
+            <span class="v3-prof-row-r">${formatPoints(ptsBalance)} pts <i class="fa-solid fa-chevron-right"></i></span>
+          </button>
+          <button type="button" class="v3-prof-row" onclick="switchCustomerView('track')">
+            <span><i class="fa-solid fa-motorcycle"></i> Track Active Order</span>
+            <span class="v3-prof-row-r"><i class="fa-solid fa-chevron-right"></i></span>
+          </button>
+        </div>
+
+        <div class="v3-prof-group-card">
+          <div class="v3-prof-group-title">More</div>
+          <button type="button" class="v3-prof-row" onclick="openModal('supportModal')">
+            <span><i class="fa-solid fa-headset"></i> Support &amp; Contact</span>
+            <span class="v3-prof-row-r"><i class="fa-solid fa-chevron-right"></i></span>
+          </button>
+          <button type="button" class="v3-prof-row" onclick="toggleThemeMode(); renderAccountView();">
+            <span><i class="fa-solid ${isDark ? 'fa-sun' : 'fa-moon'}"></i> Appearance</span>
+            <span class="v3-prof-row-r">${isDark ? 'Dark' : 'Light'} <i class="fa-solid fa-chevron-right"></i></span>
+          </button>
+          <button type="button" class="v3-prof-row danger" onclick="logoutCustomer()">
+            <span><i class="fa-solid fa-right-from-bracket"></i> Sign Out</span>
+            <span class="v3-prof-row-r"><i class="fa-solid fa-chevron-right"></i></span>
+          </button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
   wrap.innerHTML = `
     <div class="acct-shell">
       <!-- Compact Sleek Profile Header -->
@@ -3998,7 +4235,7 @@ const V2_CATEGORY_LABELS = {
 };
 
 function getActiveCustomerUiMode() {
-  return storeSettings?.customer_ui_mode === 'v2' ? 'v2' : 'v1';
+  return ['v1', 'v2', 'v3'].includes(storeSettings?.customer_ui_mode) ? storeSettings.customer_ui_mode : 'v1';
 }
 
 function applyCustomerUiMode() {
@@ -4008,6 +4245,12 @@ function applyCustomerUiMode() {
     startV2BannerAutoplay();
   } else {
     stopV2BannerAutoplay();
+  }
+  if (mode === 'v3') {
+    startV3SearchHintCycle();
+    renderV3Home();
+  } else {
+    stopV3SearchHintCycle();
   }
 }
 
@@ -4081,10 +4324,13 @@ function onV2SearchInput(val) {
 
 function clearSearchInputsOnly() {
   const v2In = document.getElementById('v2MenuSearchInput');
+  const v3In = document.getElementById('v3MenuSearchInput');
   const mainIn = document.getElementById('menuSearchInput');
   if (v2In) v2In.value = '';
+  if (v3In) v3In.value = '';
   if (mainIn) mainIn.value = '';
   document.getElementById('v2SearchClearBtn')?.classList.add('hidden');
+  document.getElementById('v3SearchClearBtn')?.classList.add('hidden');
 }
 
 function clearV2Search() {
@@ -4257,7 +4503,7 @@ function renderV2BannerSlideshow() {
       theme: 'offer',
       tag: 'Popular',
       title: 'Hot Momo & Sekuwa',
-      sub: `Biratnagar · 9 PM – 4 AM`,
+      sub: `Biratnagar · ${getStoreScheduleLabels(storeSettings).rangeShort}`,
       priceBadge: topMomo ? `From ${formatRs(getEffectivePrice(topMomo))}` : 'Fresh',
       cta: 'Order',
       img: 'assets/menu/sekuwa.jpg',
@@ -4693,6 +4939,395 @@ function applyChristmasWinterTheme(enabled) {
   } else {
     kpStopWinterSnow();
   }
+}
+
+/* ==========================================================================
+   8C. 3RD CUSTOMER UI — MAROON DELIVERY APP VIEW (Inspired by RestroX)
+   ========================================================================== */
+const V3_SEARCH_HINTS = ['Momo', 'Sekuwa', 'Biryani', 'Pizza', 'Chowmein', 'Soft Drinks'];
+let v3SearchHintIdx = 0;
+let v3SearchHintTimer = null;
+
+function startV3SearchHintCycle() {
+  if (v3SearchHintTimer) return;
+  const tick = () => {
+    const inp = document.getElementById('v3MenuSearchInput');
+    if (inp && document.activeElement !== inp && !inp.value) {
+      inp.placeholder = `Search "${V3_SEARCH_HINTS[v3SearchHintIdx % V3_SEARCH_HINTS.length]}"`;
+      v3SearchHintIdx++;
+    }
+  };
+  tick();
+  v3SearchHintTimer = setInterval(tick, 3200);
+}
+
+function stopV3SearchHintCycle() {
+  if (v3SearchHintTimer) {
+    clearInterval(v3SearchHintTimer);
+    v3SearchHintTimer = null;
+  }
+}
+
+function v3SyncHeaderLocation() {
+  const titleEl = document.getElementById('v3LocTitle');
+  const subEl = document.getElementById('v3LocSubtitle');
+  const addrVal = (document.getElementById('coAddress')?.value || '').trim();
+  if (titleEl && subEl) {
+    if (addrVal) {
+      const parts = addrVal.split(',');
+      titleEl.textContent = (parts[0] || 'Biratnagar').trim().slice(0, 26);
+      subEl.textContent = addrVal.slice(0, 48);
+    } else {
+      titleEl.textContent = 'Select location';
+      subEl.textContent = 'Set your delivery address · Biratnagar';
+    }
+  }
+}
+
+function v3OpenLocationPicker() {
+  openLocationMapModal({ focusSearch: false, autoGps: false });
+}
+
+function onV3SearchInput(val) {
+  const mainSearch = document.getElementById('menuSearchInput');
+  if (mainSearch) mainSearch.value = val;
+  const v2In = document.getElementById('v2MenuSearchInput');
+  if (v2In && v2In.value !== val) v2In.value = val;
+  const clearBtn = document.getElementById('v3SearchClearBtn');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !String(val || '').trim());
+  renderMenu();
+}
+
+function clearV3Search() {
+  clearSearchInputsOnly();
+  renderMenu();
+}
+
+function setV3Category(cat) {
+  clearSearchInputsOnly();
+  activeCategory = cat;
+  syncV1Controls();
+  renderMenu();
+  const activeBtn = document.querySelector(`#v3CategoryStrip .v3-cat-item[data-v3cat="${cat}"]`);
+  if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+    try { activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (_) {}
+  }
+}
+
+function setV3Diet(diet) {
+  activeDiet = diet;
+  syncV1Controls();
+  renderMenu();
+}
+
+function v3ClearCartQuick() {
+  if (!cart.length) return;
+  if (!confirm('Clear all items from your cart?')) return;
+  cart = [];
+  saveCart();
+  updateCartBadges();
+  renderMenu();
+}
+
+function openV3CategoryJumpModal() {
+  const listEl = document.getElementById('v3CatJumpList');
+  if (!listEl) return;
+  const counts = {};
+  menuItems.forEach(m => { counts[m.category] = (counts[m.category] || 0) + 1; });
+  const cats = Object.keys(V2_CATEGORY_LABELS).filter(k => k === 'all' || counts[k] > 0);
+  listEl.innerHTML = cats.map(k => {
+    const cnt = k === 'all' ? menuItems.length : (counts[k] || 0);
+    const isAct = activeCategory === k;
+    return `
+      <button type="button" class="v3-cat-jump-row ${isAct ? 'active' : ''}" onclick="v3JumpToCategory('${k}')">
+        <span><i class="fa-solid ${k === 'all' ? 'fa-border-all' : (CATEGORY_ICONS[k] || 'fa-utensils')}"></i> ${escapeHtml(V2_CATEGORY_LABELS[k] || k)}</span>
+        <span class="v3-jump-cnt">${cnt}</span>
+      </button>
+    `;
+  }).join('');
+  openModal('v3CatJumpModal');
+}
+
+function v3JumpToCategory(cat) {
+  closeModal('v3CatJumpModal');
+  setV3Category(cat);
+  document.getElementById('v3MenuSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderV3Home() {
+  if (getActiveCustomerUiMode() !== 'v3') return;
+  v3SyncHeaderLocation();
+
+  const catStrip = document.getElementById('v3CategoryStrip');
+  const recSec = document.getElementById('v3RecommendedSection');
+  const recRail = document.getElementById('v3RecommendedRail');
+  const menuHost = document.getElementById('v3MenuSectionsHost');
+  const storeOpen = isStoreCurrentlyOpen();
+  const q = (document.getElementById('menuSearchInput')?.value || '').trim().toLowerCase();
+
+  // 1. Render Filter & All-Categories Pill Row (Diet filters + every active menu category)
+  const totalOffers = menuItems.filter(m => getOfferPercent(m) > 0 && m.available).length;
+  const v3Cats = [
+    { id: 'all', label: 'All', img: 'assets/menu/momo-steam.jpg' },
+    { id: 'momo', label: 'Momo', img: 'assets/menu/momo-steam.jpg' },
+    { id: 'khaja', label: 'Khaja', img: 'assets/menu/egg-chowmein.jpg' },
+    { id: 'starter', label: 'Starter', img: 'assets/menu/chicken-chatpate.jpg' },
+    { id: 'shitan', label: 'Shitan', img: 'assets/menu/chicken-chili.jpg' },
+    { id: 'bhojan', label: 'Bhojan', img: 'assets/menu/biryani.jpg' },
+    { id: 'curry', label: 'Curry & Gravy', img: 'assets/menu/butter-chicken.jpg' },
+    { id: 'pizza', label: 'Pizza', img: 'assets/menu/margherita-pizza.jpg' },
+    { id: 'burger', label: 'Burger', img: 'assets/menu/crispy-chicken.jpg' },
+    { id: 'salad', label: 'Salad', img: 'assets/menu/nepali-salad.jpg' },
+    { id: 'beverages', label: 'Beverages', img: 'assets/menu/coke-bottle.jpg' },
+    { id: 'liquors', label: 'Liquors', img: 'assets/menu/golden-oak.jpg' },
+    { id: 'sweets', label: 'Cakes & Sweets', img: 'assets/menu/cake.jpg' },
+    { id: 'party', label: 'Party', img: 'assets/menu/party-default.jpg' },
+    { id: 'cigarettes', label: 'Cigarettes', img: 'assets/menu/party-default.jpg' }
+  ].filter(c => c.id === 'all' || menuItems.some(m => m.category === c.id));
+
+  const filterRow = document.getElementById('v3FilterRow');
+  if (filterRow) {
+    const isAllSelected = activeDiet === 'all' && activeCategory === 'all';
+    const catPillsHtml = v3Cats
+      .filter(c => c.id !== 'all')
+      .map(c => `
+        <button type="button" class="v3-filter-pill ${activeCategory === c.id ? 'active' : ''}" data-v3cat-pill="${c.id}" onclick="setV3Category('${c.id}')">
+          ${escapeHtml(c.label)}
+        </button>
+      `).join('');
+
+    filterRow.innerHTML = `
+      <button type="button" class="v3-filter-pill ${isAllSelected ? 'active' : ''}" data-v3diet="all" onclick="activeCategory='all'; setV3Diet('all')">
+        <i class="fa-solid fa-border-all"></i> All Menus
+      </button>
+      <button type="button" class="v3-filter-pill ${activeDiet === 'veg' ? 'active' : ''}" data-v3diet="veg" onclick="setV3Diet('veg')">
+        <span class="v3-veg-sq veg"><i></i></span> Veg
+      </button>
+      <button type="button" class="v3-filter-pill ${activeDiet === 'nonveg' ? 'active' : ''}" data-v3diet="nonveg" onclick="setV3Diet('nonveg')">
+        <span class="v3-veg-sq nonveg"><i></i></span> Non-Veg
+      </button>
+      <button type="button" class="v3-filter-pill ${activeDiet === 'offers' ? 'active' : ''}" data-v3diet="offers" onclick="setV3Diet('offers')">
+        <i class="fa-solid fa-percent" style="color:var(--crimson);"></i> Offers ${totalOffers > 0 ? `<span class="v3-pill-cnt">${totalOffers}</span>` : ''}
+      </button>
+      ${catPillsHtml}
+    `;
+  }
+
+  // 2. Render Photo Category Strip (with solid maroon active underline)
+  if (catStrip) {
+    catStrip.innerHTML = v3Cats.map(c => {
+      const sample = c.id !== 'all' ? menuItems.find(m => m.category === c.id && m.image_url) : null;
+      const thumb = sample ? resolveMenuImage(sample) : c.img;
+      const shortLbl = c.label === 'Curry & Gravy' ? 'Curry' : c.label === 'Cakes & Sweets' ? 'Sweets' : c.label === 'Beverages' ? 'Drinks' : c.label;
+      return `
+        <button type="button" class="v3-cat-item ${activeCategory === c.id ? 'active' : ''}" data-v3cat="${c.id}" onclick="setV3Category('${c.id}')">
+          <span class="v3-cat-thumb"><img src="${escapeHtml(thumb)}" alt="${escapeHtml(c.label)}" loading="lazy" /></span>
+          <span class="v3-cat-lbl">${escapeHtml(shortLbl)}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  // 3. Render Recommended for You Rail (hidden while actively typing search query)
+  if (recSec && recRail) {
+    const showRec = !q && activeCategory === 'all' && activeDiet === 'all' && menuItems.length > 0;
+    recSec.classList.toggle('hidden', !showRec);
+    if (showRec) {
+      const recItems = [...menuItems]
+        .filter(m => m.available && !['cigarettes', 'party'].includes(m.category))
+        .sort((a, b) => {
+          const ao = getOfferPercent(a) > 0 ? 0 : 1;
+          const bo = getOfferPercent(b) > 0 ? 0 : 1;
+          if (ao !== bo) return ao - bo;
+          const pa = ALL_MENU_CATEGORY_PRIORITY[a.category] || 99;
+          const pb = ALL_MENU_CATEGORY_PRIORITY[b.category] || 99;
+          return pa - pb;
+        })
+        .slice(0, 10);
+
+      recRail.innerHTML = recItems.map(item => {
+        const inCart = cart.find(c => c.id === item.id);
+        const qty = inCart ? inCart.qty : 0;
+        const eff = getEffectivePrice(item);
+        const imgUrl = resolveMenuImage(item);
+        return `
+          <article class="v3-rec-card">
+            <div class="v3-rec-img-box">
+              <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(item.name)}" loading="lazy" />
+              <span class="v3-veg-overlay"><span class="v3-veg-sq ${item.is_veg ? 'veg' : 'nonveg'}"><i></i></span></span>
+              ${!storeOpen
+                ? `<span class="v3-rec-closed">Closed</span>`
+                : qty > 0
+                  ? `<div class="v3-float-stepper">
+                       <button type="button" onclick="updateCartQty('${item.id}', -1)" aria-label="Decrease">${qty === 1 ? '<i class="fa-regular fa-trash-can"></i>' : '<i class="fa-solid fa-minus"></i>'}</button>
+                       <span>${qty}</span>
+                       <button type="button" onclick="updateCartQty('${item.id}', 1)" aria-label="Increase"><i class="fa-solid fa-plus"></i></button>
+                     </div>`
+                  : `<button type="button" class="v3-float-plus" onclick="updateCartQty('${item.id}', 1)" aria-label="Add ${escapeHtml(item.name)}"><i class="fa-solid fa-plus"></i></button>`
+              }
+            </div>
+            <h3 class="v3-rec-name">${escapeHtml(item.name)}</h3>
+            <span class="v3-price-pill">Rs ${Math.round(eff).toLocaleString('en-IN')}</span>
+            <span class="v3-rec-cat">${escapeHtml(V2_CATEGORY_LABELS[item.category] || item.category)}</span>
+          </article>
+        `;
+      }).join('');
+    }
+  }
+
+  // 4. Render 2-Column Clean Food Grid (grouped by category when All is active)
+  if (!menuHost) return;
+  let items = menuItems.filter(m => {
+    const okCat = activeCategory === 'all' || m.category === activeCategory;
+    const okDiet = activeDiet === 'all'
+      ? true
+      : activeDiet === 'offers'
+        ? getOfferPercent(m) > 0
+        : (activeDiet === 'veg' ? !!m.is_veg : !m.is_veg);
+    const desc = m.description || '';
+    const okQ = !q || m.name.toLowerCase().includes(q) || desc.toLowerCase().includes(q) || (m.category || '').toLowerCase().includes(q);
+    return okCat && okDiet && okQ;
+  });
+
+  if (items.length === 0) {
+    menuHost.innerHTML = `<div class="empty-state"><i class="fa-solid fa-utensils"></i>No menu items match your filter.</div>`;
+    return;
+  }
+
+  const renderGridCard = (item) => {
+    const inCart = cart.find(c => c.id === item.id);
+    const qty = inCart ? inCart.qty : 0;
+    const imgUrl = resolveMenuImage(item);
+    const eff = getEffectivePrice(item);
+    const offPct = getOfferPercent(item);
+    return `
+      <article class="v3-food-card ${item.available ? '' : 'sold-out'}">
+        <div class="v3-food-img-wrap">
+          <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(item.name)}" loading="lazy" decoding="async" />
+          ${offPct > 0 ? `<span class="v3-side-tag">-${offPct}% OFF</span>` : ''}
+        </div>
+        <div class="v3-food-title-row">
+          <span class="v3-veg-sq ${item.is_veg ? 'veg' : 'nonveg'}"><i></i></span>
+          <h4 class="v3-food-name">${escapeHtml(item.name)}</h4>
+        </div>
+        <div class="v3-food-foot">
+          <div class="v3-food-price-col">
+            <strong class="v3-food-price">Rs ${Math.round(eff).toLocaleString('en-IN')}</strong>
+            ${offPct > 0 ? `<span class="v3-food-old">Rs ${Math.round(Number(item.price)).toLocaleString('en-IN')}</span>` : ''}
+          </div>
+          ${!item.available
+            ? `<span class="v3-soldout-lbl">Sold Out</span>`
+            : !storeOpen
+              ? `<span class="v3-soldout-lbl">Closed</span>`
+              : qty > 0
+                ? `<div class="v3-card-stepper">
+                     <button type="button" onclick="updateCartQty('${item.id}', -1)" aria-label="Decrease">${qty === 1 ? '<i class="fa-regular fa-trash-can"></i>' : '<i class="fa-solid fa-minus"></i>'}</button>
+                     <span>${qty}</span>
+                     <button type="button" onclick="updateCartQty('${item.id}', 1)" aria-label="Increase"><i class="fa-solid fa-plus"></i></button>
+                   </div>`
+                : `<button type="button" class="v3-add-btn" onclick="updateCartQty('${item.id}', 1)">Add</button>`
+          }
+        </div>
+      </article>
+    `;
+  };
+
+  if (activeCategory === 'all' && !q) {
+    const catOrder = Object.keys(ALL_MENU_CATEGORY_PRIORITY).sort((a, b) => ALL_MENU_CATEGORY_PRIORITY[a] - ALL_MENU_CATEGORY_PRIORITY[b]);
+    const grouped = new Map();
+    items.forEach(it => {
+      const k = it.category || 'other';
+      if (!grouped.has(k)) grouped.set(k, []);
+      grouped.get(k).push(it);
+    });
+    const orderedKeys = [...catOrder.filter(k => grouped.has(k)), ...[...grouped.keys()].filter(k => !catOrder.includes(k))];
+    menuHost.innerHTML = orderedKeys.map(k => {
+      const list = grouped.get(k) || [];
+      return `
+        <div class="v3-cat-block">
+          <div class="v3-cat-block-head">
+            <h3>${escapeHtml(V2_CATEGORY_LABELS[k] || k)}</h3>
+            <span>${list.length} items</span>
+          </div>
+          <div class="v3-food-grid">${list.map(renderGridCard).join('')}</div>
+        </div>
+      `;
+    }).join('');
+  } else {
+    const title = q
+      ? `Results for "${q}"`
+      : (V2_CATEGORY_LABELS[activeCategory] || 'Menu');
+    menuHost.innerHTML = `
+      <div class="v3-cat-block">
+        <div class="v3-cat-block-head">
+          <h3>${escapeHtml(title)}</h3>
+          <span>${items.length} items</span>
+        </div>
+        <div class="v3-food-grid">${items.map(renderGridCard).join('')}</div>
+      </div>
+    `;
+  }
+}
+
+/* Delivery Notes Bottom Sheet (Works seamlessly across all views, styled for V3) */
+function openDeliveryNotesModal() {
+  const existingNote = (document.getElementById('coNote')?.value || '').trim();
+  const ta = document.getElementById('v3DeliveryNotesTextarea');
+  if (ta) ta.value = existingNote;
+  updateV3DeliveryNoteCounter();
+  syncV3DeliveryNotePresets();
+  openModal('v3DeliveryNotesModal');
+}
+
+function updateV3DeliveryNoteCounter() {
+  const ta = document.getElementById('v3DeliveryNotesTextarea');
+  const cnt = document.getElementById('v3NotesCharCount');
+  if (ta && cnt) cnt.textContent = String(ta.value.length);
+}
+
+function syncV3DeliveryNotePresets() {
+  const ta = document.getElementById('v3DeliveryNotesTextarea');
+  const cur = (ta?.value || '').toLowerCase();
+  document.querySelectorAll('#v3DeliveryNotePresets .v3-note-preset-btn').forEach(btn => {
+    const phrase = (btn.dataset.phrase || '').trim();
+    const active = Boolean(phrase && cur.includes(phrase.toLowerCase()));
+    btn.classList.toggle('is-active', active);
+    const ic = btn.querySelector('i');
+    if (ic) ic.className = active ? 'fa-solid fa-check' : 'fa-solid fa-plus';
+  });
+}
+
+function appendV3DeliveryNote(phrase) {
+  const ta = document.getElementById('v3DeliveryNotesTextarea');
+  if (!ta) return;
+  const parts = ta.value
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const idx = parts.findIndex(p => p.toLowerCase() === phrase.toLowerCase());
+  if (idx >= 0) {
+    parts.splice(idx, 1);
+  } else {
+    parts.push(phrase);
+  }
+  ta.value = parts.join(', ').slice(0, 200);
+  updateV3DeliveryNoteCounter();
+  syncV3DeliveryNotePresets();
+}
+
+function saveV3DeliveryNotes() {
+  const ta = document.getElementById('v3DeliveryNotesTextarea');
+  const val = (ta?.value || '').trim();
+  const coNoteEl = document.getElementById('coNote');
+  if (coNoteEl) coNoteEl.value = val;
+  const prevEl = document.getElementById('coDeliveryNotePreview');
+  const actEl = document.getElementById('coDeliveryNoteAction');
+  if (prevEl) {
+    prevEl.textContent = val || 'Instructions to reach location';
+    prevEl.classList.toggle('has-val', Boolean(val));
+  }
+  if (actEl) actEl.textContent = val ? 'Edit' : 'Add';
+  closeModal('v3DeliveryNotesModal');
 }
 
 /* ==========================================================================
