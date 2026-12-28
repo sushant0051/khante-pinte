@@ -288,30 +288,86 @@ function getRiderInitials(name) {
   return (parts[0] || 'R').slice(0, 2).toUpperCase();
 }
 
+function syncRiderMenuThemeTag() {
+  const tag = document.getElementById('rpMenuThemeTag');
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  if (tag) tag.textContent = isDark ? 'Dark' : 'Light';
+}
+
+function toggleRiderMenu(e) {
+  if (e) e.stopPropagation();
+  const panel = document.getElementById('riderHeaderMenuPanel');
+  const btn = document.getElementById('riderMenuBtn');
+  if (!panel) return;
+  const opening = !panel.classList.contains('open');
+  panel.classList.toggle('open', opening);
+  panel.setAttribute('aria-hidden', opening ? 'false' : 'true');
+  if (btn) btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+  document.body.style.overflow = opening ? 'hidden' : '';
+  if (opening) syncRiderMenuThemeTag();
+}
+
+function closeRiderMenu() {
+  const panel = document.getElementById('riderHeaderMenuPanel');
+  const btn = document.getElementById('riderMenuBtn');
+  if (panel) {
+    panel.classList.remove('open');
+    panel.setAttribute('aria-hidden', 'true');
+  }
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+  document.body.style.overflow = '';
+}
+
+function rpMenuGo(target) {
+  closeRiderMenu();
+  if (!riderProfile || !currentUser) return;
+  if (target === 'payout_history') {
+    setRiderTab('payouts');
+    setTimeout(() => {
+      document.getElementById('rpPayoutHistoryAnchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return;
+  }
+  setRiderTab(target);
+}
+
 function syncRiderHeaderUI(activeCount = 0, creditsCount = 0) {
-  const dutyBtn = document.getElementById('riderHeaderDutyBtn');
-  const dutyText = document.getElementById('riderHeaderDutyText');
-  const rolePill = document.getElementById('riderHeaderRolePill');
   const refreshBtn = document.getElementById('riderRefreshBtn');
   const alarmBtn = document.getElementById('riderAlarmBtn');
   const parcelsBadge = document.getElementById('rpBnavParcelsBadge');
   const creditsBadge = document.getElementById('rpBnavCreditsBadge');
+  const mName = document.getElementById('rpMenuRiderName');
+  const mSub = document.getElementById('rpMenuRiderSub');
+  const mInit = document.getElementById('rpMenuRiderInitials');
+  const mParcels = document.getElementById('rpMenuParcelsCnt');
+  const mCredits = document.getElementById('rpMenuCreditsCnt');
+  const mSignOut = document.getElementById('rpMenuSignOutBtn');
 
   if (riderProfile && currentUser) {
     if (refreshBtn) refreshBtn.classList.remove('hidden');
     if (alarmBtn) alarmBtn.classList.remove('hidden');
-    if (dutyBtn) {
-      dutyBtn.classList.remove('hidden');
-      dutyBtn.classList.toggle('is-online', Boolean(riderProfile.is_online));
-    }
-    if (dutyText) dutyText.textContent = riderProfile.is_online ? 'Online' : 'Offline';
-    if (rolePill) rolePill.classList.add('hidden');
+    if (mSignOut) mSignOut.classList.remove('hidden');
+    if (mName) mName.textContent = riderProfile.full_name || 'Rider';
+    if (mSub) mSub.textContent = `${riderProfile.vehicle || 'Delivery Partner'} · ${riderProfile.zone || 'Biratnagar'}`;
+    if (mInit) mInit.textContent = getRiderInitials(riderProfile.full_name);
   } else {
     if (refreshBtn) refreshBtn.classList.add('hidden');
     if (alarmBtn) alarmBtn.classList.add('hidden');
-    if (dutyBtn) dutyBtn.classList.add('hidden');
-    if (rolePill) rolePill.classList.remove('hidden');
+    if (mSignOut) mSignOut.classList.add('hidden');
+    if (mName) mName.textContent = 'Rider Partner';
+    if (mSub) mSub.textContent = 'Sign in to view profile';
+    if (mInit) mInit.textContent = 'R';
   }
+
+  if (mParcels) {
+    mParcels.textContent = activeCount > 99 ? '99+' : String(activeCount);
+    mParcels.classList.toggle('hidden', activeCount <= 0);
+  }
+  if (mCredits) {
+    mCredits.textContent = creditsCount > 99 ? '99+' : String(creditsCount);
+    mCredits.classList.toggle('hidden', creditsCount <= 0);
+  }
+  syncRiderMenuThemeTag();
 
   if (parcelsBadge) {
     parcelsBadge.textContent = activeCount > 99 ? '99+' : String(activeCount);
@@ -892,33 +948,36 @@ function renderRiderPortal() {
                   <div class="rp-hero-sub">${escapeHtml(riderProfile.vehicle || 'Delivery Partner')} · ${escapeHtml(riderProfile.zone || 'Biratnagar')}</div>
                 </div>
               </div>
-              <span class="pay-type-pill">${escapeHtml(payLabel)}</span>
+              <button type="button" class="rp-duty-toggle-wrap ${riderProfile.is_online ? 'is-online' : ''}" onclick="toggleMyOnline()" role="switch" aria-checked="${riderProfile.is_online ? 'true' : 'false'}">
+                <span class="rp-duty-lbl">${riderProfile.is_online ? 'Online' : 'Offline'}</span>
+                <span class="rp-duty-switch"><span></span></span>
+              </button>
             </div>
 
             <div class="rp-payable-strip" onclick="setRiderTab('payouts')" role="button" tabindex="0">
-              <div>
-                <div class="rp-payable-lbl"><i class="fa-solid fa-wallet"></i> Total Money To Get Paid ${pay.hasCustomPayable ? '· Adjusted' : ''}</div>
-                <div class="rp-payable-sub">Cycle ${pay.cycleDays}d · ${pay.monthlyDeliveries} eligible drops${pay.payableNote ? ` · ${escapeHtml(pay.payableNote)}` : (pay.overdueCreditDeduction > 0 ? ` · -${formatRs(pay.overdueCreditDeduction)} overdue` : '')}</div>
+              <div style="min-width:0;">
+                <div class="rp-payable-lbl">Money To Get Paid ${pay.hasCustomPayable ? '· Adjusted' : ''}</div>
+                <div class="rp-payable-sub">Cycle ${pay.cycleDays}d · ${pay.monthlyDeliveries} drops · ${escapeHtml(payLabel)}${pay.overdueCreditDeduction > 0 ? ` · -${formatRs(pay.overdueCreditDeduction)} overdue` : ''}</div>
               </div>
-              <div>
+              <div class="rp-payable-right">
                 <div class="rp-payable-val">${formatRs(pay.totalPayout)}</div>
-                <div class="rp-payable-arrow">Details <i class="fa-solid fa-chevron-right"></i></div>
+                <i class="fa-solid fa-chevron-right rp-payable-chev"></i>
               </div>
             </div>
 
             <div class="rp-stat-row">
-              <div class="rp-stat-tile">
-                <span>Active Parcels</span>
+              <button type="button" class="rp-stat-tile" onclick="riderParcelFilter='all'; renderRiderPortal()">
+                <span class="rp-stat-lbl"><i class="fa-solid fa-box-open"></i> Active</span>
                 <strong>${assignedActive.length}</strong>
-              </div>
-              <div class="rp-stat-tile">
-                <span>Cycle Drops</span>
+              </button>
+              <button type="button" class="rp-stat-tile" onclick="setRiderTab('completed')">
+                <span class="rp-stat-lbl"><i class="fa-solid fa-motorcycle"></i> Drops</span>
                 <strong>${pay.monthlyDeliveries}</strong>
-              </div>
-              <div class="rp-stat-tile green">
-                <span>Tips (100%)</span>
+              </button>
+              <button type="button" class="rp-stat-tile" onclick="setRiderTab('payouts')">
+                <span class="rp-stat-lbl"><i class="fa-solid fa-coins"></i> Tips</span>
                 <strong>${formatRs(pay.tipsTotal)}</strong>
-              </div>
+              </button>
             </div>
           </div>
         ` : ''}
@@ -966,15 +1025,13 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
     if (assignedActive.length === 0) {
       body.innerHTML = `
         ${headerHtml}
-        <div class="rp-card-box" style="text-align:center; padding:28px 18px;">
-          <i class="fa-solid fa-motorcycle" style="font-size:2rem; color:var(--text-muted); margin-bottom:6px;"></i>
-          <div style="font-family:var(--font-display); font-weight:800; font-size:0.96rem; color:var(--cream);">No Active Parcels Right Now</div>
-          <div style="font-size:0.8rem; color:var(--text-muted); max-width:300px; margin:0 auto;">
-            ${riderProfile.is_online ? 'You are Online. New deliveries assigned by the Owner will appear here instantly.' : 'You are currently Offline. Tap Offline in the top bar to go Online.'}
-          </div>
-          <div style="margin-top:8px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
-            ${!riderProfile.is_online ? `<button class="btn btn-success btn-sm" onclick="toggleMyOnline()"><i class="fa-solid fa-circle"></i> Go Online</button>` : ''}
-            <button class="btn btn-primary btn-sm" onclick="setRiderTab('self_order')"><i class="fa-solid fa-bag-shopping"></i> Place Customer Order</button>
+        <div class="rp-empty-card">
+          <div class="rp-empty-ic ${riderProfile.is_online ? 'is-online' : ''}"><i class="fa-solid fa-motorcycle"></i></div>
+          <h4>${riderProfile.is_online ? 'Ready for Next Delivery' : 'You are Currently Offline'}</h4>
+          <p>${riderProfile.is_online ? 'New parcels assigned by the Owner will ring and appear here automatically.' : 'Go Online to start receiving delivery parcels from Khante Pinte.'}</p>
+          <div class="rp-empty-actions">
+            ${!riderProfile.is_online ? `<button class="btn btn-success" onclick="toggleMyOnline()"><i class="fa-solid fa-power-off"></i> Go Online</button>` : ''}
+            <button class="btn btn-primary" onclick="setRiderTab('self_order')"><i class="fa-solid fa-bag-shopping"></i> Place Order</button>
           </div>
         </div>
       `;
@@ -1383,8 +1440,8 @@ function renderRiderTabBody(assignedActive, assignedDone, pay, payLabel) {
         <div class="rp-list-stack">
           ${switchBarHtml}
           ${renderRiderCycleCardHtml(pay, payLabel)}
-          <div class="rp-sec-bar" style="margin-top:2px;">
-            <h4 class="rp-sec-title" style="font-size:0.88rem;"><i class="fa-solid fa-receipt"></i> Settled Payout History</h4>
+          <div id="rpPayoutHistoryAnchor" class="rp-sec-bar" style="margin-top:2px;">
+            <h4 class="rp-sec-title" style="font-size:0.9rem;"><i class="fa-solid fa-clock-rotate-left"></i> Payout History</h4>
           </div>
           ${payoutsListHtml}
         </div>

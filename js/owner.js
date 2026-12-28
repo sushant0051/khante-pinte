@@ -104,6 +104,11 @@ let ownerMenuSubTab = 'items';
 let ownerMenuCatFilter = 'all';
 let ownerShowAddDishForm = false;
 let ownerShowBulkOfferForm = false;
+let ownerEditingMenuId = '';
+let ownerShowAddInvForm = false;
+let ownerEditingInvId = '';
+let ownerShowAddCrGoodForm = false;
+let ownerExpandedStaffId = '';
 let ownerMenuLoading = false;
 let ownerMenuError = '';
 let ownerZoneFilter = 'all';
@@ -1571,19 +1576,19 @@ function renderOwnerPortal() {
   }
 
   const pageTitles = {
-    orders: { title: 'Orders & KOT', sub: primaryMode ? 'Live parcels, printing, rider & owner self delivery' : 'View orders, edit sales, record paid/credit, print KOT/Bill & manage deliveries' },
-    credits: { title: 'Credit & Parties (Udharo)', sub: 'Approved credit parties, owner & rider credit ledger with full edit & settlement history' },
-    self_order: { title: 'Self Order / Sales Invoice', sub: 'Create walk-in, phone, or credit invoice & print KOT/Bill' },
-    finance: { title: 'Expenses & Other Income', sub: 'Track daily kitchen expenses, bills & extra income' },
-    analytics: { title: 'Analytics & Profit Reports', sub: 'Realized sales, credit status, staff salaries, payment modes & net profit' },
-    riders: { title: 'Staff & Payroll', sub: 'Manage cooks, riders & team members — editable salaries, advances & payouts' },
-    vendors: { title: 'CR Good Vendor', sub: 'Goods & items taken on credit for a time (Separate from Inventory Vendors · Owner Only)' },
-    inventory: { title: 'Inventory & Stock', sub: primaryMode ? 'Stock levels, pricing & supplier purchases' : 'Stock levels & selling prices' },
-    menu: { title: 'Menu & Delivery Charges', sub: 'Storefront layout, winter theme, menu prices & Biratnagar zones' },
-    vouchers: { title: 'Vouchers & Rewards', sub: 'Promo codes & customer loyalty tiers' },
-    payments: { title: 'Payment API & QR', sub: 'eSewa, Khalti & Fonepay merchant credentials' },
-    audit: { title: 'Security Activity Log', sub: 'Track every edit, credit update, payment, addition & deletion by Owners & Co-Owners' },
-    profile: { title: 'Owner Profile & Store Settings', sub: 'Auto open/close time, WhatsApp & contact numbers, co-owner access & credit rules' }
+    orders: { title: 'Orders' },
+    credits: { title: 'Credits & Parties' },
+    self_order: { title: 'New Bill' },
+    finance: { title: 'Accounting' },
+    analytics: { title: 'Dashboard' },
+    riders: { title: 'Staff' },
+    vendors: { title: 'CR Good Vendor' },
+    inventory: { title: 'Stock Items' },
+    menu: { title: 'Dishes' },
+    vouchers: { title: 'Vouchers & Rewards' },
+    payments: { title: 'Payments' },
+    audit: { title: 'Activity Log' },
+    profile: { title: 'Settings' }
   };
   const activeMeta = pageTitles[ownerTab] || pageTitles.orders;
   const schedLbl = getStoreScheduleLabels(storeSettings);
@@ -1595,107 +1600,127 @@ function renderOwnerPortal() {
     <div id="ownerAlarmHost"></div>
 
     <div class="kb-workspace">
-      <!-- KAROBAR-INSPIRED CLEAN LEFT SIDEBAR (Desktop/Laptop) -->
+      <!-- RESTROX-STYLE FULL-HEIGHT LEFT SIDEBAR (Desktop/Laptop) -->
       <aside class="kb-sidebar" aria-label="Owner Navigation">
-        <div class="kb-biz-card" ${primaryMode ? `onclick="setOwnerTab('profile')"` : `style="cursor:default;"`}>
-          <div class="kb-biz-logo"><img src="assets/logo.jpg" alt="Khante Pinte" /></div>
-          <div class="kb-biz-meta">
-            <strong>Khante Pinte</strong>
-            <span>${escapeHtml(ownerDisplayName)} · ${primaryMode ? 'Primary Owner' : 'Authorized Co-Owner'}</span>
+        <div class="rx-side-brand-bar">
+          <div class="rx-side-brand-left" onclick="setOwnerTab('orders')">
+            <span class="rx-side-mark"><img src="assets/logo.jpg" alt="Khante Pinte" /></span>
+            <strong class="rx-side-wordmark">Khante<span>Pinte</span></strong>
+          </div>
+          <div class="rx-side-brand-tools">
+            <button type="button" class="rx-side-ic-btn" onclick="manualRefreshOwnerData()" title="Sync latest data" aria-label="Refresh">
+              <i class="fa-solid fa-rotate"></i>
+            </button>
+            <button type="button" class="rx-side-ic-btn" onclick="toggleThemeMode()" title="Switch Light / Dark Mode" aria-label="Switch Theme">
+              <i class="fa-regular fa-moon"></i>
+            </button>
           </div>
         </div>
 
-        <div class="kb-nav-section">Business</div>
-        <button class="kb-nav-item ${ownerTab === 'orders' ? 'active' : ''}" onclick="setOwnerTab('orders')">
-          <i class="fa-solid fa-box"></i><span>Orders &amp; KOT</span>
-          ${activeCount > 0 ? `<span class="kb-nav-badge">${activeCount}</span>` : ''}
-        </button>
-        <button class="kb-nav-item ${ownerTab === 'credits' ? 'active' : ''}" onclick="setOwnerTab('credits')">
-          <i class="fa-solid fa-hand-holding-dollar"></i><span>Credit &amp; Parties</span>
-          ${pendingCreditCount > 0 ? `<span class="kb-nav-badge warn">${pendingCreditCount}</span>` : ''}
-        </button>
-        <button class="kb-nav-item ${ownerTab === 'self_order' ? 'active' : ''}" onclick="setOwnerTab('self_order')">
-          <i class="fa-solid fa-file-invoice"></i><span>Self Order / Bill</span>
-        </button>
-        <button class="kb-nav-item ${ownerTab === 'finance' ? 'active' : ''}" onclick="setOwnerTab('finance')">
-          <i class="fa-solid fa-wallet"></i><span>Expenses &amp; Income</span>
-        </button>
-        <button class="kb-nav-item ${ownerTab === 'analytics' ? 'active' : ''}" onclick="setOwnerTab('analytics')">
-          <i class="fa-solid fa-chart-line"></i><span>Analytics &amp; Reports</span>
-        </button>
+        <div class="kb-biz-card" ${primaryMode ? `onclick="setOwnerTab('profile')"` : `style="cursor:default;"`}>
+          <div class="kb-biz-logo"><i class="fa-solid fa-store"></i></div>
+          <div class="kb-biz-meta">
+            <strong>Khante Pinte</strong>
+            <span><i class="fa-solid fa-crown" style="color:#d97706; margin-right:3px;"></i>${primaryMode ? 'Primary Owner' : 'Authorized Co-Owner'}</span>
+          </div>
+          ${primaryMode ? `<i class="fa-solid fa-chevron-down rx-biz-chev"></i>` : ''}
+        </div>
 
-        <div class="kb-nav-section">Operations</div>
-        <button class="kb-nav-item ${ownerTab === 'menu' ? 'active' : ''}" onclick="setOwnerTab('menu')">
-          <i class="fa-solid fa-utensils"></i><span>Menu &amp; Delivery</span>
-        </button>
-        <button class="kb-nav-item ${ownerTab === 'vouchers' ? 'active' : ''}" onclick="setOwnerTab('vouchers')">
-          <i class="fa-solid fa-award"></i><span>Vouchers &amp; Rewards</span>
-        </button>
-        ${primaryMode ? `
-          <div class="kb-nav-section">Owner Private</div>
-          <button class="kb-nav-item ${ownerTab === 'riders' ? 'active' : ''}" onclick="setOwnerTab('riders')">
-            <i class="fa-solid fa-users"></i><span>Staff &amp; Payroll</span>
-            <span class="kb-nav-count">${totalStaffCount}</span>
+        <div class="rx-side-nav-scroll">
+          <button class="kb-nav-item ${ownerTab === 'analytics' ? 'active' : ''}" onclick="setOwnerTab('analytics')">
+            <i class="fa-solid fa-chart-pie"></i><span>Dashboard</span>
           </button>
-          <button class="kb-nav-item ${ownerTab === 'vendors' ? 'active' : ''}" onclick="setOwnerTab('vendors')">
-            <i class="fa-solid fa-receipt"></i><span>CR Good Vendor</span>
-            ${openCrGoodCount > 0 ? `<span class="kb-nav-badge warn">${openCrGoodCount}</span>` : `<span class="kb-nav-count">${crGoodVendors.length}</span>`}
+          <button class="kb-nav-item ${ownerTab === 'orders' ? 'active' : ''}" onclick="setOwnerTab('orders')">
+            <i class="fa-solid fa-receipt"></i><span>Orders &amp; KOT</span>
+            ${activeCount > 0 ? `<span class="kb-nav-badge">${activeCount}</span>` : ''}
           </button>
-          <button class="kb-nav-item ${ownerTab === 'inventory' ? 'active' : ''}" onclick="setOwnerTab('inventory')">
-            <i class="fa-solid fa-boxes-stacked"></i><span>Stock &amp; Pricing</span>
+          <button class="kb-nav-item ${ownerTab === 'self_order' ? 'active' : ''}" onclick="setOwnerTab('self_order')">
+            <i class="fa-solid fa-file-invoice"></i><span>Self Order / Bill</span>
           </button>
-          <button class="kb-nav-item ${ownerTab === 'payments' ? 'active' : ''}" onclick="setOwnerTab('payments')">
-            <i class="fa-solid fa-key"></i><span>Payment API</span>
+          <button class="kb-nav-item ${ownerTab === 'menu' ? 'active' : ''}" onclick="setOwnerTab('menu')">
+            <i class="fa-solid fa-utensils"></i><span>Menu &amp; Delivery</span>
           </button>
-          <button class="kb-nav-item ${ownerTab === 'audit' ? 'active' : ''}" onclick="setOwnerTab('audit')">
-            <i class="fa-solid fa-shield-halved"></i><span>Activity Log</span>
-            ${coOwnerAuditCount > 0 ? `<span class="kb-nav-badge warn">${coOwnerAuditCount}</span>` : `<span class="kb-nav-count">${ownerAuditLogs.length}</span>`}
+          <button class="kb-nav-item ${ownerTab === 'credits' ? 'active' : ''}" onclick="setOwnerTab('credits')">
+            <i class="fa-solid fa-hand-holding-dollar"></i><span>Credit &amp; Parties</span>
+            ${pendingCreditCount > 0 ? `<span class="kb-nav-badge warn">${pendingCreditCount}</span>` : ''}
           </button>
-          <button class="kb-nav-item ${ownerTab === 'profile' ? 'active' : ''}" onclick="setOwnerTab('profile')">
-            <i class="fa-solid fa-sliders"></i><span>Owner Settings</span>
+          <button class="kb-nav-item ${ownerTab === 'finance' ? 'active' : ''}" onclick="setOwnerTab('finance')">
+            <i class="fa-solid fa-wallet"></i><span>Accounting</span>
           </button>
-        ` : ''}
+          <button class="kb-nav-item ${ownerTab === 'vouchers' ? 'active' : ''}" onclick="setOwnerTab('vouchers')">
+            <i class="fa-solid fa-award"></i><span>Vouchers &amp; Rewards</span>
+          </button>
+          ${primaryMode ? `
+            <div class="kb-nav-section">Management</div>
+            <button class="kb-nav-item ${ownerTab === 'riders' ? 'active' : ''}" onclick="setOwnerTab('riders')">
+              <i class="fa-solid fa-users"></i><span>Staff &amp; Payroll</span>
+              <span class="kb-nav-count">${totalStaffCount}</span>
+            </button>
+            <button class="kb-nav-item ${ownerTab === 'inventory' ? 'active' : ''}" onclick="setOwnerTab('inventory')">
+              <i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span>
+            </button>
+            <button class="kb-nav-item ${ownerTab === 'vendors' ? 'active' : ''}" onclick="setOwnerTab('vendors')">
+              <i class="fa-solid fa-truck-field"></i><span>CR Good Vendor</span>
+              ${openCrGoodCount > 0 ? `<span class="kb-nav-badge warn">${openCrGoodCount}</span>` : `<span class="kb-nav-count">${crGoodVendors.length}</span>`}
+            </button>
+            <button class="kb-nav-item ${ownerTab === 'payments' ? 'active' : ''}" onclick="setOwnerTab('payments')">
+              <i class="fa-solid fa-qrcode"></i><span>Payment API</span>
+            </button>
+            <button class="kb-nav-item ${ownerTab === 'audit' ? 'active' : ''}" onclick="setOwnerTab('audit')">
+              <i class="fa-solid fa-shield-halved"></i><span>Activity Log</span>
+              ${coOwnerAuditCount > 0 ? `<span class="kb-nav-badge warn">${coOwnerAuditCount}</span>` : `<span class="kb-nav-count">${ownerAuditLogs.length}</span>`}
+            </button>
+            <button class="kb-nav-item ${ownerTab === 'profile' ? 'active' : ''}" onclick="setOwnerTab('profile')">
+              <i class="fa-solid fa-gear"></i><span>Settings</span>
+            </button>
+          ` : ''}
+        </div>
 
-        <div class="kb-nav-section">Account</div>
-        <button class="kb-nav-item danger" onclick="logoutOwner()">
-          <i class="fa-solid fa-right-from-bracket"></i><span>Sign Out</span>
-        </button>
+        <div class="rx-side-footer">
+          <div class="rx-side-user" ${primaryMode ? `onclick="setOwnerTab('profile')"` : ''}>
+            <span class="rx-side-user-av">${escapeHtml((ownerDisplayName || 'O').trim().slice(0, 2).toUpperCase())}</span>
+            <div class="rx-side-user-meta">
+              <strong>${escapeHtml(ownerDisplayName)}</strong>
+              <span>${escapeHtml(currentUser?.email || '')}</span>
+            </div>
+          </div>
+          <button type="button" class="rx-side-logout-btn" onclick="logoutOwner()" title="Sign Out" aria-label="Sign Out">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
       </aside>
 
       <!-- MAIN CLEAN WORKSPACE -->
       <div class="kb-main">
         <div class="kb-topbar">
-          <div>
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <h2 class="kb-page-title">${escapeHtml(activeMeta.title)}</h2>
-              ${!primaryMode
-                ? `<span class="pay-verify-pill pending"><i class="fa-solid fa-shield-halved"></i> Authorized · Orders &amp; Credits · Logged to Owner</span>`
-                : (coOwnerAuditCount > 0 && ownerTab !== 'audit'
-                    ? `<button type="button" class="kb-co-alert-pill" onclick="ownerAuditFilter='co_owner'; setOwnerTab('audit')" title="View Authorized Co-Owner activity"><i class="fa-solid fa-user-shield"></i> ${coOwnerAuditCount} Co-Owner Edit${coOwnerAuditCount === 1 ? '' : 's'}</button>`
-                    : '')
-              }
-            </div>
-            <p class="kb-page-sub">${escapeHtml(activeMeta.sub)}</p>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0;">
+            <h2 class="kb-page-title">${escapeHtml(activeMeta.title)}</h2>
+            ${!primaryMode
+              ? `<span class="pay-verify-pill pending"><i class="fa-solid fa-shield-halved"></i> Co-Owner</span>`
+              : (coOwnerAuditCount > 0 && ownerTab !== 'audit'
+                  ? `<button type="button" class="kb-co-alert-pill" onclick="ownerAuditFilter='co_owner'; setOwnerTab('audit')" title="View Co-Owner activity"><i class="fa-solid fa-user-shield"></i> ${coOwnerAuditCount} Co-Owner Log${coOwnerAuditCount === 1 ? '' : 's'}</button>`
+                  : '')
+            }
           </div>
           <div class="kb-quick-controls">
-            <button class="btn btn-outline btn-sm" onclick="testLoudAlarmSound()" title="Enable & Test Loud Order Alarm">
-              <i class="fa-solid fa-volume-high" style="color:var(--crimson);"></i> Alarm
+            <button class="btn btn-outline btn-sm" onclick="testLoudAlarmSound()" title="Test Order Alarm">
+              <i class="fa-solid fa-volume-high" style="color:var(--crimson);"></i>
             </button>
             ${kpUsbPrinter.device ? `
-              <button class="owner-usb-btn connected" onclick="testThermalUsbPrinter()" title="Click to Test Print on ${escapeHtml(kpUsbPrinter.name)}">
-                <i class="fa-solid fa-print"></i> USB · Test
+              <button class="owner-usb-btn connected" onclick="testThermalUsbPrinter()" title="Test Print on ${escapeHtml(kpUsbPrinter.name)}">
+                <i class="fa-solid fa-print"></i> USB
               </button>
-              <button class="btn btn-ghost btn-sm" onclick="disconnectThermalUsbPrinter()" title="Disconnect USB Printer" style="padding:6px 8px;">
+              <button class="btn btn-ghost btn-sm" onclick="disconnectThermalUsbPrinter()" title="Disconnect USB" style="padding:6px 8px;">
                 <i class="fa-solid fa-plug-circle-xmark"></i>
               </button>
             ` : `
-              <button class="owner-usb-btn" onclick="connectThermalUsbPrinter()" title="Connect 80mm POS USB Thermal Printer">
-                <i class="fa-solid fa-print"></i> USB Printer
+              <button class="owner-usb-btn" onclick="connectThermalUsbPrinter()" title="Connect 80mm POS USB Printer">
+                <i class="fa-solid fa-print"></i> Printer
               </button>
             `}
             ${primaryMode ? `
               <button class="owner-winter-btn ${storeSettings.christmas_theme_enabled ? 'active' : ''}" onclick="changeChristmasTheme(${!storeSettings.christmas_theme_enabled})" title="Toggle Winter Theme">
-                <i class="fa-regular fa-snowflake"></i> ${storeSettings.christmas_theme_enabled ? 'Winter ON' : 'Winter OFF'}
+                <i class="fa-regular fa-snowflake"></i>
               </button>
               <select class="form-select kb-mini-sel" onchange="changeCustomerUiMode(this.value)" aria-label="Customer UI View">
                 <option value="v1" ${(storeSettings.customer_ui_mode || 'v1') === 'v1' ? 'selected' : ''}>1st View</option>
@@ -1703,39 +1728,12 @@ function renderOwnerPortal() {
                 <option value="v3" ${storeSettings.customer_ui_mode === 'v3' ? 'selected' : ''}>3rd View</option>
               </select>
               <select class="form-select kb-mini-sel" onchange="changeStoreOverride(this.value)" aria-label="Store Hours">
-                <option value="auto" ${storeSettings.hours_override === 'auto' ? 'selected' : ''}>Auto (${escapeHtml(schedLbl.rangeShort)} NPT)</option>
-                <option value="open" ${storeSettings.hours_override === 'open' ? 'selected' : ''}>Force Open</option>
-                <option value="closed" ${storeSettings.hours_override === 'closed' ? 'selected' : ''}>Force Closed</option>
+                <option value="auto" ${storeSettings.hours_override === 'auto' ? 'selected' : ''}>Auto (${escapeHtml(schedLbl.rangeShort)})</option>
+                <option value="open" ${storeSettings.hours_override === 'open' ? 'selected' : ''}>Open</option>
+                <option value="closed" ${storeSettings.hours_override === 'closed' ? 'selected' : ''}>Closed</option>
               </select>
             ` : ''}
           </div>
-        </div>
-
-        <!-- CLEAN SUMMARY STRIP -->
-        <div class="kb-kpi-row">
-          <div class="kb-kpi-card" onclick="setOwnerTab('analytics')">
-            <span class="kb-kpi-lbl">Realized Sales</span>
-            <strong class="kb-kpi-val" style="color:var(--open-text);">${formatRs(realizedSales)}</strong>
-          </div>
-          <div class="kb-kpi-card" onclick="setOwnerTab('credits')">
-            <span class="kb-kpi-lbl">Pending Credit (${pendingCreditCount})</span>
-            <strong class="kb-kpi-val" style="color:${pendingCreditTotal > 0 ? '#b45309' : 'var(--cream)'};">${formatRs(pendingCreditTotal)}</strong>
-          </div>
-          <div class="kb-kpi-card" onclick="setOwnerTab('orders')">
-            <span class="kb-kpi-lbl">Active Parcels</span>
-            <strong class="kb-kpi-val">${activeCount}</strong>
-          </div>
-          ${primaryMode ? `
-            <div class="kb-kpi-card" onclick="setOwnerTab('vendors')">
-              <span class="kb-kpi-lbl">CR Good Vendor (${openCrGoodCount})</span>
-              <strong class="kb-kpi-val" style="color:${totalCrGoodDue > 0 ? 'var(--closed)' : 'var(--open-text)'};">${formatRs(totalCrGoodDue)}</strong>
-            </div>
-          ` : `
-            <div class="kb-kpi-card" onclick="setOwnerTab('menu')">
-              <span class="kb-kpi-lbl">Menu Items</span>
-              <strong class="kb-kpi-val">${menuItems.length}</strong>
-            </div>
-          `}
         </div>
 
         <!-- MOBILE HORIZONTAL TABS (Hidden on Desktop where Sidebar shows) -->
@@ -1901,63 +1899,105 @@ function renderOwnerMenuItemsListHtml() {
     return okQ && okOff && okCat;
   });
   if (list.length === 0) {
-    return `<div class="empty-state"><i class="fa-solid fa-tag"></i>No menu items match this filter.</div>`;
-  }
-  return list.map(m => {
-    const pct = getOfferPercent(m);
-    const eff = getEffectivePrice(m);
     return `
-      <div class="owner-menu-item ${pct > 0 ? 'has-offer' : ''}">
-        <div class="owner-menu-top">
-          <div class="ow-menu-id">
-            <img src="${escapeHtml(resolveMenuImage(m))}" alt="" class="ow-menu-thumb" loading="lazy" />
-            <div style="min-width:0; flex:1;">
-              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                <span class="kp-veg-dot ${m.is_veg ? 'veg' : 'nonveg'}" title="${m.is_veg ? 'Veg' : 'Non-Veg'}"></span>
-                <strong class="ow-menu-name">${escapeHtml(m.name)}</strong>
-                ${pct > 0 ? `<span class="offer-pill">-${pct}% OFF</span>` : ''}
-              </div>
-              <div class="ow-menu-meta">
-                <span>${escapeHtml(m.category)}</span>
-                <span>·</span>
-                <strong style="color:var(--crimson); font-variant-numeric:tabular-nums;">${formatRs(eff)}</strong>
-                ${pct > 0 ? `<span class="price-old">${formatRs(m.price)}</span>` : ''}
-              </div>
-            </div>
-          </div>
-          <div class="ow-menu-head-actions">
-            <button class="btn btn-sm ${m.available ? 'btn-success' : 'btn-outline'}" onclick="toggleDishAvailability('${m.id}', ${!m.available})">${m.available ? 'In Stock' : 'Sold Out'}</button>
-            <button class="btn btn-danger btn-sm" onclick="ownerDeleteMenuItem('${m.id}', '${escapeHtml(m.name).replace(/'/g, '')}')" title="Delete Item" aria-label="Delete ${escapeHtml(m.name)}"><i class="fa-solid fa-trash"></i></button>
-          </div>
-        </div>
-
-        <div class="owner-offer-controls">
-          <div class="owner-field-mini">
-            <label>Regular (Rs.)</label>
-            <input type="number" id="mpPrice_${m.id}" class="form-input ow-mini-input" value="${m.price}" min="1" oninput="ownerSyncItemOfferFromPct('${m.id}')" />
-          </div>
-          <div class="owner-field-mini">
-            <label>Offer (%)</label>
-            <input type="number" id="mpPct_${m.id}" class="form-input ow-mini-input" value="${pct > 0 ? pct : ''}" min="0" max="90" placeholder="-10%" oninput="ownerSyncItemOfferFromPct('${m.id}')" />
-          </div>
-          <div class="owner-field-mini">
-            <label>Offer (Rs.)</label>
-            <input type="number" id="mpOffer_${m.id}" class="form-input ow-mini-input" value="${m.offer_price || ''}" min="1" placeholder="None" oninput="ownerSyncItemPctFromOffer('${m.id}')" />
-          </div>
-          <button class="btn btn-primary btn-sm ow-menu-save-btn" onclick="ownerUpdateItemPriceOffer('${m.id}')">
-            <i class="fa-solid fa-check"></i> Save
-          </button>
-
-          <div class="offer-quick-row">
-            ${[5, 10, 15, 20, 25].map(p => `
-              <button type="button" class="offer-quick-btn ${pct === p ? 'active' : ''}" onclick="ownerQuickSetItemPct('${m.id}', ${p})">-${p}%</button>
-            `).join('')}
-            ${pct > 0 ? `<button type="button" class="offer-quick-btn clear-btn" onclick="ownerQuickSetItemPct('${m.id}', 0)">Clear</button>` : ''}
-          </div>
-        </div>
+      <div class="rx-empty-table">
+        <i class="fa-solid fa-utensils"></i>
+        <strong>No dishes found</strong>
+        <span>Try another search or category filter.</span>
       </div>
     `;
-  }).join('');
+  }
+  return `
+    <div class="rx-table-scroll">
+      <table class="rx-table">
+        <thead>
+          <tr>
+            <th style="width:44px;">SN</th>
+            <th>Dish Name</th>
+            <th>Price</th>
+            <th>Category</th>
+            <th>Type</th>
+            <th style="width:94px;">Available</th>
+            <th style="width:96px; text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${list.map((m, idx) => {
+            const pct = getOfferPercent(m);
+            const eff = getEffectivePrice(m);
+            const isEd = ownerEditingMenuId === m.id;
+            return `
+              <tr class="${isEd ? 'rx-row-editing' : ''}">
+                <td class="rx-sn">${idx + 1}</td>
+                <td>
+                  <div class="rx-item-cell">
+                    <img src="${escapeHtml(resolveMenuImage(m))}" alt="" class="rx-dish-thumb" loading="lazy" />
+                    <div class="rx-item-txt">
+                      <strong>${escapeHtml(m.name)}</strong>
+                      ${pct > 0 ? `<span class="offer-pill" style="margin-left:4px;">-${pct}%</span>` : ''}
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <span class="rx-price-green">${formatRs(eff)}</span>
+                  ${pct > 0 ? `<span class="price-old" style="margin-left:4px;">${formatRs(m.price)}</span>` : ''}
+                </td>
+                <td class="rx-muted-cell" style="text-transform:capitalize;">${escapeHtml(m.category)}</td>
+                <td>
+                  <span class="rx-type-dot"><span class="kp-veg-dot ${m.is_veg ? 'veg' : 'nonveg'}"></span> ${m.is_veg ? 'Veg' : 'Non-Veg'}</span>
+                </td>
+                <td>
+                  <button type="button" class="rx-toggle ${m.available ? 'is-on' : ''}" onclick="toggleDishAvailability('${m.id}', ${!m.available})" aria-label="Toggle availability" title="${m.available ? 'Available — Click to mark Sold Out' : 'Sold Out — Click to make Available'}">
+                    <span></span>
+                  </button>
+                </td>
+                <td>
+                  <div class="rx-row-actions">
+                    <button type="button" class="rx-act-btn ${isEd ? 'active' : ''}" onclick="ownerEditingMenuId = ownerEditingMenuId === '${m.id}' ? '' : '${m.id}'; renderOwnerTabBody()" title="Edit Price / Offer">
+                      <i class="fa-solid ${isEd ? 'fa-xmark' : 'fa-pen'}"></i>
+                    </button>
+                    <button type="button" class="rx-act-btn danger" onclick="ownerDeleteMenuItem('${m.id}', '${escapeHtml(m.name).replace(/'/g, '')}')" title="Delete Dish">
+                      <i class="fa-solid fa-trash"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              ${isEd ? `
+                <tr class="rx-edit-drawer-row">
+                  <td colspan="7">
+                    <div class="rx-inline-editor">
+                      <div class="owner-field-mini">
+                        <label>Regular (Rs.)</label>
+                        <input type="number" id="mpPrice_${m.id}" class="form-input ow-mini-input" value="${m.price}" min="1" oninput="ownerSyncItemOfferFromPct('${m.id}')" />
+                      </div>
+                      <div class="owner-field-mini">
+                        <label>Offer (%)</label>
+                        <input type="number" id="mpPct_${m.id}" class="form-input ow-mini-input" value="${pct > 0 ? pct : ''}" min="0" max="90" placeholder="0" oninput="ownerSyncItemOfferFromPct('${m.id}')" />
+                      </div>
+                      <div class="owner-field-mini">
+                        <label>Offer (Rs.)</label>
+                        <input type="number" id="mpOffer_${m.id}" class="form-input ow-mini-input" value="${m.offer_price || ''}" min="1" placeholder="None" oninput="ownerSyncItemPctFromOffer('${m.id}')" />
+                      </div>
+                      <div class="offer-quick-row">
+                        ${[5, 10, 15, 20, 25].map(p => `
+                          <button type="button" class="offer-quick-btn ${pct === p ? 'active' : ''}" onclick="ownerQuickSetItemPct('${m.id}', ${p})">-${p}%</button>
+                        `).join('')}
+                        ${pct > 0 ? `<button type="button" class="offer-quick-btn clear-btn" onclick="ownerQuickSetItemPct('${m.id}', 0)">Clear</button>` : ''}
+                      </div>
+                      <button class="btn btn-primary btn-sm" onclick="ownerUpdateItemPriceOffer('${m.id}')">
+                        <i class="fa-solid fa-check"></i> Save
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ` : ''}
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+      <div class="rx-table-foot">Showing ${list.length} of ${menuItems.length} dishes</div>
+    </div>
+  `;
 }
 
 /* ==========================================================================
@@ -2234,138 +2274,166 @@ function _renderOwnerTabBodyCore() {
       `}
 
       ${ownerInvSubTab === 'stock' ? `
-        <div class="kpi-grid">
-          <div class="kpi-box"><div class="kpi-label">Inventory SKUs</div><div class="kpi-val">${invItems.length}</div></div>
-          <div class="kpi-box"><div class="kpi-label">Low / Zero Stock (≤5)</div><div class="kpi-val" style="color:${lowStockCount > 0 ? 'var(--amber)' : 'var(--open-text)'};">${lowStockCount}</div></div>
-          ${primaryMode ? `<div class="kpi-box"><div class="kpi-label">Stock Cost Value</div><div class="kpi-val">${formatRs(totalCostValue)}</div></div>` : ''}
-          <div class="kpi-box"><div class="kpi-label">Active Offers</div><div class="kpi-val">${activeOffersInv}</div></div>
+        <div class="rx-kpi-strip-3">
+          <div class="kb-kpi-card rx-kpi-sky">
+            <div class="rx-kpi-head">
+              <span class="rx-kpi-ic ic-sky"><i class="fa-solid fa-dollar-sign"></i></span>
+              <span class="kb-kpi-lbl">Total Stock Value</span>
+            </div>
+            <strong class="kb-kpi-val">${formatRs(totalCostValue)}</strong>
+          </div>
+          <div class="kb-kpi-card rx-kpi-amber">
+            <div class="rx-kpi-head">
+              <span class="rx-kpi-ic ic-amber"><i class="fa-solid fa-boxes-stacked"></i></span>
+              <span class="kb-kpi-lbl">Inventory SKUs</span>
+              <span class="rx-kpi-tag tag-green">${activeOffersInv} Offers</span>
+            </div>
+            <strong class="kb-kpi-val">${invItems.length} Items</strong>
+          </div>
+          <div class="kb-kpi-card rx-kpi-rose">
+            <div class="rx-kpi-head">
+              <span class="rx-kpi-ic ic-rose"><i class="fa-solid fa-circle-exclamation"></i></span>
+              <span class="kb-kpi-lbl">Low Stock Items</span>
+            </div>
+            <strong class="kb-kpi-val">${lowStockCount} Items</strong>
+          </div>
         </div>
 
-        ${primaryMode ? `
+        <div class="rx-toolbar-row">
+          <div class="chip-row" style="margin:0;">
+            <button class="chip ${ownerInvCatFilter === 'core' ? 'active' : ''}" onclick="ownerInvCatFilter='core'; renderOwnerTabBody()">Core (${coreItems.length})</button>
+            <button class="chip ${ownerInvCatFilter === 'liquors' ? 'active' : ''}" onclick="ownerInvCatFilter='liquors'; renderOwnerTabBody()">Liquors</button>
+            <button class="chip ${ownerInvCatFilter === 'beverages' ? 'active' : ''}" onclick="ownerInvCatFilter='beverages'; renderOwnerTabBody()">Beverages</button>
+            <button class="chip ${ownerInvCatFilter === 'sweets' ? 'active' : ''}" onclick="ownerInvCatFilter='sweets'; renderOwnerTabBody()">Sweets</button>
+            <button class="chip ${ownerInvCatFilter === 'party' ? 'active' : ''}" onclick="ownerInvCatFilter='party'; renderOwnerTabBody()">Party</button>
+            <button class="chip ${ownerInvCatFilter === 'cigarettes' ? 'active' : ''}" onclick="ownerInvCatFilter='cigarettes'; renderOwnerTabBody()">Cigarettes</button>
+            <button class="chip ${ownerInvCatFilter === 'all' ? 'active' : ''}" onclick="ownerInvCatFilter='all'; renderOwnerTabBody()">All (${menuItems.length})</button>
+          </div>
+          <div class="rx-toolbar-right">
+            <div class="self-search-wrap rx-compact-search">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" id="ownerInvSearchInput" class="form-input" value="${escapeHtml(ownerInvSearch)}" placeholder="Search..." oninput="onOwnerInvSearchInput(this.value)" />
+              ${ownerInvSearch ? `<button type="button" class="v2-search-clear" onclick="ownerInvSearch=''; renderOwnerTabBody()" aria-label="Clear"><i class="fa-solid fa-xmark"></i></button>` : ''}
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="ownerShowAddInvForm=!ownerShowAddInvForm; renderOwnerTabBody()">
+              <i class="fa-solid ${ownerShowAddInvForm ? 'fa-xmark' : 'fa-plus'}"></i> ${ownerShowAddInvForm ? 'Close' : 'Add New'}
+            </button>
+          </div>
+        </div>
+
+        ${ownerShowAddInvForm ? `
         <div class="order-card" style="margin-bottom:14px;">
-          <h3 style="font-size:0.95rem; color:var(--crimson);"><i class="fa-solid fa-plus-circle"></i> Add Product to Inventory &amp; Store</h3>
+          <h3 style="font-size:0.92rem; color:var(--crimson); margin-bottom:10px;">Add Stock Item</h3>
           <form onsubmit="ownerAddInventoryItem(event)" class="form-grid two-col">
             <input type="text" id="invAddName" class="form-input" placeholder="Product Name (e.g. Signature Red Full)" required />
             <select id="invAddCat" class="form-select">
-              <option value="liquors">Liquors</option>
-              <option value="beverages">Beverages</option>
-              <option value="sweets">Cakes &amp; Sweets</option>
-              <option value="party">Party Supplies</option>
-              <option value="cigarettes">Cigarettes</option>
+              <option value="liquors">Liquors</option><option value="beverages">Beverages</option>
+              <option value="sweets">Cakes &amp; Sweets</option><option value="party">Party Supplies</option><option value="cigarettes">Cigarettes</option>
               <option value="momo">Momo</option><option value="khaja">Khaja</option><option value="starter">Starter</option>
               <option value="shitan">Shitan</option><option value="bhojan">Bhojan</option><option value="curry">Curry &amp; Gravy</option>
               <option value="pizza">Pizza</option><option value="burger">Burger</option><option value="salad">Salad</option>
             </select>
-            <input type="number" id="invAddCost" class="form-input" placeholder="Vendor Purchase Cost (Rs.)" min="0" step="1" />
+            <input type="number" id="invAddCost" class="form-input" placeholder="Purchase Cost (Rs.)" min="0" step="1" />
             <input type="number" id="invAddPrice" class="form-input" placeholder="Selling Price (Rs.)" min="1" required oninput="syncInvAddFromPct()" />
-            <input type="number" id="invAddPct" class="form-input" placeholder="Discount % (e.g. 10)" min="0" max="90" oninput="syncInvAddFromPct()" />
+            <input type="number" id="invAddPct" class="form-input" placeholder="Discount % (optional)" min="0" max="90" oninput="syncInvAddFromPct()" />
             <input type="number" id="invAddOffer" class="form-input" placeholder="Offer Price (Rs., optional)" min="1" />
             <input type="number" id="invAddStock" class="form-input" placeholder="Opening Stock Qty" min="0" value="10" />
             <select id="invAddVendor" class="form-select">
-              <option value="">-- Select Vendor (Optional) --</option>
+              <option value="">-- Supplier (Optional) --</option>
               ${vendors.map(v => `<option value="${v.id}">${escapeHtml(v.name)}</option>`).join('')}
             </select>
-            <input type="text" id="invAddImg" class="form-input" placeholder="Product Image URL (optional)" />
-            <input type="text" id="invAddDesc" class="form-input" placeholder="Short description (e.g. 750ml Bottle • Biratnagar)" />
-            <button type="submit" class="btn btn-primary" style="grid-column:1/-1;"><i class="fa-solid fa-plus"></i> Save to Inventory &amp; Publish to Store</button>
+            <input type="text" id="invAddImg" class="form-input" placeholder="Image URL (optional)" />
+            <input type="text" id="invAddDesc" class="form-input" placeholder="Short description (optional)" />
+            <button type="submit" class="btn btn-primary" style="grid-column:1/-1;"><i class="fa-solid fa-plus"></i> Save Item</button>
           </form>
         </div>
         ` : ''}
 
-        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:12px;">
-          <div class="chip-row">
-            <button class="chip ${ownerInvCatFilter === 'core' ? 'active' : ''}" onclick="ownerInvCatFilter='core'; renderOwnerTabBody()">Inventory Core (${coreItems.length})</button>
-            <button class="chip ${ownerInvCatFilter === 'liquors' ? 'active' : ''}" onclick="ownerInvCatFilter='liquors'; renderOwnerTabBody()"><i class="fa-solid fa-wine-bottle"></i> Liquors</button>
-            <button class="chip ${ownerInvCatFilter === 'beverages' ? 'active' : ''}" onclick="ownerInvCatFilter='beverages'; renderOwnerTabBody()"><i class="fa-solid fa-bottle-droplet"></i> Beverages</button>
-            <button class="chip ${ownerInvCatFilter === 'sweets' ? 'active' : ''}" onclick="ownerInvCatFilter='sweets'; renderOwnerTabBody()"><i class="fa-solid fa-cake-candles"></i> Cakes &amp; Sweets</button>
-            <button class="chip ${ownerInvCatFilter === 'party' ? 'active' : ''}" onclick="ownerInvCatFilter='party'; renderOwnerTabBody()"><i class="fa-solid fa-champagne-glasses"></i> Party</button>
-            <button class="chip ${ownerInvCatFilter === 'cigarettes' ? 'active' : ''}" onclick="ownerInvCatFilter='cigarettes'; renderOwnerTabBody()"><i class="fa-solid fa-smoking"></i> Cigarettes</button>
-            <button class="chip ${ownerInvCatFilter === 'all' ? 'active' : ''}" onclick="ownerInvCatFilter='all'; renderOwnerTabBody()">All (${menuItems.length})</button>
-          </div>
-          <div class="self-search-wrap ow-inv-search">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="ownerInvSearchInput" class="form-input" value="${escapeHtml(ownerInvSearch)}" placeholder="Search liquor, cigarette, cake..." oninput="onOwnerInvSearchInput(this.value)" />
-            ${ownerInvSearch ? `<button type="button" class="v2-search-clear" onclick="ownerInvSearch=''; renderOwnerTabBody()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>` : ''}
-          </div>
-        </div>
-
         <div class="ow-list-scroll">
           ${invItems.length === 0
-            ? `<div class="empty-state"><i class="fa-solid fa-boxes-stacked"></i>No items in this inventory category yet.</div>`
-            : invItems.map(m => {
-                const pct = getOfferPercent(m);
-                const eff = getEffectivePrice(m);
-                const cost = Number(m.cost_price || 0);
-                const stk = Number(m.stock_qty || 0);
-                const vend = primaryMode ? vendors.find(v => v.id === m.vendor_id) : null;
-                const profit = primaryMode && cost > 0 ? (eff - cost) : null;
-                const stkCls = stk <= 0 ? 'zero' : (stk <= 5 ? 'low' : '');
-                return `
-                  <div class="owner-menu-item ${pct > 0 ? 'has-offer' : ''}">
-                    <div class="owner-menu-top">
-                      <div class="ow-menu-id">
-                        <img src="${escapeHtml(resolveMenuImage(m))}" alt="" class="ow-menu-thumb" loading="lazy" />
-                        <div style="min-width:0; flex:1;">
-                          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                            <strong class="ow-menu-name">${escapeHtml(m.name)}</strong>
-                            ${pct > 0 ? `<span class="offer-pill">-${pct}% OFF</span>` : ''}
-                            <span class="stock-pill ${stkCls}"><i class="fa-solid fa-cubes"></i> Stock: ${stk}</span>
-                            ${profit !== null ? `<span class="margin-pill"><i class="fa-solid fa-arrow-trend-up"></i> Margin: ${formatRs(profit)}</span>` : ''}
-                          </div>
-                          <div class="ow-menu-meta">
-                            <span>${escapeHtml(m.category)}</span>
-                            <span>·</span>
-                            <span>Selling: <strong style="color:var(--crimson);">${formatRs(eff)}</strong></span>
-                            ${primaryMode && cost > 0 ? `<span>· Cost: <strong>${formatRs(cost)}</strong></span>` : ''}
-                            ${vend ? `<span>· ${escapeHtml(vend.name)}</span>` : ''}
-                          </div>
-                        </div>
-                      </div>
-                      ${primaryMode ? `
-                      <div class="ow-menu-head-actions">
-                        <button class="btn btn-sm ${m.available ? 'btn-success' : 'btn-outline'}" onclick="toggleDishAvailability('${m.id}', ${!m.available})">${m.available ? 'In Stock' : 'Sold Out'}</button>
-                        <button class="btn btn-danger btn-sm" onclick="ownerDeleteMenuItem('${m.id}', '${escapeHtml(m.name).replace(/'/g, '')}')" title="Delete Item" aria-label="Delete"><i class="fa-solid fa-trash"></i></button>
-                      </div>
-                      ` : `<span class="verify-badge ${m.available ? 'ok' : 'pending'}">${m.available ? 'In Stock' : 'Sold Out'}</span>`}
-                    </div>
-
-                    ${primaryMode ? `
-                    <div class="owner-offer-controls owner-inv-controls">
-                      <div class="owner-field-mini">
-                        <label>Cost (Rs.)</label>
-                        <input type="number" id="invCost_${m.id}" class="form-input ow-mini-input" value="${cost}" min="0" />
-                      </div>
-                      <div class="owner-field-mini">
-                        <label>Stock Qty</label>
-                        <input type="number" id="invStk_${m.id}" class="form-input ow-mini-input" value="${stk}" min="0" />
-                      </div>
-                      <div class="owner-field-mini">
-                        <label>Sell (Rs.)</label>
-                        <input type="number" id="invPrice_${m.id}" class="form-input ow-mini-input" value="${m.price}" min="1" oninput="syncInvRowFromPct('${m.id}')" />
-                      </div>
-                      <div class="owner-field-mini">
-                        <label>Offer (%)</label>
-                        <input type="number" id="invPct_${m.id}" class="form-input ow-mini-input" value="${pct > 0 ? pct : ''}" min="0" max="90" placeholder="-10%" oninput="syncInvRowFromPct('${m.id}')" />
-                      </div>
-                      <div class="owner-field-mini">
-                        <label>Offer (Rs.)</label>
-                        <input type="number" id="invOffer_${m.id}" class="form-input ow-mini-input" value="${m.offer_price || ''}" min="1" placeholder="None" />
-                      </div>
-                      <button class="btn btn-primary btn-sm ow-menu-save-btn" onclick="ownerSaveInventoryRow('${m.id}')">
-                        <i class="fa-solid fa-floppy-disk"></i> Save
-                      </button>
-
-                      <div class="offer-quick-row">
-                        ${[5, 10, 15, 20].map(p => `
-                          <button type="button" class="offer-quick-btn ${pct === p ? 'active' : ''}" onclick="ownerQuickSetItemPct('${m.id}', ${p})">-${p}%</button>
-                        `).join('')}
-                        ${pct > 0 ? `<button type="button" class="offer-quick-btn clear-btn" onclick="ownerQuickSetItemPct('${m.id}', 0)">Clear</button>` : ''}
-                      </div>
-                    </div>
-                    ` : ''}
-                  </div>
-                `;
-              }).join('')
+            ? `<div class="rx-empty-table">
+                 <i class="fa-solid fa-boxes-stacked"></i>
+                 <strong>No stock item found</strong>
+                 <span>Create a new stock item or switch categories above.</span>
+                 <button type="button" class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="ownerShowAddInvForm=true; renderOwnerTabBody()"><i class="fa-solid fa-plus"></i> Add New Item</button>
+               </div>`
+            : `<div class="rx-table-scroll">
+                <table class="rx-table">
+                  <thead>
+                    <tr>
+                      <th style="width:44px;">SN</th>
+                      <th>Stock Item</th>
+                      <th>Group</th>
+                      <th>Cost</th>
+                      <th>Price</th>
+                      <th>Stock</th>
+                      <th>Supplier</th>
+                      <th style="width:86px;">Status</th>
+                      <th style="width:88px; text-align:right;">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${invItems.map((m, idx) => {
+                      const pct = getOfferPercent(m);
+                      const eff = getEffectivePrice(m);
+                      const cost = Number(m.cost_price || 0);
+                      const stk = Number(m.stock_qty || 0);
+                      const vend = vendors.find(v => v.id === m.vendor_id);
+                      const stkCls = stk <= 0 ? 'zero' : (stk <= 5 ? 'low' : '');
+                      const isEd = ownerEditingInvId === m.id;
+                      return `
+                        <tr class="${isEd ? 'rx-row-editing' : ''}">
+                          <td class="rx-sn">${idx + 1}</td>
+                          <td>
+                            <div class="rx-item-cell">
+                              <img src="${escapeHtml(resolveMenuImage(m))}" alt="" class="rx-dish-thumb" loading="lazy" />
+                              <div class="rx-item-txt">
+                                <strong>${escapeHtml(m.name)}</strong>
+                                ${pct > 0 ? `<span class="offer-pill" style="margin-left:4px;">-${pct}%</span>` : ''}
+                              </div>
+                            </div>
+                          </td>
+                          <td class="rx-muted-cell" style="text-transform:capitalize;">${escapeHtml(m.category)}</td>
+                          <td class="rx-muted-cell">${cost > 0 ? formatRs(cost) : '-'}</td>
+                          <td><span class="rx-price-green">${formatRs(eff)}</span></td>
+                          <td><span class="stock-pill ${stkCls}">${stk}</span></td>
+                          <td class="rx-muted-cell">${vend ? escapeHtml(vend.name) : '-'}</td>
+                          <td>
+                            <button type="button" class="rx-toggle ${m.available ? 'is-on' : ''}" onclick="toggleDishAvailability('${m.id}', ${!m.available})" aria-label="Toggle availability">
+                              <span></span>
+                            </button>
+                          </td>
+                          <td>
+                            <div class="rx-row-actions">
+                              <button type="button" class="rx-act-btn ${isEd ? 'active' : ''}" onclick="ownerEditingInvId = ownerEditingInvId === '${m.id}' ? '' : '${m.id}'; renderOwnerTabBody()" title="Edit Stock & Price">
+                                <i class="fa-solid ${isEd ? 'fa-xmark' : 'fa-pen'}"></i>
+                              </button>
+                              <button type="button" class="rx-act-btn danger" onclick="ownerDeleteMenuItem('${m.id}', '${escapeHtml(m.name).replace(/'/g, '')}')" title="Delete">
+                                <i class="fa-solid fa-trash"></i>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        ${isEd ? `
+                          <tr class="rx-edit-drawer-row">
+                            <td colspan="9">
+                              <div class="rx-inline-editor">
+                                <div class="owner-field-mini"><label>Cost</label><input type="number" id="invCost_${m.id}" class="form-input ow-mini-input" value="${cost}" min="0" /></div>
+                                <div class="owner-field-mini"><label>Stock</label><input type="number" id="invStk_${m.id}" class="form-input ow-mini-input" value="${stk}" min="0" /></div>
+                                <div class="owner-field-mini"><label>Sell</label><input type="number" id="invPrice_${m.id}" class="form-input ow-mini-input" value="${m.price}" min="1" oninput="syncInvRowFromPct('${m.id}')" /></div>
+                                <div class="owner-field-mini"><label>Offer %</label><input type="number" id="invPct_${m.id}" class="form-input ow-mini-input" value="${pct > 0 ? pct : ''}" min="0" max="90" placeholder="0" oninput="syncInvRowFromPct('${m.id}')" /></div>
+                                <div class="owner-field-mini"><label>Offer Rs.</label><input type="number" id="invOffer_${m.id}" class="form-input ow-mini-input" value="${m.offer_price || ''}" min="1" placeholder="None" /></div>
+                                <button class="btn btn-primary btn-sm" onclick="ownerSaveInventoryRow('${m.id}')"><i class="fa-solid fa-check"></i> Save</button>
+                              </div>
+                            </td>
+                          </tr>
+                        ` : ''}
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+                <div class="rx-table-foot">Showing ${invItems.length} item${invItems.length === 1 ? '' : 's'}</div>
+              </div>`
           }
         </div>
       ` : ownerInvSubTab === 'vendors' ? `
@@ -2562,123 +2630,155 @@ function _renderOwnerTabBodyCore() {
     });
 
     body.innerHTML = `
-      <div class="kb-fin-grid" style="grid-template-columns:repeat(3, 1fr); margin-bottom:14px;">
-        <div class="kb-fin-card red">
-          <span class="kb-fin-lbl">Pending To Pay (Due)</span>
-          <strong class="kb-fin-val">${formatRs(totalDue)}</strong>
-          <small>${openCount} open credit${openCount === 1 ? '' : 's'}${overdueCount > 0 ? ` · ${overdueCount} overdue` : ''}</small>
+      <div class="rx-kpi-strip-3">
+        <div class="kb-kpi-card rx-kpi-rose">
+          <div class="rx-kpi-head">
+            <span class="rx-kpi-ic ic-rose"><i class="fa-solid fa-arrow-up-right-from-square"></i></span>
+            <span class="kb-kpi-lbl">To Pay (Due)</span>
+            <span class="rx-kpi-tag">${openCount} Open</span>
+          </div>
+          <strong class="kb-kpi-val">${formatRs(totalDue)}</strong>
         </div>
-        <div class="kb-fin-card green">
-          <span class="kb-fin-lbl">Total Paid / Cleared</span>
-          <strong class="kb-fin-val">${formatRs(totalPaid)}</strong>
-          <small>Settled amount</small>
+        <div class="kb-kpi-card rx-kpi-mint">
+          <div class="rx-kpi-head">
+            <span class="rx-kpi-ic ic-mint"><i class="fa-solid fa-check"></i></span>
+            <span class="kb-kpi-lbl">Paid / Cleared</span>
+          </div>
+          <strong class="kb-kpi-val">${formatRs(totalPaid)}</strong>
         </div>
-        <div class="kb-fin-card">
-          <span class="kb-fin-lbl">Total Entries</span>
-          <strong class="kb-fin-val">${crGoodVendors.length}</strong>
-          <small>Separate from Inventory Vendors</small>
+        <div class="kb-kpi-card rx-kpi-sky">
+          <div class="rx-kpi-head">
+            <span class="rx-kpi-ic ic-sky"><i class="fa-solid fa-receipt"></i></span>
+            <span class="kb-kpi-lbl">Total Entries</span>
+            ${overdueCount > 0 ? `<span class="rx-kpi-tag" style="background:#fee2e2; color:#b91c1c;">${overdueCount} Overdue</span>` : ''}
+          </div>
+          <strong class="kb-kpi-val">${crGoodVendors.length}</strong>
         </div>
       </div>
 
-      <div class="ow-split-panel">
-        <div class="order-card ow-sticky-panel" style="margin:0;">
-          <h3 style="font-size:0.95rem; color:var(--crimson); margin-bottom:10px;"><i class="fa-solid fa-plus-circle"></i> Add CR Good Vendor Entry</h3>
-          <form onsubmit="ownerAddCrGoodEntry(event)" class="form-grid">
+      <div class="rx-toolbar-row">
+        <div class="chip-row" style="margin:0;">
+          <button class="chip ${ownerCrGoodFilter === 'all' ? 'active' : ''}" onclick="ownerCrGoodFilter='all'; renderOwnerTabBody()">All (${crGoodVendors.length})</button>
+          <button class="chip ${ownerCrGoodFilter === 'unpaid' ? 'active' : ''}" onclick="ownerCrGoodFilter='unpaid'; renderOwnerTabBody()">Pending (${openCount})</button>
+          <button class="chip ${ownerCrGoodFilter === 'paid' ? 'active' : ''}" onclick="ownerCrGoodFilter='paid'; renderOwnerTabBody()">Paid</button>
+          <button class="chip ${ownerCrGoodFilter === 'overdue' ? 'active' : ''}" onclick="ownerCrGoodFilter='overdue'; renderOwnerTabBody()">Overdue (${overdueCount})</button>
+        </div>
+        <div class="rx-toolbar-right">
+          <div class="self-search-wrap rx-compact-search">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="ownerCrGoodSearchInput" class="form-input" placeholder="Search..." value="${escapeHtml(ownerCrGoodSearch)}" oninput="onOwnerCrGoodSearchInput(this.value)" />
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="ownerShowAddCrGoodForm=!ownerShowAddCrGoodForm; renderOwnerTabBody()">
+            <i class="fa-solid ${ownerShowAddCrGoodForm ? 'fa-xmark' : 'fa-plus'}"></i> ${ownerShowAddCrGoodForm ? 'Close' : 'Add New'}
+          </button>
+        </div>
+      </div>
+
+      ${ownerShowAddCrGoodForm ? `
+        <div class="order-card" style="margin-bottom:14px;">
+          <h3 style="font-size:0.92rem; color:var(--crimson); margin-bottom:10px;">Add CR Good Vendor Entry</h3>
+          <form onsubmit="ownerAddCrGoodEntry(event)" class="form-grid two-col">
             <div class="form-group">
               <label class="form-label">Name / From Whom <span class="req">*</span></label>
-              <input type="text" id="crgNameIn" class="form-input" list="crgVendorNamesList" placeholder="e.g. Ramesh Wholesale, Meat Pasal, Shop Name" required />
-              <datalist id="crgVendorNamesList">
-                ${uniqueNames.map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}
-              </datalist>
+              <input type="text" id="crgNameIn" class="form-input" list="crgVendorNamesList" placeholder="e.g. Ramesh Wholesale, Meat Pasal" required />
+              <datalist id="crgVendorNamesList">${uniqueNames.map(n => `<option value="${escapeHtml(n)}"></option>`).join('')}</datalist>
             </div>
             <div class="form-group">
-              <label class="form-label">Goods / What Taken on Credit <span class="req">*</span></label>
-              <input type="text" id="crgItemIn" class="form-input" placeholder="e.g. Chicken 15kg, 2 Crates Beer, Gas, Groceries" required />
-            </div>
-            <div class="form-grid two-col">
-              <div class="form-group">
-                <label class="form-label">Amount (Rs.) <span class="req">*</span></label>
-                <input type="number" id="crgAmtIn" class="form-input" min="1" placeholder="5000" required />
-              </div>
-              <div class="form-group">
-                <label class="form-label">Phone (Optional)</label>
-                <input type="tel" id="crgPhoneIn" class="form-input" placeholder="98XXXXXXXX" />
-              </div>
-            </div>
-            <div class="form-grid two-col">
-              <div class="form-group">
-                <label class="form-label">Taken Date</label>
-                <input type="date" id="crgTakenDateIn" class="form-input" value="${todayStr}" required />
-              </div>
-              <div class="form-group">
-                <label class="form-label">Return / Due Date (Optional)</label>
-                <input type="date" id="crgDueDateIn" class="form-input" />
-              </div>
+              <label class="form-label">Goods / What Taken <span class="req">*</span></label>
+              <input type="text" id="crgItemIn" class="form-input" placeholder="e.g. Chicken 15kg, Gas, Groceries" required />
             </div>
             <div class="form-group">
+              <label class="form-label">Amount (Rs.) <span class="req">*</span></label>
+              <input type="number" id="crgAmtIn" class="form-input" min="1" placeholder="5000" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Phone (Optional)</label>
+              <input type="tel" id="crgPhoneIn" class="form-input" placeholder="98XXXXXXXX" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Taken Date</label>
+              <input type="date" id="crgTakenDateIn" class="form-input" value="${todayStr}" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Due Date (Optional)</label>
+              <input type="date" id="crgDueDateIn" class="form-input" />
+            </div>
+            <div class="form-group" style="grid-column:1/-1;">
               <label class="form-label">Note (Optional)</label>
-              <input type="text" id="crgNoteIn" class="form-input" placeholder="e.g. Will pay next week" />
+              <input type="text" id="crgNoteIn" class="form-input" placeholder="Optional note" />
             </div>
-            <button type="submit" id="crgAddBtn" class="btn btn-primary btn-block"><i class="fa-solid fa-check"></i> Save CR Good Entry</button>
+            <button type="submit" id="crgAddBtn" class="btn btn-primary" style="grid-column:1/-1;"><i class="fa-solid fa-check"></i> Save Entry</button>
           </form>
         </div>
+      ` : ''}
 
-        <div>
-          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
-            <div class="chip-row" style="margin:0;">
-              <button class="chip ${ownerCrGoodFilter === 'all' ? 'active' : ''}" onclick="ownerCrGoodFilter='all'; renderOwnerTabBody()">All (${crGoodVendors.length})</button>
-              <button class="chip ${ownerCrGoodFilter === 'unpaid' ? 'active' : ''}" onclick="ownerCrGoodFilter='unpaid'; renderOwnerTabBody()">Pending (${openCount})</button>
-              <button class="chip ${ownerCrGoodFilter === 'paid' ? 'active' : ''}" onclick="ownerCrGoodFilter='paid'; renderOwnerTabBody()">Paid</button>
-              <button class="chip ${ownerCrGoodFilter === 'overdue' ? 'active' : ''}" onclick="ownerCrGoodFilter='overdue'; renderOwnerTabBody()">Overdue (${overdueCount})</button>
-            </div>
-            <div class="self-search-wrap" style="min-width:180px; flex:1; max-width:240px;">
-              <i class="fa-solid fa-magnifying-glass"></i>
-              <input type="text" id="ownerCrGoodSearchInput" class="form-input" style="padding-top:6px; padding-bottom:6px; font-size:0.8rem;" placeholder="Search name or item..." value="${escapeHtml(ownerCrGoodSearch)}" oninput="onOwnerCrGoodSearchInput(this.value)" />
-            </div>
-          </div>
-
-          ${filteredList.length === 0
-            ? `<div class="empty-state"><i class="fa-solid fa-receipt"></i>No CR Good Vendor entries yet. Add one on the left whenever you take goods on credit for a time.</div>`
-            : filteredList.map(e => {
-                const paidAmt = Math.min(Number(e.amount || 0), Number(e.paid_amount || 0));
-                const rem = Math.max(0, Number(e.amount || 0) - paidAmt);
-                const overdue = isCrGoodOverdue(e);
-                return `
-                  <div class="order-card" style="margin-bottom:9px; padding:12px 14px; ${overdue ? 'border-color:var(--closed);' : ''}">
-                    <div class="order-head" style="margin-bottom:6px;">
-                      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                        <strong style="font-size:0.94rem; color:var(--cream);">${escapeHtml(e.vendor_name)}</strong>
-                        <span class="pay-verify-pill ${e.status === 'paid' ? 'verified' : (overdue ? 'unpaid' : 'pending')}">
-                          ${e.status === 'paid' ? 'Paid' : overdue ? 'Overdue' : e.status === 'partial' ? 'Partial' : 'Unpaid'}
-                        </span>
-                      </div>
-                      <div style="text-align:right;">
-                        <strong style="font-size:0.96rem; color:${rem > 0 ? 'var(--closed)' : 'var(--open-text)'};">
-                          ${rem > 0 ? `Due ${formatRs(rem)}` : `Paid ${formatRs(e.amount)}`}
-                        </strong>
-                      </div>
-                    </div>
-                    <div style="font-size:0.83rem; font-weight:600; color:var(--cream); margin-bottom:4px;">${escapeHtml(e.item_details)}</div>
-                    <div style="font-size:0.74rem; color:var(--text-muted); margin-bottom:8px;">
-                      Total: <strong>${formatRs(e.amount)}</strong>${paidAmt > 0 && rem > 0 ? ` · Paid: <strong style="color:var(--open-text);">${formatRs(paidAmt)}</strong>` : ''}
-                      · Taken: ${escapeHtml(e.taken_date || '')}
-                      ${e.due_date ? ` · Due: <strong style="color:${overdue ? 'var(--closed)' : 'inherit'};">${escapeHtml(e.due_date)}</strong>` : ''}
-                      ${e.phone ? ` · <a href="tel:${escapeHtml(e.phone)}" style="color:var(--crimson); font-weight:600;">${escapeHtml(e.phone)}</a>` : ''}
-                      ${e.note ? `<div style="color:var(--text-secondary); margin-top:2px;">${escapeHtml(e.note)}</div>` : ''}
-                    </div>
-                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                      ${rem > 0 ? `
-                        <button type="button" class="btn-confirm-paid" style="padding:5px 10px; font-size:0.75rem;" onclick="ownerMarkCrGoodPaid('${e.id}')"><i class="fa-solid fa-check"></i> Mark Paid</button>
-                        <button type="button" class="btn btn-outline btn-sm" onclick="openCrGoodPartialPayModal('${e.id}')">Partial Pay</button>
-                      ` : ''}
-                      <button type="button" class="btn btn-ghost btn-sm" onclick="openEditCrGoodModal('${e.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
-                      <button type="button" class="btn btn-danger btn-sm" onclick="ownerDeleteCrGoodEntry('${e.id}')" title="Delete"><i class="fa-solid fa-trash"></i></button>
-                    </div>
-                  </div>
-                `;
-              }).join('')
-          }
-        </div>
+      <div class="ow-list-scroll">
+        ${filteredList.length === 0
+          ? `<div class="rx-empty-table">
+               <i class="fa-solid fa-receipt"></i>
+               <strong>No credit entries found</strong>
+               <span>Add an entry whenever goods are taken on credit.</span>
+               <button type="button" class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="ownerShowAddCrGoodForm=true; renderOwnerTabBody()"><i class="fa-solid fa-plus"></i> Add New Entry</button>
+             </div>`
+          : `<div class="rx-table-scroll">
+              <table class="rx-table">
+                <thead>
+                  <tr>
+                    <th style="width:44px;">SN</th>
+                    <th>Vendor / Name</th>
+                    <th>Goods / Item</th>
+                    <th>Amount</th>
+                    <th>Balance</th>
+                    <th>Date / Due</th>
+                    <th>Status</th>
+                    <th style="text-align:right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${filteredList.map((e, idx) => {
+                    const paidAmt = Math.min(Number(e.amount || 0), Number(e.paid_amount || 0));
+                    const rem = Math.max(0, Number(e.amount || 0) - paidAmt);
+                    const overdue = isCrGoodOverdue(e);
+                    return `
+                      <tr>
+                        <td class="rx-sn">${idx + 1}</td>
+                        <td>
+                          <strong>${escapeHtml(e.vendor_name)}</strong>
+                          ${e.phone ? `<div class="rx-sub-line">${escapeHtml(e.phone)}</div>` : ''}
+                        </td>
+                        <td>
+                          <span>${escapeHtml(e.item_details)}</span>
+                          ${e.note ? `<div class="rx-sub-line">${escapeHtml(e.note)}</div>` : ''}
+                        </td>
+                        <td class="rx-muted-cell">${formatRs(e.amount)}</td>
+                        <td><strong style="color:${rem > 0 ? '#b91c1c' : '#15803d'};">${rem > 0 ? formatRs(rem) : 'Rs. 0'}</strong></td>
+                        <td class="rx-muted-cell">
+                          ${escapeHtml(e.taken_date || '')}
+                          ${e.due_date ? `<div class="rx-sub-line" style="color:${overdue ? '#b91c1c' : 'inherit'};">Due: ${escapeHtml(e.due_date)}</div>` : ''}
+                        </td>
+                        <td>
+                          <span class="pay-verify-pill ${e.status === 'paid' ? 'verified' : (overdue ? 'unpaid' : 'pending')}">
+                            ${e.status === 'paid' ? 'Paid' : overdue ? 'Overdue' : e.status === 'partial' ? 'Partial' : 'Unpaid'}
+                          </span>
+                        </td>
+                        <td>
+                          <div class="rx-row-actions">
+                            ${rem > 0 ? `
+                              <button type="button" class="btn-confirm-paid" style="padding:4px 9px; font-size:0.74rem;" onclick="ownerMarkCrGoodPaid('${e.id}')">Paid</button>
+                              <button type="button" class="rx-act-btn" onclick="openCrGoodPartialPayModal('${e.id}')" title="Partial Pay"><i class="fa-solid fa-coins"></i></button>
+                            ` : ''}
+                            <button type="button" class="rx-act-btn" onclick="openEditCrGoodModal('${e.id}')" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                            <button type="button" class="rx-act-btn danger" onclick="ownerDeleteCrGoodEntry('${e.id}')" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+              <div class="rx-table-foot">Showing ${filteredList.length} of ${crGoodVendors.length} entries</div>
+            </div>`
+        }
       </div>
     `;
   }
@@ -3725,83 +3825,96 @@ function _renderOwnerTabBodyCore() {
           </div>
         </div>
 
-        ${filteredStaff.length === 0
-          ? `<div class="empty-state"><i class="fa-solid fa-users"></i>No staff members added yet.${primaryMode ? ' Click <strong>Add Staff</strong> above to add Cooks, Riders, Helpers or any team member.' : ''}</div>`
-          : filteredStaff.map(st => {
-              const meta = getStaffRoleMeta(st.role);
-              const stats = computeStaffMonthSummary(st);
-              const initials = String(st.full_name || 'S').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
-              const baseAmt = Number(st.base_salary || 0);
-              const remainingEst = st.pay_type === 'monthly' && baseAmt > 0 ? Math.max(0, baseAmt - stats.monthPaid) : null;
-              return `
-                <div class="order-card ow-staff-card" style="margin-bottom:12px; ${st.is_active === false ? 'opacity:0.72;' : ''}">
-                  <div class="order-head" style="margin-bottom:8px;">
-                    <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                      <div class="rp-avatar" style="background:${meta.bg}; color:${meta.color};">${escapeHtml(initials)}</div>
-                      <div style="min-width:0;">
-                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                          <strong style="font-family:var(--font-display); font-size:1rem; color:var(--cream);">${escapeHtml(st.full_name)}</strong>
-                          <span class="pay-type-pill" style="background:${meta.bg}; color:${meta.color};"><i class="fa-solid ${meta.icon}"></i> ${escapeHtml(meta.label)}</span>
-                          <span class="verify-badge ${st.is_active !== false ? 'ok' : 'pending'}">${st.is_active !== false ? 'Active' : 'Inactive'}</span>
-                        </div>
-                        <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;">
-                          ${st.phone ? `<i class="fa-solid fa-phone" style="color:var(--crimson);"></i> <a href="tel:${escapeHtml(st.phone)}" style="color:var(--crimson); font-weight:600;">${escapeHtml(st.phone)}</a> · ` : ''}
-                          ${escapeHtml(payTypeLabels[st.pay_type] || st.pay_type)}: <strong style="color:var(--cream);">${formatRs(baseAmt)}</strong>
-                          ${st.joined_date ? ` · Joined ${escapeHtml(st.joined_date)}` : ''}
-                        </div>
-                      </div>
-                    </div>
-                    ${primaryMode ? `
-                      <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                        <button type="button" class="btn btn-success btn-sm" onclick="openGiveStaffMoneyModal('${st.id}')">
-                          <i class="fa-solid fa-hand-holding-dollar"></i> Give Money / Salary
-                        </button>
-                        <button type="button" class="btn btn-outline btn-sm" onclick="openStaffMemberModal('${st.id}')">
-                          <i class="fa-solid fa-pen"></i> Edit
-                        </button>
-                        <button type="button" class="btn btn-danger btn-sm" onclick="ownerDeleteStaffMember('${st.id}', '${escapeHtml(st.full_name).replace(/'/g, '')}')" title="Delete Staff">
-                          <i class="fa-solid fa-trash"></i>
-                        </button>
-                      </div>
-                    ` : ''}
-                  </div>
-
-                  <div class="payroll-breakdown-grid" style="margin-bottom:${stats.recentPayments.length > 0 ? '10px' : '0'};">
-                    <div class="payroll-metric"><span>Salary / Rate (${escapeHtml(payTypeLabels[st.pay_type] || 'Custom')})</span><strong>${formatRs(baseAmt)}</strong></div>
-                    <div class="payroll-metric"><span>Given This Month</span><strong style="color:var(--open-text);">${formatRs(stats.monthPaid)}</strong></div>
-                    <div class="payroll-metric"><span>Total All-Time Given</span><strong>${formatRs(stats.allTimePaid)}</strong></div>
-                    ${remainingEst !== null
-                      ? `<div class="payroll-metric highlight"><span>Remaining Monthly Est.</span><strong>${formatRs(remainingEst)}</strong></div>`
-                      : `<div class="payroll-metric"><span>Payments Recorded</span><strong>${stats.totalCount}</strong></div>`
-                    }
-                  </div>
-                  ${st.note ? `<div style="font-size:0.75rem; color:var(--text-secondary); margin-top:6px;"><i class="fa-regular fa-note-sticky"></i> ${escapeHtml(st.note)}</div>` : ''}
-
-                  ${stats.recentPayments.length > 0 ? `
-                    <div class="payout-history-box">
-                      <div class="payout-history-title"><i class="fa-solid fa-clock-rotate-left"></i> Money &amp; Salary Given (${stats.totalCount})</div>
-                      ${stats.recentPayments.slice(0, 5).map(sp => `
-                        <div class="payout-history-row">
-                          <div>
-                            <span class="pay-verify-pill verified" style="padding:2px 7px; font-size:0.66rem;">${escapeHtml(payKindLabels[sp.payment_type] || sp.payment_type)}</span>
-                            <strong style="margin-left:5px;">${formatRs(sp.amount)}</strong>
-                            <span style="font-size:0.72rem; color:var(--text-muted); margin-left:4px;">· ${escapeHtml(sp.payment_mode || 'Cash')} · ${escapeHtml(sp.paid_date || '')}</span>
-                            ${sp.note ? `<div style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px;">${escapeHtml(sp.note)}</div>` : ''}
-                          </div>
-                          ${primaryMode ? `
-                            <div style="display:flex; align-items:center; gap:4px;">
-                              <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px;" onclick="openGiveStaffMoneyModal('${st.id}', '${sp.id}')" title="Edit Payment"><i class="fa-solid fa-pen"></i></button>
-                              <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px; color:var(--closed);" onclick="ownerDeleteStaffPayment('${sp.id}', '${escapeHtml(st.full_name).replace(/'/g, '')}')" title="Delete Payment"><i class="fa-solid fa-trash"></i></button>
+        <div class="ow-list-scroll">
+          ${filteredStaff.length === 0
+            ? `<div class="rx-empty-table">
+                 <i class="fa-solid fa-users"></i>
+                 <strong>No staff found</strong>
+                 <span>Add cooks, riders, or helpers to track salaries and payouts.</span>
+                 ${primaryMode ? `<button type="button" class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="openStaffMemberModal()"><i class="fa-solid fa-user-plus"></i> Add Staff</button>` : ''}
+               </div>`
+            : `<div class="rx-table-scroll">
+                <table class="rx-table">
+                  <thead>
+                    <tr>
+                      <th style="width:44px;">SN</th>
+                      <th>Staff Member</th>
+                      <th>Role</th>
+                      <th>Pay Rate</th>
+                      <th>This Month</th>
+                      <th>Total Given</th>
+                      <th style="text-align:right;">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${filteredStaff.map((st, idx) => {
+                      const meta = getStaffRoleMeta(st.role);
+                      const stats = computeStaffMonthSummary(st);
+                      const initials = String(st.full_name || 'S').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+                      const baseAmt = Number(st.base_salary || 0);
+                      const isExp = ownerExpandedStaffId === st.id;
+                      return `
+                        <tr class="${isExp ? 'rx-row-editing' : ''}" style="${st.is_active === false ? 'opacity:0.65;' : ''}">
+                          <td class="rx-sn">${idx + 1}</td>
+                          <td>
+                            <div class="rx-item-cell">
+                              <span class="rx-staff-av">${escapeHtml(initials)}</span>
+                              <div class="rx-item-txt">
+                                <strong>${escapeHtml(st.full_name)}</strong>
+                                ${st.phone ? `<div class="rx-sub-line">${escapeHtml(st.phone)}</div>` : ''}
+                              </div>
                             </div>
-                          ` : ''}
-                        </div>
-                      `).join('')}
-                    </div>
-                  ` : ''}
-                </div>
-              `;
-            }).join('')
-        }
+                          </td>
+                          <td><span class="pay-type-pill" style="background:${meta.bg}; color:${meta.color};"><i class="fa-solid ${meta.icon}"></i> ${escapeHtml(meta.label)}</span></td>
+                          <td>
+                            <strong>${formatRs(baseAmt)}</strong>
+                            <div class="rx-sub-line">${escapeHtml(payTypeLabels[st.pay_type] || st.pay_type)}</div>
+                          </td>
+                          <td><span class="rx-price-green">${formatRs(stats.monthPaid)}</span></td>
+                          <td class="rx-muted-cell">${formatRs(stats.allTimePaid)}</td>
+                          <td>
+                            <div class="rx-row-actions">
+                              ${primaryMode ? `<button type="button" class="btn-confirm-paid" style="padding:4px 9px; font-size:0.74rem;" onclick="openGiveStaffMoneyModal('${st.id}')">Give Pay</button>` : ''}
+                              ${stats.totalCount > 0 ? `<button type="button" class="rx-act-btn ${isExp ? 'active' : ''}" onclick="ownerExpandedStaffId = ownerExpandedStaffId === '${st.id}' ? '' : '${st.id}'; renderOwnerTabBody()" title="Payment History (${stats.totalCount})"><i class="fa-solid fa-clock-rotate-left"></i></button>` : ''}
+                              ${primaryMode ? `
+                                <button type="button" class="rx-act-btn" onclick="openStaffMemberModal('${st.id}')" title="Edit Staff"><i class="fa-solid fa-pen"></i></button>
+                                <button type="button" class="rx-act-btn danger" onclick="ownerDeleteStaffMember('${st.id}', '${escapeHtml(st.full_name).replace(/'/g, '')}')" title="Delete Staff"><i class="fa-solid fa-trash"></i></button>
+                              ` : ''}
+                            </div>
+                          </td>
+                        </tr>
+                        ${isExp && stats.recentPayments.length > 0 ? `
+                          <tr class="rx-edit-drawer-row">
+                            <td colspan="7">
+                              <div class="payout-history-box" style="margin:0;">
+                                <div class="payout-history-title"><i class="fa-solid fa-clock-rotate-left"></i> Payment History (${stats.totalCount})</div>
+                                ${stats.recentPayments.slice(0, 8).map(sp => `
+                                  <div class="payout-history-row">
+                                    <div>
+                                      <span class="pay-verify-pill verified" style="padding:2px 7px; font-size:0.66rem;">${escapeHtml(payKindLabels[sp.payment_type] || sp.payment_type)}</span>
+                                      <strong style="margin-left:5px;">${formatRs(sp.amount)}</strong>
+                                      <span class="rx-sub-line" style="display:inline; margin-left:4px;">· ${escapeHtml(sp.payment_mode || 'Cash')} · ${escapeHtml(sp.paid_date || '')}${sp.note ? ' · ' + escapeHtml(sp.note) : ''}</span>
+                                    </div>
+                                    ${primaryMode ? `
+                                      <div class="rx-row-actions">
+                                        <button type="button" class="rx-act-btn" onclick="openGiveStaffMoneyModal('${st.id}', '${sp.id}')" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                                        <button type="button" class="rx-act-btn danger" onclick="ownerDeleteStaffPayment('${sp.id}', '${escapeHtml(st.full_name).replace(/'/g, '')}')" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                                      </div>
+                                    ` : ''}
+                                  </div>
+                                `).join('')}
+                              </div>
+                            </td>
+                          </tr>
+                        ` : ''}
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+                <div class="rx-table-foot">Showing ${filteredStaff.length} of ${staffMembers.length} staff</div>
+              </div>`
+          }
+        </div>
       `;
       return;
     }
@@ -4039,23 +4152,41 @@ function _renderOwnerTabBodyCore() {
       </div>
 
       ${subTab === 'items' ? `
-        <div class="ow-menu-action-bar">
-          <div class="ow-menu-summary-pills">
-            <span class="origin-tag"><i class="fa-solid fa-check" style="color:var(--open-text);"></i> ${inStockCount}/${menuItems.length} In Stock</span>
-            <span class="origin-tag"><i class="fa-solid fa-tag" style="color:var(--crimson);"></i> ${activeOffersCount} Offers</span>
+      <div class="rx-kpi-strip-3" style="grid-template-columns:repeat(2, minmax(0, 260px));">
+        <div class="kb-kpi-card rx-kpi-mint">
+          <div class="rx-kpi-head">
+            <span class="rx-kpi-ic ic-mint"><i class="fa-solid fa-utensils"></i></span>
+            <span class="kb-kpi-lbl">Total Dishes</span>
+            <span class="rx-kpi-tag tag-green">${inStockCount} Active</span>
           </div>
-          <div class="ow-menu-action-btns">
-            <button type="button" class="btn ${ownerShowAddDishForm ? 'btn-outline' : 'btn-primary'} btn-sm" onclick="ownerShowAddDishForm=!ownerShowAddDishForm; ownerShowBulkOfferForm=false; renderOwnerTabBody()">
-              <i class="fa-solid ${ownerShowAddDishForm ? 'fa-chevron-up' : 'fa-plus'}"></i> ${ownerShowAddDishForm ? 'Hide Form' : 'Add Item'}
-            </button>
-            <button type="button" class="btn ${ownerShowBulkOfferForm ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="ownerShowBulkOfferForm=!ownerShowBulkOfferForm; ownerShowAddDishForm=false; renderOwnerTabBody()">
-              <i class="fa-solid fa-percent"></i> Bulk Offer
-            </button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="loadOwnerMenuItems(true)" title="Reload live menu">
-              <i class="fa-solid fa-rotate ${ownerMenuLoading ? 'fa-spin' : ''}"></i>
-            </button>
-          </div>
+          <strong class="kb-kpi-val">${menuItems.length}</strong>
         </div>
+        <div class="kb-kpi-card rx-kpi-rose">
+          <div class="rx-kpi-head">
+            <span class="rx-kpi-ic ic-rose"><i class="fa-solid fa-percent"></i></span>
+            <span class="kb-kpi-lbl">Active Offers</span>
+          </div>
+          <strong class="kb-kpi-val">${activeOffersCount}</strong>
+        </div>
+      </div>
+
+      <div class="rx-toolbar-row">
+        <div class="self-search-wrap rx-compact-search" style="max-width:340px;">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" id="ownerMenuSearchInput" class="form-input" value="${escapeHtml(ownerMenuSearch)}" placeholder="Search dishes..." oninput="onOwnerMenuSearchInput(this.value)" />
+          <button type="button" id="ownerMenuSearchClear" class="v2-search-clear ${ownerMenuSearch ? '' : 'hidden'}" onclick="clearOwnerMenuSearch()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="rx-toolbar-right">
+          <button class="chip ${!offerOnly ? 'active' : ''}" onclick="window.ownerMenuOfferFilter='all'; renderOwnerTabBody()">All</button>
+          <button class="chip ${offerOnly ? 'active' : ''}" onclick="window.ownerMenuOfferFilter='offers'; renderOwnerTabBody()">Offers (${activeOffersCount})</button>
+          <button type="button" class="btn ${ownerShowBulkOfferForm ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="ownerShowBulkOfferForm=!ownerShowBulkOfferForm; ownerShowAddDishForm=false; renderOwnerTabBody()">
+            <i class="fa-solid fa-percent"></i> Bulk Offer
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="ownerShowAddDishForm=!ownerShowAddDishForm; ownerShowBulkOfferForm=false; renderOwnerTabBody()">
+            <i class="fa-solid ${ownerShowAddDishForm ? 'fa-xmark' : 'fa-plus'}"></i> ${ownerShowAddDishForm ? 'Close' : 'Add New'}
+          </button>
+        </div>
+      </div>
 
         ${ownerShowBulkOfferForm ? `
           <div class="order-card" style="margin-bottom:14px;">
@@ -4112,18 +4243,6 @@ function _renderOwnerTabBodyCore() {
             </form>
           </div>
         ` : ''}
-
-        <div class="ow-menu-filter-bar">
-          <div class="self-search-wrap ow-menu-search-box">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="ownerMenuSearchInput" class="form-input" value="${escapeHtml(ownerMenuSearch)}" placeholder="Search item to edit price, set -% offer, or delete..." oninput="onOwnerMenuSearchInput(this.value)" />
-            <button type="button" id="ownerMenuSearchClear" class="v2-search-clear ${ownerMenuSearch ? '' : 'hidden'}" onclick="clearOwnerMenuSearch()" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
-          </div>
-          <div class="chip-row" style="margin-bottom:0;">
-            <button class="chip ${!offerOnly ? 'active' : ''}" onclick="window.ownerMenuOfferFilter='all'; renderOwnerTabBody()">All (${menuItems.length})</button>
-            <button class="chip ${offerOnly ? 'active' : ''}" onclick="window.ownerMenuOfferFilter='offers'; renderOwnerTabBody()"><i class="fa-solid fa-tag"></i> Offers (${activeOffersCount})</button>
-          </div>
-        </div>
 
         <div class="self-cat-row" style="margin-bottom:12px;">
           ${menuCats.map(c => `
@@ -5849,6 +5968,7 @@ async function ownerUpdateItemPriceOffer(id) {
   const { error } = await sb.from('menu_items').update({ price, offer_price }).eq('id', id);
   if (error) return showToast(error.message, 'error');
   logOwnerActivity('menu_edit', 'changed', `Menu Item: ${item?.name || id}`, `Price: ${formatRs(item?.price || 0)} → ${formatRs(price)}${offer_price ? ` · Offer: ${formatRs(offer_price)}` : ' · No Offer'}`);
+  ownerEditingMenuId = '';
   await loadAllOwnerData();
   renderOwnerTabBody();
   const pct = offer_price ? Math.round(((price - offer_price) / price) * 100) : 0;
@@ -7133,6 +7253,7 @@ async function ownerAddInventoryItem(e) {
     sort_order: cat === 'liquors' ? 250 : (cat === 'party' ? 300 : (cat === 'cigarettes' ? 350 : (cat === 'momo' ? 10 : 50)))
   });
   if (error) return showToast(error.message, 'error');
+  ownerShowAddInvForm = false;
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast(`Added "${name}" to Inventory & Menu.`, 'success');
@@ -7160,6 +7281,7 @@ async function ownerSaveInventoryRow(id) {
     offer_price
   }).eq('id', id);
   if (error) return showToast(error.message, 'error');
+  ownerEditingInvId = '';
   await loadAllOwnerData();
   renderOwnerTabBody();
   showToast('Inventory pricing & stock saved!', 'success');
@@ -7769,6 +7891,7 @@ async function ownerAddCrGoodEntry(e) {
     const { data, error } = await sb.from('cr_good_vendors').insert(payload).select('*').single();
     if (error) throw error;
     if (data) crGoodVendors.unshift(data);
+    ownerShowAddCrGoodForm = false;
     logOwnerActivity('cr_good_add', 'added', `CR Good Vendor: ${payload.vendor_name}`, `Added ${formatRs(payload.amount)} — ${payload.item_details}`);
     renderOwnerPortal();
     showToast(`Saved CR Good Vendor entry for "${payload.vendor_name}"!`, 'success');

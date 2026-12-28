@@ -38,23 +38,104 @@
       </div>
 
       <div class="header-right rp-header-right">
-        <button id="riderAlarmBtn" class="theme-toggle-btn hidden" onclick="testRiderAlarmSound()" title="Enable &amp; Test Parcel Alarm Sound" aria-label="Test Alarm Sound">
-          <i class="fa-solid fa-bell"></i>
+        <button id="riderAlarmBtn" class="rp-hdr-icon-btn hidden" onclick="testRiderAlarmSound()" title="Parcel Notification Sound" aria-label="Notifications">
+          <i class="fa-regular fa-bell"></i>
         </button>
-        <button id="riderRefreshBtn" class="theme-toggle-btn hidden" onclick="manualRefreshRiderData()" title="Sync latest parcels &amp; earnings" aria-label="Refresh">
-          <i class="fa-solid fa-rotate"></i>
+        <button id="riderRefreshBtn" class="rp-hdr-icon-btn hidden" onclick="manualRefreshRiderData()" title="Refresh Parcels &amp; Earnings" aria-label="Refresh">
+          <i class="fa-solid fa-rotate-right"></i>
         </button>
-        <button id="riderHeaderDutyBtn" class="rp-duty-pill hidden" onclick="toggleMyOnline()" aria-label="Toggle Duty Status">
-          <span class="rp-duty-dot"></span>
-          <span id="riderHeaderDutyText">Offline</span>
+        <button id="riderMenuBtn" class="rp-hdr-icon-btn" onclick="toggleRiderMenu(event)" title="Menu" aria-label="More options" aria-haspopup="dialog" aria-expanded="false">
+          <i class="fa-solid fa-ellipsis-vertical"></i>
         </button>
-        <button id="themeToggleBtn" class="theme-toggle-btn" onclick="toggleThemeMode()" title="Switch Dark / Light Mode" aria-label="Switch Dark / Light Mode">
-          <i id="themeToggleIcon" class="fa-solid fa-moon"></i>
-        </button>
-        <span id="riderHeaderRolePill" class="promo-pill header-role-pill"><i class="fa-solid fa-motorcycle"></i> <span class="role-pill-text">Rider</span></span>
       </div>
     </div>
   </header>
+
+  <!-- CLEAN CARD-FREE, LINE-FREE 3-DOT RIDER MENU -->
+  <div id="riderHeaderMenuPanel" class="header-menu-fullpage rp-menu-drawer" role="dialog" aria-modal="true" aria-label="Rider Menu" aria-hidden="true">
+    <div class="hm-fp-head">
+      <div class="hm-fp-brand">
+        <img src="assets/logo.jpg" alt="Khante Pinte" class="hm-fp-logo" />
+        <strong class="hm-fp-title">Khante <span>Pinte</span></strong>
+      </div>
+      <button type="button" class="rp-menu-close-btn" onclick="closeRiderMenu()" aria-label="Close menu">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="hm-fp-body">
+      <div class="hm-fp-inner">
+        <div class="rp-menu-user-row" id="rpMenuUserBlock" onclick="rpMenuGo('profile')">
+          <div class="rp-menu-user-av" id="rpMenuRiderInitials">R</div>
+          <div class="rp-menu-user-meta">
+            <strong id="rpMenuRiderName">Rider Partner</strong>
+            <span id="rpMenuRiderSub">Sign in to view profile</span>
+          </div>
+          <i class="fa-solid fa-chevron-right rp-menu-chev"></i>
+        </div>
+
+        <div class="rp-menu-section-lbl">Orders</div>
+        <div class="rp-menu-list">
+          <button type="button" class="rp-menu-item" onclick="rpMenuGo('parcels')">
+            <span class="rp-menu-ic"><i class="fa-solid fa-box-open"></i></span>
+            <span class="rp-menu-txt">Active Orders</span>
+            <span id="rpMenuParcelsCnt" class="rp-menu-pill hidden">0</span>
+            <i class="fa-solid fa-chevron-right rp-menu-chev"></i>
+          </button>
+          <button type="button" class="rp-menu-item" onclick="rpMenuGo('self_order')">
+            <span class="rp-menu-ic"><i class="fa-solid fa-bag-shopping"></i></span>
+            <span class="rp-menu-txt">Self Order</span>
+            <i class="fa-solid fa-chevron-right rp-menu-chev"></i>
+          </button>
+          <button type="button" class="rp-menu-item" onclick="rpMenuGo('completed')">
+            <span class="rp-menu-ic"><i class="fa-solid fa-circle-check"></i></span>
+            <span class="rp-menu-txt">Completed Orders</span>
+            <i class="fa-solid fa-chevron-right rp-menu-chev"></i>
+          </button>
+        </div>
+
+        <div class="rp-menu-section-lbl">Salary &amp; Payouts</div>
+        <div class="rp-menu-list">
+          <button type="button" class="rp-menu-item" onclick="rpMenuGo('payouts')">
+            <span class="rp-menu-ic"><i class="fa-solid fa-wallet"></i></span>
+            <span class="rp-menu-txt">Salary &amp; Earnings</span>
+            <i class="fa-solid fa-chevron-right rp-menu-chev"></i>
+          </button>
+          <button type="button" class="rp-menu-item" onclick="rpMenuGo('payout_history')">
+            <span class="rp-menu-ic"><i class="fa-solid fa-clock-rotate-left"></i></span>
+            <span class="rp-menu-txt">Payout History</span>
+            <i class="fa-solid fa-chevron-right rp-menu-chev"></i>
+          </button>
+          <button type="button" class="rp-menu-item" onclick="rpMenuGo('credits')">
+            <span class="rp-menu-ic"><i class="fa-solid fa-hand-holding-dollar"></i></span>
+            <span class="rp-menu-txt">My Credits</span>
+            <span id="rpMenuCreditsCnt" class="rp-menu-pill warn hidden">0</span>
+            <i class="fa-solid fa-chevron-right rp-menu-chev"></i>
+          </button>
+        </div>
+
+        <div class="rp-menu-section-lbl">Account &amp; Theme</div>
+        <div class="rp-menu-list">
+          <button type="button" class="rp-menu-item" onclick="rpMenuGo('profile')">
+            <span class="rp-menu-ic"><i class="fa-regular fa-user"></i></span>
+            <span class="rp-menu-txt">Rider Profile</span>
+            <i class="fa-solid fa-chevron-right rp-menu-chev"></i>
+          </button>
+          <button type="button" class="rp-menu-item" id="themeToggleBtn" onclick="toggleThemeMode(); syncRiderMenuThemeTag();">
+            <span class="rp-menu-ic"><i id="themeToggleIcon" class="fa-regular fa-moon"></i></span>
+            <span class="rp-menu-txt">Dark / Light Mode</span>
+            <span id="rpMenuThemeTag" class="rp-menu-mode-tag">Light</span>
+            <i class="fa-solid fa-chevron-right rp-menu-chev"></i>
+          </button>
+          <button type="button" class="rp-menu-item danger" id="rpMenuSignOutBtn" onclick="closeRiderMenu(); logoutRider();">
+            <span class="rp-menu-ic"><i class="fa-solid fa-right-from-bracket"></i></span>
+            <span class="rp-menu-txt">Sign Out</span>
+            <i class="fa-solid fa-chevron-right rp-menu-chev"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 

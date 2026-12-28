@@ -17421,95 +17421,421 @@ body.owner-app-body .kp-so-cart-row {
 
 
 /* ==========================================================================
-   11. OWNER PORTAL — CLEAN, ALIGNED DESKTOP/LAPTOP POS LAYOUT (No Glow, No Zigzag)
+   11. OWNER PORTAL — CRISP RESTROX-INSPIRED SAAS POS UI (Pure CSS Styling)
+   Pure white canvas, hairline borders, blush + left-bar sidebar, pastel KPIs,
+   solid Khante Pinte Maroon (#772728) active tabs & primary CTAs
    ========================================================================== */
 body.owner-app-body {
   scroll-behavior: smooth;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --rx-bg: #ffffff;
+  --rx-subtle: #f9fafb;
+  --rx-surface: #ffffff;
+  --rx-border: #eaecf0;
+  --rx-border-strong: #d0d5dd;
+  --rx-ink: #101828;
+  --rx-ink-2: #344054;
+  --rx-muted: #667085;
+  --rx-maroon: #772728;
+  --rx-maroon-dark: #5e1d1e;
+  --rx-maroon-soft: #fdf2f2;
+  background-color: var(--rx-bg);
+  color: var(--rx-ink);
 }
 
-/* Full, crisp, centered desktop/laptop container */
+html[data-theme="dark"] body.owner-app-body {
+  --rx-bg: #0f1116;
+  --rx-subtle: #14171f;
+  --rx-surface: #171b24;
+  --rx-border: rgba(255, 255, 255, 0.09);
+  --rx-border-strong: rgba(255, 255, 255, 0.16);
+  --rx-ink: #f8fafc;
+  --rx-ink-2: #cbd5e1;
+  --rx-muted: #94a3b8;
+  --rx-maroon: #8f3032;
+  --rx-maroon-dark: #772728;
+  --rx-maroon-soft: rgba(143, 48, 50, 0.18);
+  background-color: var(--rx-bg);
+  color: var(--rx-ink);
+}
+
+/* Clean Top Site Header (Flat White, Hairline Bottom Border) */
+body.owner-app-body .site-header.rp-site-header {
+  background: var(--rx-surface);
+  border-bottom: 1px solid var(--rx-border);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body.owner-app-body .rp-header-inner {
+  height: 58px;
+}
+
+body.owner-app-body .brand-title {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--rx-ink);
+}
+
+body.owner-app-body .brand-title span {
+  color: var(--rx-maroon);
+}
+
+body.owner-app-body .brand-sub {
+  color: var(--rx-muted);
+  font-size: 0.72rem;
+}
+
+body.owner-app-body .theme-toggle-btn,
+body.owner-app-body .kb-user-pill {
+  background: var(--rx-surface);
+  border: 1px solid var(--rx-border-strong);
+  color: var(--rx-ink-2);
+  border-radius: 9px;
+  box-shadow: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+body.owner-app-body .theme-toggle-btn:hover,
+body.owner-app-body .kb-user-pill:hover {
+  background: var(--rx-subtle);
+  border-color: var(--rx-maroon);
+}
+
+body.owner-app-body .kb-user-av {
+  background: var(--rx-maroon-soft);
+  color: var(--rx-maroon);
+  border-radius: 7px;
+  font-weight: 700;
+}
+
+/* Full-Height Fixed Left Sidebar + Pure-White Right Canvas (Exact RestroX Desktop Layout) */
 @media (min-width: 960px) {
-  body.owner-app-body .owner-full-container {
-    max-width: 1520px !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-    padding-left: 24px !important;
-    padding-right: 24px !important;
+  body.owner-app-body:has(.kb-workspace) .rp-site-header {
+    display: none !important;
+  }
+
+  body.owner-app-body:has(.kb-workspace) main.owner-workspace-container {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   body.owner-app-body .kb-workspace {
-    grid-template-columns: 236px minmax(0, 1fr);
-    gap: 18px;
-    align-items: start;
+    display: flex !important;
+    align-items: flex-start;
+    gap: 0 !important;
+    min-height: 100vh;
+    background: var(--rx-bg);
   }
 
   body.owner-app-body .kb-sidebar {
-    position: sticky;
-    top: 72px;
-    max-height: calc(100vh - 88px);
-    overflow-y: auto;
-    border-radius: 14px;
-    padding: 12px 10px;
-    box-shadow: none;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    width: 228px !important;
+    max-height: 100vh !important;
+    display: flex !important;
+    flex-direction: column;
+    background: var(--rx-surface) !important;
+    border: none !important;
+    border-right: 1px solid var(--rx-border) !important;
+    border-radius: 0 !important;
+    padding: 14px 10px 12px !important;
+    box-shadow: none !important;
+    z-index: 40;
+    overflow: hidden;
+  }
+
+  body.owner-app-body .kb-main {
+    margin-left: 228px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 20px 28px 40px;
+    background: var(--rx-bg);
+    min-height: 100vh;
   }
 }
 
+/* Sidebar Brand Header Row (Logo + Wordmark + Refresh & Theme Icons) */
+.rx-side-brand-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 12px;
+}
+
+.rx-side-brand-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.rx-side-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--rx-border);
+}
+
+.rx-side-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.rx-side-wordmark {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--rx-ink);
+  white-space: nowrap;
+}
+
+.rx-side-wordmark span {
+  color: var(--rx-maroon);
+}
+
+.rx-side-brand-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rx-side-ic-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--rx-border);
+  background: var(--rx-surface);
+  color: var(--rx-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background-color 0.13s ease, color 0.13s ease;
+}
+
+.rx-side-ic-btn:hover {
+  background: var(--rx-subtle);
+  color: var(--rx-ink);
+}
+
+/* RestroX-Style Workspace Switcher Card at Top of Sidebar */
 body.owner-app-body .kb-biz-card {
-  border-radius: 11px;
-  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 10px;
+  padding: 9px 10px;
   margin-bottom: 10px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  box-shadow: none;
-  transition: border-color 0.14s ease;
+  background: var(--rx-surface);
+  border: 1px solid var(--rx-border);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+body.owner-app-body .kb-biz-card .kb-biz-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--rx-maroon-soft);
+  color: var(--rx-maroon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.88rem;
+  border: none;
+  flex-shrink: 0;
+}
+
+body.owner-app-body .kb-biz-card .kb-biz-meta strong {
+  font-size: 0.83rem;
+  font-weight: 700;
+  color: var(--rx-ink);
+}
+
+body.owner-app-body .kb-biz-card .kb-biz-meta span {
+  font-size: 0.7rem;
+  color: var(--rx-muted);
+}
+
+.rx-biz-chev {
+  margin-left: auto;
+  font-size: 0.68rem;
+  color: var(--rx-muted);
 }
 
 body.owner-app-body .kb-biz-card:hover {
-  border-color: var(--crimson);
+  border-color: var(--rx-border-strong);
+  background: var(--rx-subtle);
+}
+
+.rx-side-nav-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 2px;
+}
+
+/* Pinned Bottom User Profile Card (Exact RestroX Bottom-Left Footer) */
+.rx-side-footer {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rx-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rx-side-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+  padding: 4px 5px;
+  border-radius: 8px;
+  transition: background-color 0.13s ease;
+}
+
+.rx-side-user:hover {
+  background: var(--rx-subtle);
+}
+
+.rx-side-user-av {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--rx-subtle);
+  border: 1px solid var(--rx-border);
+  color: var(--rx-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rx-side-user-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rx-side-user-meta strong {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--rx-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rx-side-user-meta span {
+  font-size: 0.68rem;
+  color: var(--rx-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rx-side-logout-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--rx-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.13s ease, color 0.13s ease;
+}
+
+.rx-side-logout-btn:hover {
+  background: #fef2f2;
+  color: #dc2626;
 }
 
 body.owner-app-body .kb-nav-section {
-  font-size: 0.68rem;
+  font-size: 0.67rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--text-muted);
-  padding: 10px 10px 4px;
+  color: var(--rx-muted);
+  padding: 12px 12px 5px;
 }
 
+/* RestroX-Style Sidebar Nav Items: Soft Blush Active Row + 3px Left Maroon Bar */
 body.owner-app-body .kb-nav-item {
-  border-radius: 9px;
-  padding: 8px 10px;
-  font-weight: 600;
-  font-size: 0.84rem;
+  position: relative;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-weight: 500;
+  font-size: 0.85rem;
+  color: var(--rx-ink-2);
+  background: transparent;
+  border: none;
   box-shadow: none;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.13s ease, color 0.13s ease;
+}
+
+body.owner-app-body .kb-nav-item i {
+  color: var(--rx-muted);
+  font-size: 0.9rem;
+  width: 18px;
+  text-align: center;
 }
 
 body.owner-app-body .kb-nav-item:hover:not(.active) {
-  background: var(--bg);
+  background: var(--rx-subtle);
+  color: var(--rx-ink);
 }
 
-/* Solid Maroon Active Buttons (Clean, Flat, No Glow) */
+/* Solid Maroon Active Sidebar Button (Crisp, Flat, Like First Original) */
 body.owner-app-body .kb-nav-item.active {
-  background-color: var(--crimson);
-  color: #ffffff;
-  font-weight: 700;
-  box-shadow: none;
+  background-color: #772728 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  box-shadow: none !important;
+}
+
+body.owner-app-body .kb-nav-item.active::before {
+  display: none;
 }
 
 body.owner-app-body .kb-nav-item.active i {
-  color: #ffffff;
+  color: #ffffff !important;
 }
 
 body.owner-app-body .kb-nav-item.active .kb-nav-count {
   background-color: rgba(255, 255, 255, 0.22);
   color: #ffffff;
+  font-weight: 700;
 }
 
 body.owner-app-body .kb-nav-item.active .kb-nav-badge {
   background-color: #ffffff;
-  color: var(--crimson);
+  color: #772728;
 }
 
 body.owner-app-body .kb-nav-item.active .kb-nav-badge.warn {
@@ -17518,55 +17844,186 @@ body.owner-app-body .kb-nav-item.active .kb-nav-badge.warn {
 }
 
 html[data-theme="dark"] body.owner-app-body .kb-nav-item.active {
-  background-color: #772728;
-  color: #ffffff;
+  background-color: #772728 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] body.owner-app-body .kb-nav-item.active i {
+  color: #ffffff !important;
+}
+
+/* RestroX-Style Segmented Tabs & Filter Chips (Light Tray + Solid Maroon Active Pill) */
+body.owner-app-body .seg-tabs {
+  background: var(--rx-subtle);
+  border: 1px solid var(--rx-border);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+
+body.owner-app-body .seg-tab,
+body.owner-app-body .tab-btn,
+body.owner-app-body .rp-seg-btn {
+  border-radius: 7px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--rx-ink-2);
+  border: 1px solid transparent;
+  background: transparent;
   box-shadow: none;
+  transition: background-color 0.13s ease, color 0.13s ease, border-color 0.13s ease;
+}
+
+body.owner-app-body .chip {
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--rx-ink-2);
+  background: var(--rx-surface);
+  border: 1px solid var(--rx-border);
+  padding: 6px 12px;
+  box-shadow: none;
+  transition: background-color 0.13s ease, color 0.13s ease, border-color 0.13s ease;
+}
+
+body.owner-app-body .chip:hover:not(.active),
+body.owner-app-body .seg-tab:hover:not(.active),
+body.owner-app-body .tab-btn:hover:not(.active) {
+  background: var(--rx-subtle);
+  border-color: var(--rx-border-strong);
+  color: var(--rx-ink);
 }
 
 body.owner-app-body .tab-btn.active,
 body.owner-app-body .rp-seg-btn.active,
 body.owner-app-body .seg-tab.active,
-body.owner-app-body .chip.active {
-  background-color: var(--crimson);
-  border-color: var(--crimson);
-  color: #ffffff;
-  box-shadow: none;
+body.owner-app-body .chip.active,
+body.owner-app-body .self-cat-pill.active,
+body.owner-app-body .offer-quick-btn.active,
+body.owner-app-body .zone-preset-btn.active,
+body.owner-app-body .owner-winter-btn.active,
+body.owner-app-body .rp-fee-chip.active {
+  background-color: #772728 !important;
+  border-color: #772728 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
 }
 
-html[data-theme="dark"] body.owner-app-body .tab-btn.active,
-html[data-theme="dark"] body.owner-app-body .rp-seg-btn.active,
-html[data-theme="dark"] body.owner-app-body .seg-tab.active,
-html[data-theme="dark"] body.owner-app-body .chip.active {
-  background-color: #772728;
+body.owner-app-body .tab-btn.active i,
+body.owner-app-body .seg-tab.active i,
+body.owner-app-body .chip.active i,
+body.owner-app-body .self-cat-pill.active i,
+body.owner-app-body .owner-winter-btn.active i,
+body.owner-app-body .rp-fee-chip.active small,
+body.owner-app-body .rp-fee-chip.active span {
+  color: #ffffff !important;
+}
+
+/* Clean Category Pills Bar (Menu, Self Order, Inventory) */
+body.owner-app-body .self-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0 4px;
+}
+
+body.owner-app-body .self-cat-row::-webkit-scrollbar {
+  display: none;
+}
+
+body.owner-app-body .self-cat-pill {
+  padding: 7px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--rx-border);
+  background: var(--rx-surface);
+  color: var(--rx-ink-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: none;
+  transition: background-color 0.13s ease, border-color 0.13s ease, color 0.13s ease;
+}
+
+body.owner-app-body .self-cat-pill:hover:not(.active) {
+  background: var(--rx-subtle);
+  border-color: var(--rx-border-strong);
+  color: var(--rx-ink);
+}
+
+/* Crisp SaaS Buttons */
+body.owner-app-body .btn {
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  box-shadow: none !important;
+  transition: background-color 0.13s ease, color 0.13s ease, border-color 0.13s ease;
+}
+
+body.owner-app-body .btn-primary {
+  background: #772728;
   border-color: #772728;
   color: #ffffff;
 }
 
-body.owner-app-body .btn,
-body.owner-app-body .btn-primary,
-body.owner-app-body .tab-btn,
-body.owner-app-body .rp-seg-btn,
-body.owner-app-body .seg-tab,
-body.owner-app-body .chip {
-  box-shadow: none;
-  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+body.owner-app-body .btn-primary:hover {
+  background: #5e1d1e;
+  border-color: #5e1d1e;
 }
 
-/* Flat, Aligned Surfaces & Straight Grids (No Zigzag) */
-body.owner-app-body .kb-topbar,
-body.owner-app-body .kb-kpi-card,
-body.owner-app-body .kb-body,
-body.owner-app-body .order-card,
-body.owner-app-body .kb-fin-card {
-  box-shadow: none;
-  border-radius: 13px;
+body.owner-app-body .btn-outline {
+  background: var(--rx-surface);
+  border: 1px solid var(--rx-border-strong);
+  color: var(--rx-ink-2);
 }
 
+body.owner-app-body .btn-outline:hover {
+  background: var(--rx-subtle);
+  border-color: var(--rx-maroon);
+  color: var(--rx-maroon);
+}
+
+body.owner-app-body .btn-ghost {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--rx-ink-2);
+}
+
+body.owner-app-body .btn-ghost:hover {
+  background: var(--rx-subtle);
+  color: var(--rx-ink);
+}
+
+/* Clean Borderless Topbar & Open Pure-White Canvas (Exact RestroX Screenshot Layout) */
 body.owner-app-body .kb-topbar {
-  padding: 14px 18px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0 0 14px;
+  margin-bottom: 12px;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+  box-shadow: none;
+}
+
+body.owner-app-body .kb-topbar h2,
+body.owner-app-body .kb-page-title {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 1.44rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--rx-ink);
+  margin: 0;
+}
+
+body.owner-app-body .kb-page-sub {
+  color: var(--rx-muted);
+  font-size: 0.8rem;
+  margin: 2px 0 0;
 }
 
 @media (min-width: 1080px) {
@@ -17583,68 +18040,493 @@ body.owner-app-body .kb-topbar {
     flex-shrink: 0;
     justify-content: flex-end;
     flex-wrap: nowrap;
+    gap: 8px;
   }
 }
 
 body.owner-app-body .kb-quick-controls > * {
   min-height: 34px;
+  border-radius: 8px;
 }
 
-body.owner-app-body .kb-kpi-row {
+body.owner-app-body .kb-body {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+/* RestroX-Style Soft Pastel KPI Cards with Square Colored Icon Badges */
+body.owner-app-body .kb-kpi-row,
+body.owner-app-body .kpi-grid {
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
-  gap: 12px;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 @media (min-width: 768px) {
-  body.owner-app-body .kb-kpi-row {
+  body.owner-app-body .kb-kpi-row,
+  body.owner-app-body .kpi-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
-body.owner-app-body .kb-kpi-card {
-  padding: 13px 15px;
+body.owner-app-body .kb-kpi-card,
+body.owner-app-body .kpi-box,
+body.owner-app-body .kb-fin-card {
+  background: var(--rx-surface);
+  border: 1px solid var(--rx-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   justify-content: space-between;
-  transition: border-color 0.14s ease;
+  transition: border-color 0.14s ease, transform 0.12s ease;
 }
 
-body.owner-app-body .kb-kpi-card:hover {
-  border-color: var(--crimson);
+.rx-kpi-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rx-kpi-ic {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.rx-kpi-ic.ic-sky { background: #0284c7; }
+.rx-kpi-ic.ic-amber { background: #b45309; }
+.rx-kpi-ic.ic-mint { background: #16a34a; }
+.rx-kpi-ic.ic-rose { background: #772728; }
+
+.rx-kpi-tag {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--rx-ink-2);
+}
+
+.rx-kpi-tag.tag-green {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+html[data-theme="dark"] .rx-kpi-tag {
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .rx-kpi-tag.tag-green {
+  background: rgba(22, 163, 74, 0.22);
+  color: #4ade80;
+}
+
+.rx-kpi-foot {
+  font-size: 0.72rem;
+  color: var(--rx-muted);
+}
+
+/* Exact RestroX Pastel Card Tints (Sky / Warm Cream / Mint / Soft Rose) in Light Mode */
+html:not([data-theme="dark"]) body.owner-app-body .kb-kpi-card.rx-kpi-sky,
+html:not([data-theme="dark"]) body.owner-app-body .kpi-grid > .kpi-box:nth-child(4n + 1) {
+  background: linear-gradient(180deg, #eff7ff 0%, #f8fbff 100%);
+  border-color: #dcebfa;
+}
+
+html:not([data-theme="dark"]) body.owner-app-body .kb-kpi-card.rx-kpi-amber,
+html:not([data-theme="dark"]) body.owner-app-body .kpi-grid > .kpi-box:nth-child(4n + 2) {
+  background: linear-gradient(180deg, #fff8eb 0%, #fffdf7 100%);
+  border-color: #f5e5c6;
+}
+
+html:not([data-theme="dark"]) body.owner-app-body .kb-kpi-card.rx-kpi-mint,
+html:not([data-theme="dark"]) body.owner-app-body .kpi-grid > .kpi-box:nth-child(4n + 3) {
+  background: linear-gradient(180deg, #effcf4 0%, #f8fefb 100%);
+  border-color: #d6f3e0;
+}
+
+html:not([data-theme="dark"]) body.owner-app-body .kb-kpi-card.rx-kpi-rose,
+html:not([data-theme="dark"]) body.owner-app-body .kpi-grid > .kpi-box:nth-child(4n + 4) {
+  background: linear-gradient(180deg, #fff3f4 0%, #fffafb 100%);
+  border-color: #f6dcde;
+}
+
+body.owner-app-body .kb-kpi-card:hover,
+body.owner-app-body .kpi-box:hover {
+  border-color: var(--rx-border-strong);
+}
+
+body.owner-app-body .kb-kpi-lbl,
+body.owner-app-body .kpi-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--rx-ink-2);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 body.owner-app-body .kb-kpi-val,
+body.owner-app-body .kpi-val,
 body.owner-app-body .kb-fin-val {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 1.42rem;
+  font-weight: 700;
+  color: var(--rx-ink);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  margin-top: 2px;
 }
 
+/* Crisp RestroX Single-Frame Table Container for Menu Dishes & Inventory */
+body.owner-app-body .ow-list-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--rx-surface);
+  border: 1px solid var(--rx-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+body.owner-app-body .ow-list-scroll > .owner-menu-item {
+  border: none !important;
+  border-radius: 0 !important;
+  border-bottom: 1px solid var(--rx-border) !important;
+  margin: 0 !important;
+  padding: 13px 16px;
+  background: var(--rx-surface);
+}
+
+body.owner-app-body .ow-list-scroll > .owner-menu-item:last-child {
+  border-bottom: none !important;
+}
+
+body.owner-app-body .ow-list-scroll > .owner-menu-item:hover {
+  background: var(--rx-subtle);
+}
+
+body.owner-app-body .ow-menu-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--rx-border);
+  flex-shrink: 0;
+}
+
+body.owner-app-body .ow-menu-name {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--rx-ink);
+}
+
+body.owner-app-body .ow-menu-meta {
+  font-size: 0.77rem;
+  color: var(--rx-muted);
+}
+
+body.owner-app-body .ow-menu-meta strong {
+  color: #15803d !important;
+  font-weight: 700;
+}
+
+html[data-theme="dark"] body.owner-app-body .ow-menu-meta strong {
+  color: #4ade80 !important;
+}
+
+body.owner-app-body .owner-offer-controls {
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px dashed var(--rx-border);
+}
+
+body.owner-app-body .ow-menu-filter-bar,
+body.owner-app-body .analytics-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+body.owner-app-body .ow-menu-search-box,
+body.owner-app-body .ow-inv-search {
+  max-width: 420px;
+  flex: 1 1 260px;
+}
+
+/* RestroX Pastel Finance / Staff / Analytics Summary Cards */
 body.owner-app-body .kb-fin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
-  gap: 12px;
+  gap: 14px;
+  margin-bottom: 16px;
 }
 
-body.owner-app-body .kb-body {
-  padding: 18px;
+@media (min-width: 768px) {
+  body.owner-app-body .kb-fin-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
-/* Straight, Clean Order / Credit / Staff Cards on Desktop & Laptop */
-body.owner-app-body .order-card {
+html:not([data-theme="dark"]) body.owner-app-body .kb-fin-card {
+  background: linear-gradient(180deg, #f4f9ff 0%, #ffffff 100%);
+  border-color: #dcebfa;
+}
+
+html:not([data-theme="dark"]) body.owner-app-body .kb-fin-card.amber {
+  background: linear-gradient(180deg, #fff8eb 0%, #fffdf7 100%);
+  border-color: #f5e5c6;
+}
+
+html:not([data-theme="dark"]) body.owner-app-body .kb-fin-card.green {
+  background: linear-gradient(180deg, #effcf4 0%, #f8fefb 100%);
+  border-color: #d6f3e0;
+}
+
+html:not([data-theme="dark"]) body.owner-app-body .kb-fin-card.red {
+  background: linear-gradient(180deg, #fff3f4 0%, #fffafb 100%);
+  border-color: #f6dcde;
+}
+
+html:not([data-theme="dark"]) body.owner-app-body .kb-fin-card.blue {
+  background: linear-gradient(180deg, #eff7ff 0%, #f8fbff 100%);
+  border-color: #dcebfa;
+}
+
+body.owner-app-body .kb-fin-lbl {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--rx-ink-2);
+}
+
+body.owner-app-body .kb-fin-card small {
+  font-size: 0.73rem;
+  color: var(--rx-muted);
+}
+
+/* Analytics Charts, Payment Split & Breakdown Cards (Matches Image 3 Overview) */
+body.owner-app-body .analytics-card {
+  background: var(--rx-surface);
+  border: 1px solid var(--rx-border);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  margin-bottom: 16px;
+}
+
+body.owner-app-body .analytics-card-title {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--rx-ink);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--rx-border);
+}
+
+body.owner-app-body .analytics-card-title i {
+  color: var(--rx-maroon);
+}
+
+body.owner-app-body .kb-ts-pill {
+  background: var(--rx-subtle);
+  border: 1px solid var(--rx-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+body.owner-app-body .kb-bar-fill,
+body.owner-app-body .bar-fill {
+  background: #772728 !important;
+}
+
+body.owner-app-body .kb-bar-col.is-best .kb-bar-fill {
+  background: #5e1d1e !important;
+}
+
+body.owner-app-body .bar-track {
+  background: var(--rx-subtle);
+  border-radius: 999px;
+}
+
+body.owner-app-body .kb-mini-stat {
+  background: var(--rx-subtle);
+  border: 1px solid var(--rx-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+/* Staff Payroll Breakdown & Payout History Table Style (Matches Image 2 Staff) */
+body.owner-app-body .payroll-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  body.owner-app-body .payroll-breakdown-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+body.owner-app-body .payroll-metric {
+  background: var(--rx-subtle);
+  border: 1px solid var(--rx-border);
+  border-radius: 9px;
+  padding: 9px 12px;
+}
+
+body.owner-app-body .payroll-metric.highlight {
+  background: var(--rx-maroon-soft);
+  border-color: rgba(119, 39, 40, 0.22);
+}
+
+body.owner-app-body .payout-history-box {
+  background: var(--rx-subtle);
+  border: 1px solid var(--rx-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 10px;
+}
+
+body.owner-app-body .payout-history-row {
+  padding: 8px 0;
+  border-top: 1px solid var(--rx-border);
+}
+
+/* Delivery Zones & Storefront View Cards */
+body.owner-app-body .zone-row-card,
+body.owner-app-body .ui-mode-card {
+  background: var(--rx-surface);
+  border: 1px solid var(--rx-border);
+  border-radius: 11px;
+  box-shadow: none;
+}
+
+body.owner-app-body .ui-mode-card.active {
+  border-color: #772728 !important;
+  background: var(--rx-maroon-soft) !important;
+}
+
+body.owner-app-body .ui-mode-card.active .ui-mode-badge {
+  background: #772728 !important;
+  color: #ffffff !important;
+}
+
+/* Crisp Table-Like Row Cards (Orders, Menu Dishes, Staff, Credits, Vendors) */
+body.owner-app-body .order-card,
+body.owner-app-body .owner-menu-item,
+body.owner-app-body .rider-row,
+body.owner-app-body .rp-card-box {
+  background: var(--rx-surface);
+  border: 1px solid var(--rx-border);
+  border-radius: 12px;
   padding: 14px 16px;
-  transition: border-color 0.14s ease;
+  box-shadow: none;
+  transition: border-color 0.13s ease, background-color 0.13s ease;
 }
 
-body.owner-app-body .order-card:hover {
-  border-color: var(--border-strong, var(--border));
+body.owner-app-body .order-card:hover,
+body.owner-app-body .owner-menu-item:hover,
+body.owner-app-body .rider-row:hover {
+  border-color: var(--rx-border-strong);
 }
 
 body.owner-app-body .order-head {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--rx-border);
 }
 
 body.owner-app-body .order-head > div:last-child {
   flex-shrink: 0;
   justify-content: flex-end;
+}
+
+body.owner-app-body .ow-order-code {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-weight: 700;
+  color: var(--rx-ink);
+}
+
+body.owner-app-body .ow-order-total {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #15803d;
+}
+
+html[data-theme="dark"] body.owner-app-body .ow-order-total {
+  color: #4ade80;
+}
+
+/* Clean Form Inputs & Selects (RestroX Crisp Outlined Fields) */
+body.owner-app-body .form-input,
+body.owner-app-body .form-select,
+body.owner-app-body .form-textarea {
+  background: var(--rx-surface);
+  border: 1px solid var(--rx-border-strong);
+  border-radius: 8px;
+  color: var(--rx-ink);
+  font-size: 0.85rem;
+  box-shadow: none;
+  transition: border-color 0.13s ease;
+}
+
+body.owner-app-body .form-input:focus,
+body.owner-app-body .form-select:focus,
+body.owner-app-body .form-textarea:focus {
+  border-color: var(--rx-maroon);
+  outline: none;
+  box-shadow: none;
+}
+
+body.owner-app-body .form-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--rx-ink-2);
+}
+
+/* Crisp Soft Pastel Badges (Matches RestroX "6 Active", "1 dish", "SuperAdmin") */
+body.owner-app-body .status-pill,
+body.owner-app-body .pay-verify-pill,
+body.owner-app-body .origin-tag,
+body.owner-app-body .stock-pill,
+body.owner-app-body .margin-pill,
+body.owner-app-body .verify-badge {
+  border-radius: 6px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  padding: 3px 8px;
+}
+
+body.owner-app-body .note-box {
+  background: var(--rx-subtle);
+  border: 1px solid var(--rx-border);
+  border-radius: 10px;
+  color: var(--rx-ink-2);
 }
 
 @media (min-width: 768px) {
@@ -17660,6 +18542,9 @@ body.owner-app-body .order-head > div:last-child {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.9fr) auto;
     gap: 10px;
     align-items: center;
+    padding-top: 10px;
+    margin-top: 10px;
+    border-top: 1px solid var(--rx-border);
   }
 
   body.owner-app-body .ow-order-controls .ow-ctrl-sel {
@@ -17675,7 +18560,7 @@ body.owner-app-body .order-head > div:last-child {
   }
 
   body.owner-app-body .ow-orders-toolbar .ow-search-box {
-    max-width: 440px;
+    max-width: 420px;
     flex: 1;
   }
 }
@@ -17706,7 +18591,7 @@ body.owner-app-body .order-head > div:last-child {
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: 7px;
   border: 1px solid #f59e0b;
   background: rgba(245, 158, 11, 0.1);
   color: #b45309;
@@ -17727,20 +18612,23 @@ html[data-theme="dark"] .kb-co-alert-pill {
 
 /* Store Settings Inner Group Boxes */
 .ow-settings-subbox {
-  padding: 12px 14px;
-  border-radius: 11px;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: var(--rx-subtle, var(--bg));
+  border: 1px solid var(--rx-border, var(--border));
 }
 
 /* Staff Cards */
 .ow-staff-card .rp-avatar {
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: 9px;
   font-size: 0.88rem;
-  font-weight: 800;
+  font-weight: 700;
   flex-shrink: 0;
+  background: var(--rx-subtle);
+  border: 1px solid var(--rx-border);
+  color: var(--rx-ink);
 }
 
 /* Dining Order Badge (Khante Pinte Office — Clean Solid Maroon Pill) */
@@ -17749,12 +18637,302 @@ html[data-theme="dark"] .kb-co-alert-pill {
   align-items: center;
   gap: 5px;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: #772728;
   color: #ffffff;
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
+}
+
+/* ==========================================================================
+   RESTROX DATA TABLE, TOGGLE SWITCH, TOOLBAR & CLEAN EMPTY STATES
+   ========================================================================== */
+body.owner-app-body .rx-kpi-strip-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+body.owner-app-body .rx-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+body.owner-app-body .rx-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+body.owner-app-body .rx-compact-search {
+  min-width: 190px;
+  max-width: 260px;
+  flex: 1 1 200px;
+}
+
+body.owner-app-body .rx-compact-search .form-input {
+  height: 36px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 0.82rem;
+}
+
+body.owner-app-body .rx-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.owner-app-body .rx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  text-align: left;
+}
+
+body.owner-app-body .rx-table thead th {
+  background: var(--rx-subtle);
+  color: var(--rx-ink-2);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--rx-border);
+  white-space: nowrap;
+}
+
+body.owner-app-body .rx-table tbody td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--rx-border);
+  color: var(--rx-ink);
+  vertical-align: middle;
+}
+
+body.owner-app-body .rx-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+body.owner-app-body .rx-table tbody tr:hover:not(.rx-edit-drawer-row) {
+  background: var(--rx-subtle);
+}
+
+body.owner-app-body .rx-table tbody tr.rx-row-editing {
+  background: var(--rx-maroon-soft);
+}
+
+body.owner-app-body .rx-edit-drawer-row td {
+  background: var(--rx-subtle);
+  padding: 12px 16px;
+}
+
+body.owner-app-body .rx-inline-editor {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+body.owner-app-body .rx-sn {
+  color: var(--rx-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+body.owner-app-body .rx-item-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 160px;
+}
+
+body.owner-app-body .rx-dish-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--rx-border);
+  flex-shrink: 0;
+}
+
+body.owner-app-body .rx-staff-av {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--rx-subtle);
+  border: 1px solid var(--rx-border);
+  color: var(--rx-ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+body.owner-app-body .rx-item-txt strong {
+  font-weight: 600;
+  color: var(--rx-ink);
+}
+
+body.owner-app-body .rx-sub-line {
+  font-size: 0.73rem;
+  color: var(--rx-muted);
+  margin-top: 1px;
+}
+
+body.owner-app-body .rx-price-green {
+  color: #15803d;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+html[data-theme="dark"] body.owner-app-body .rx-price-green {
+  color: #4ade80;
+}
+
+body.owner-app-body .rx-muted-cell {
+  color: var(--rx-muted);
+  white-space: nowrap;
+}
+
+body.owner-app-body .rx-type-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: var(--rx-ink-2);
+  white-space: nowrap;
+}
+
+/* RestroX Green Availability Switch */
+body.owner-app-body .rx-toggle {
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  border: none;
+  background: #d0d5dd;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+body.owner-app-body .rx-toggle span {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.16s ease;
+}
+
+body.owner-app-body .rx-toggle.is-on {
+  background: #16a34a;
+}
+
+body.owner-app-body .rx-toggle.is-on span {
+  transform: translateX(16px);
+}
+
+html[data-theme="dark"] body.owner-app-body .rx-toggle:not(.is-on) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Compact Table Row Action Buttons */
+body.owner-app-body .rx-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  width: 100%;
+}
+
+body.owner-app-body .rx-act-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--rx-border);
+  background: var(--rx-surface);
+  color: var(--rx-ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+body.owner-app-body .rx-act-btn:hover {
+  background: var(--rx-subtle);
+  border-color: var(--rx-border-strong);
+  color: var(--rx-ink);
+}
+
+body.owner-app-body .rx-act-btn.active {
+  background: #772728;
+  border-color: #772728;
+  color: #ffffff;
+}
+
+body.owner-app-body .rx-act-btn.danger:hover {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+body.owner-app-body .rx-table-foot {
+  padding: 10px 14px;
+  font-size: 0.76rem;
+  color: var(--rx-muted);
+  border-top: 1px solid var(--rx-border);
+  background: var(--rx-surface);
+}
+
+/* RestroX Clean Centered Empty Table State (Matches Image 4 Stock Items!) */
+body.owner-app-body .rx-empty-table {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 52px 20px;
+  gap: 6px;
+}
+
+body.owner-app-body .rx-empty-table > i {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--rx-subtle);
+  color: var(--rx-maroon);
+  font-size: 1.45rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+body.owner-app-body .rx-empty-table strong {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--rx-ink);
+}
+
+body.owner-app-body .rx-empty-table span {
+  font-size: 0.82rem;
+  color: var(--rx-muted);
+}
+
+/* Hide noisy verbose info paragraphs in Owner Portal to keep UI calm & RestroX-clean */
+body.owner-app-body .note-box {
+  display: none !important;
 }
 
 @media (max-width: 640px) {
@@ -19310,6 +20488,1018 @@ html[data-theme="dark"] .kp-empty-cart-ic {
 
   .v3-loc-title-row strong {
     font-size: 0.94rem;
+  }
+}
+
+
+/* ==========================================================================
+   13. RIDER PORTAL — CLEAN, FLAT, SMOOTH MOBILE UI (Zero AI Vibes)
+   Borderless Font Awesome top icons, clean 3-dot drawer, tactile Online toggle,
+   rounded maroon pills, crisp flat cards for Android & iOS
+   ========================================================================== */
+body.rider-app-body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --rp-bg: #f8f9fa;
+  --rp-subtle: #f1f3f5;
+  --rp-surface: #ffffff;
+  --rp-border: #e5e7eb;
+  --rp-border-strong: #d1d5db;
+  --rp-ink: #111827;
+  --rp-ink-2: #374151;
+  --rp-muted: #6b7280;
+  --rp-maroon: #772728;
+  --rp-maroon-dark: #5c1c1d;
+  --rp-maroon-soft: #fdf2f2;
+  background-color: var(--rp-bg);
+  color: var(--rp-ink);
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-theme="dark"] body.rider-app-body {
+  --rp-bg: #0f1115;
+  --rp-subtle: #171a21;
+  --rp-surface: #15181f;
+  --rp-border: rgba(255, 255, 255, 0.08);
+  --rp-border-strong: rgba(255, 255, 255, 0.14);
+  --rp-ink: #f8fafc;
+  --rp-ink-2: #cbd5e1;
+  --rp-muted: #94a3b8;
+  --rp-maroon: #8f3032;
+  --rp-maroon-dark: #772728;
+  --rp-maroon-soft: rgba(143, 48, 50, 0.18);
+  background-color: var(--rp-bg);
+  color: var(--rp-ink);
+}
+
+body.rider-app-body button,
+body.rider-app-body a {
+  touch-action: manipulation;
+}
+
+/* Clean Sticky Header with Borderless Font Awesome Icons (Bell, Refresh, 3-Dots) */
+body.rider-app-body .rp-site-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--rp-surface);
+  border-bottom: 1px solid var(--rp-border);
+  padding-top: env(safe-area-inset-top, 0px);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body.rider-app-body .rp-header-inner {
+  height: 56px;
+  gap: 8px;
+}
+
+body.rider-app-body .brand-logo {
+  border-radius: 10px;
+  border: 1px solid var(--rp-border);
+}
+
+body.rider-app-body .brand-title {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--rp-ink);
+}
+
+body.rider-app-body .brand-title span {
+  color: var(--rp-maroon);
+}
+
+body.rider-app-body .brand-sub {
+  color: var(--rp-muted);
+  font-size: 0.7rem;
+}
+
+body.rider-app-body .rp-header-right {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Borderless, Clean Header Icon Buttons (No Box / No Circle Border) */
+.rp-hdr-icon-btn {
+  width: 38px;
+  height: 38px;
+  border: none !important;
+  background: transparent !important;
+  color: var(--rp-ink-2);
+  font-size: 1.08rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: color 0.14s ease, background-color 0.14s ease, transform 0.1s ease;
+}
+
+.rp-hdr-icon-btn:hover {
+  color: var(--rp-maroon);
+  background: var(--rp-subtle) !important;
+}
+
+.rp-hdr-icon-btn:active {
+  transform: scale(0.92);
+}
+
+/* Clean Card-Free, Line-Free 3-Dot Rider Menu Drawer */
+.rp-menu-drawer .hm-fp-head {
+  background: var(--rp-surface);
+  border-bottom: 1px solid var(--rp-border);
+}
+
+.rp-menu-close-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  color: var(--rp-ink-2);
+  font-size: 1.15rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rp-menu-user-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--rp-subtle);
+  cursor: pointer;
+  margin-bottom: 14px;
+}
+
+.rp-menu-user-av {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: #772728;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rp-menu-user-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.rp-menu-user-meta strong {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--rp-ink);
+}
+
+.rp-menu-user-meta span {
+  font-size: 0.77rem;
+  color: var(--rp-muted);
+}
+
+.rp-menu-section-lbl {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rp-muted);
+  padding: 10px 8px 6px;
+}
+
+.rp-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.rp-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 10px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--rp-ink);
+  font-size: 0.93rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.13s ease;
+}
+
+.rp-menu-item:hover,
+.rp-menu-item:active {
+  background: var(--rp-subtle);
+}
+
+.rp-menu-ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--rp-subtle);
+  color: var(--rp-maroon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.94rem;
+  flex-shrink: 0;
+}
+
+.rp-menu-txt {
+  flex: 1;
+  min-width: 0;
+}
+
+.rp-menu-chev {
+  font-size: 0.75rem;
+  color: var(--rp-muted);
+}
+
+.rp-menu-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #772728;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.rp-menu-pill.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.rp-menu-mode-tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--rp-subtle);
+  color: var(--rp-ink-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.rp-menu-item.danger,
+.rp-menu-item.danger .rp-menu-ic {
+  color: #dc2626;
+}
+
+@media (max-width: 640px) {
+  body.rider-app-body .rp-main-wrap {
+    padding: 12px 14px calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* Desktop / Tablet Clean Sidebar */
+@media (min-width: 960px) {
+  body.rider-app-body .rp-shell {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  body.rider-app-body .rp-sidebar {
+    position: sticky;
+    top: 72px;
+    background: var(--rp-surface);
+    border: 1px solid var(--rp-border);
+    border-radius: 14px;
+    padding: 12px 10px;
+    box-shadow: none;
+  }
+}
+
+body.rider-app-body .rp-side-profile {
+  background: var(--rp-subtle);
+  border: none;
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+/* Unified Clean Flat Rider Home Card (Zero Nested Boxes — Calm, Crisp, Executive) */
+body.rider-app-body .rp-hero-card {
+  background: var(--rp-surface);
+  border: 1px solid var(--rp-border);
+  border-radius: 16px;
+  padding: 0;
+  margin-bottom: 14px;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+}
+
+body.rider-app-body .rp-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 15px;
+  border-bottom: 1px solid var(--rp-border);
+}
+
+/* Compact Integrated Online / Offline Switch Pill on Top Row */
+.rp-duty-toggle-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 5px 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rp-border);
+  background: var(--rp-subtle);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.rp-duty-toggle-wrap.is-online {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+html[data-theme="dark"] .rp-duty-toggle-wrap.is-online {
+  background: rgba(22, 163, 74, 0.14);
+  border-color: rgba(74, 222, 128, 0.28);
+}
+
+.rp-duty-lbl {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--rp-muted);
+}
+
+.rp-duty-toggle-wrap.is-online .rp-duty-lbl {
+  color: #15803d;
+}
+
+html[data-theme="dark"] .rp-duty-toggle-wrap.is-online .rp-duty-lbl {
+  color: #4ade80;
+}
+
+.rp-duty-switch {
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease;
+}
+
+html[data-theme="dark"] .rp-duty-switch {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.rp-duty-switch span {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.18s ease;
+}
+
+.rp-duty-toggle-wrap.is-online .rp-duty-switch {
+  background: #16a34a;
+}
+
+.rp-duty-toggle-wrap.is-online .rp-duty-switch span {
+  transform: translateX(14px);
+}
+
+body.rider-app-body .rp-hero-card .rp-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--rp-maroon-soft);
+  color: var(--rp-maroon);
+  border: none;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+body.rider-app-body .rp-hero-name {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-weight: 700;
+  color: var(--rp-ink);
+  font-size: 0.96rem;
+}
+
+body.rider-app-body .rp-hero-sub {
+  color: var(--rp-muted);
+  font-size: 0.73rem;
+  margin-top: 1px;
+}
+
+body.rider-app-body .rp-payable-strip {
+  border-radius: 0;
+  padding: 13px 15px;
+  border: none;
+  border-bottom: 1px solid var(--rp-border);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 0.13s ease;
+}
+
+body.rider-app-body .rp-payable-strip:hover {
+  background: var(--rp-subtle);
+}
+
+body.rider-app-body .rp-payable-lbl {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--rp-muted);
+}
+
+body.rider-app-body .rp-payable-sub {
+  font-size: 0.71rem;
+  color: var(--rp-muted);
+  margin-top: 2px;
+}
+
+.rp-payable-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+body.rider-app-body .rp-payable-val {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 1.26rem;
+  font-weight: 800;
+  color: var(--rp-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-payable-chev {
+  font-size: 0.72rem;
+  color: var(--rp-muted);
+}
+
+/* Clean Hairline-Divided 3-Column Metrics Bar (No Nested Sub-Boxes) */
+body.rider-app-body .rp-stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  background: transparent;
+}
+
+body.rider-app-body .rp-stat-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 3px;
+  border: none;
+  border-radius: 0;
+  padding: 11px 6px;
+  background: transparent;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 0.13s ease;
+}
+
+body.rider-app-body .rp-stat-tile + .rp-stat-tile {
+  border-left: 1px solid var(--rp-border);
+}
+
+body.rider-app-body .rp-stat-tile:active {
+  background: var(--rp-subtle);
+}
+
+.rp-stat-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--rp-muted);
+}
+
+.rp-stat-lbl i {
+  font-size: 0.68rem;
+  color: var(--rp-maroon);
+}
+
+body.rider-app-body .rp-stat-tile strong {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--rp-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sleek Compact Rounded Pills (Smaller Icons, Single-Line Smooth Scroll) */
+body.rider-app-body .chip-row,
+body.rider-app-body .self-cat-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0 4px;
+}
+
+body.rider-app-body .chip-row::-webkit-scrollbar,
+body.rider-app-body .self-cat-row::-webkit-scrollbar {
+  display: none;
+}
+
+body.rider-app-body .chip,
+body.rider-app-body .self-cat-pill,
+body.rider-app-body .rp-fee-chip {
+  height: 32px;
+  min-height: 32px;
+  border-radius: 999px !important;
+  border: 1px solid var(--rp-border);
+  background: var(--rp-surface);
+  color: var(--rp-ink-2);
+  font-weight: 600;
+  font-size: 0.76rem;
+  line-height: 1;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+body.rider-app-body .chip i,
+body.rider-app-body .self-cat-pill i,
+body.rider-app-body .rp-fee-chip i {
+  font-size: 0.7rem;
+}
+
+body.rider-app-body .rp-fee-chip {
+  height: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 12px !important;
+}
+
+body.rider-app-body .kb-nav-item {
+  border-radius: 999px;
+  padding: 9px 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--rp-ink-2);
+  box-shadow: none;
+}
+
+body.rider-app-body .kb-nav-item:hover:not(.active) {
+  background: var(--rp-subtle);
+  color: var(--rp-ink);
+}
+
+body.rider-app-body .kb-nav-item.active,
+body.rider-app-body .chip.active,
+body.rider-app-body .seg-tab.active,
+body.rider-app-body .rp-seg-btn.active,
+body.rider-app-body .self-cat-pill.active,
+body.rider-app-body .rp-fee-chip.active {
+  background-color: #772728 !important;
+  border-color: #772728 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+body.rider-app-body .kb-nav-item.active i,
+body.rider-app-body .chip.active i,
+body.rider-app-body .seg-tab.active i,
+body.rider-app-body .rp-fee-chip.active span,
+body.rider-app-body .rp-fee-chip.active small {
+  color: #ffffff !important;
+}
+
+body.rider-app-body .kb-nav-item.active .kb-nav-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+body.rider-app-body .kb-nav-item.active .kb-nav-badge {
+  background: #ffffff;
+  color: #772728;
+}
+
+body.rider-app-body .rp-seg-switch {
+  background: var(--rp-subtle);
+  border: 1px solid var(--rp-border);
+  border-radius: 999px;
+  padding: 3px;
+}
+
+body.rider-app-body .rp-seg-btn {
+  border-radius: 999px;
+  padding: 6px 13px;
+}
+
+body.rider-app-body .btn {
+  border-radius: 999px;
+  font-weight: 600;
+  box-shadow: none !important;
+}
+
+body.rider-app-body .btn-primary {
+  background: #772728;
+  border-color: #772728;
+  color: #ffffff;
+}
+
+body.rider-app-body .btn-primary:hover {
+  background: #5c1c1d;
+  border-color: #5c1c1d;
+}
+
+body.rider-app-body .btn-outline {
+  background: var(--rp-surface);
+  border: 1px solid var(--rp-border-strong);
+  color: var(--rp-ink-2);
+}
+
+/* Clean Empty State Card */
+.rp-empty-card {
+  background: var(--rp-surface);
+  border: 1px solid var(--rp-border);
+  border-radius: 16px;
+  padding: 32px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-shadow: none;
+}
+
+.rp-empty-ic {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--rp-subtle);
+  color: var(--rp-maroon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  margin-bottom: 4px;
+}
+
+.rp-empty-ic.is-online {
+  background: #f0fdf4;
+  color: #16a34a;
+}
+
+html[data-theme="dark"] .rp-empty-ic.is-online {
+  background: rgba(22, 163, 74, 0.16);
+  color: #4ade80;
+}
+
+.rp-empty-card h4 {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--rp-ink);
+}
+
+.rp-empty-card p {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--rp-muted);
+  max-width: 280px;
+}
+
+.rp-empty-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* Clean Flat Cards (Cycle, Profile, Credits, Earnings) */
+body.rider-app-body .rp-card-box,
+body.rider-app-body .rp-cycle-card,
+body.rider-app-body .kb-fin-card {
+  background: var(--rp-surface);
+  border: 1px solid var(--rp-border);
+  border-radius: 16px;
+  padding: 15px;
+  box-shadow: none;
+}
+
+body.rider-app-body .rp-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--rp-subtle);
+  overflow: hidden;
+}
+
+body.rider-app-body .rp-breakdown-item {
+  background: var(--rp-subtle);
+  border: none;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+body.rider-app-body .rp-breakdown-item.highlight {
+  background: var(--rp-maroon-soft);
+}
+
+body.rider-app-body .rp-breakdown-item.highlight strong {
+  color: var(--rp-maroon);
+}
+
+/* Clean Road-Ready Parcel Cards */
+body.rider-app-body .rp-sec-title {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--rp-ink);
+}
+
+body.rider-app-body .rp-parcel-card {
+  background: var(--rp-surface);
+  border: 1px solid var(--rp-border);
+  border-left: 3.5px solid #772728;
+  border-radius: 16px;
+  padding: 14px;
+  gap: 11px;
+  box-shadow: none;
+}
+
+body.rider-app-body .rp-parcel-card.is-out {
+  border-left-color: #16a34a;
+}
+
+body.rider-app-body .rp-parcel-top {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rp-border);
+  gap: 8px;
+}
+
+body.rider-app-body .rp-parcel-code {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-weight: 700;
+  color: var(--rp-ink);
+}
+
+body.rider-app-body .rp-pay-callout {
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+body.rider-app-body .rp-pay-callout.cod {
+  background: #fef3c7;
+  color: #92400e;
+  border: none;
+}
+
+body.rider-app-body .rp-pay-callout.paid {
+  background: #dcfce7;
+  color: #15803d;
+  border: none;
+}
+
+html[data-theme="dark"] body.rider-app-body .rp-pay-callout.cod {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+html[data-theme="dark"] body.rider-app-body .rp-pay-callout.paid {
+  background: rgba(22, 163, 74, 0.18);
+  color: #4ade80;
+}
+
+body.rider-app-body .rp-info-row {
+  align-items: center;
+  gap: 9px;
+}
+
+body.rider-app-body .rp-info-row > i {
+  width: 22px;
+  color: var(--rp-maroon);
+  text-align: center;
+  font-size: 0.86rem;
+  flex-shrink: 0;
+}
+
+body.rider-app-body .rp-parcel-items {
+  background: var(--rp-subtle);
+  border: none;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.83rem;
+  color: var(--rp-ink);
+}
+
+body.rider-app-body .rp-parcel-card .note-box {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: #78350f;
+}
+
+html[data-theme="dark"] body.rider-app-body .rp-parcel-card .note-box {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(251, 191, 36, 0.25);
+  color: #fde68a;
+}
+
+body.rider-app-body .rp-primary-cta {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+body.rider-app-body .rp-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+body.rider-app-body .rp-quick-actions.three-col {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+body.rider-app-body .rp-quick-btn {
+  min-height: 42px;
+  border-radius: 999px;
+  border: 1px solid var(--rp-border);
+  background: var(--rp-surface);
+  color: var(--rp-ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  box-shadow: none;
+}
+
+body.rider-app-body .rp-quick-btn.call i { color: #16a34a; }
+body.rider-app-body .rp-quick-btn.gps i { color: #0284c7; }
+body.rider-app-body .rp-quick-btn.credit i { color: #b45309; }
+
+body.rider-app-body .rp-quick-btn:active {
+  background: var(--rp-subtle);
+}
+
+/* Clean Flat Rider Login Card */
+body.rider-app-body .rp-login-wrap {
+  background: var(--rp-surface);
+  border: 1px solid var(--rp-border);
+  border-radius: 18px;
+  padding: 26px 20px;
+  box-shadow: none;
+  margin-top: 20px;
+}
+
+/* Mobile Inputs (16px prevents iPhone Safari auto-zoom) */
+body.rider-app-body .form-input,
+body.rider-app-body .form-select,
+body.rider-app-body .form-textarea {
+  background: var(--rp-surface);
+  border: 1px solid var(--rp-border-strong);
+  border-radius: 11px;
+  color: var(--rp-ink);
+  box-shadow: none;
+}
+
+body.rider-app-body .form-input:focus,
+body.rider-app-body .form-select:focus {
+  border-color: var(--rp-maroon);
+  outline: none;
+  box-shadow: none;
+}
+
+@media (max-width: 767px) {
+  body.rider-app-body .form-input,
+  body.rider-app-body .form-select,
+  body.rider-app-body textarea {
+    font-size: 16px !important;
+  }
+
+  body.rider-app-body .kp-so-mobile-dock {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* Native Clean Android & iOS Bottom Navigation (Compact Icon Pill — Never Squeezed) */
+body.rider-app-body .rp-bottom-nav {
+  background: var(--rp-surface);
+  border-top: 1px solid var(--rp-border);
+  padding: 5px 6px calc(env(safe-area-inset-bottom, 0px) + 5px);
+  box-shadow: none;
+}
+
+body.rider-app-body .rp-bottom-nav .bnav-btn {
+  min-height: 48px;
+  border-radius: 10px;
+  background: transparent !important;
+  color: var(--rp-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  gap: 3px;
+  padding: 4px 2px;
+  transition: color 0.14s ease;
+}
+
+body.rider-app-body .rp-bottom-nav .rp-bnav-icon-wrap {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.94rem;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+body.rider-app-body .rp-bottom-nav .bnav-btn.active {
+  background: transparent !important;
+  color: #772728 !important;
+}
+
+body.rider-app-body .rp-bottom-nav .bnav-btn.active .rp-bnav-icon-wrap {
+  background: #772728 !important;
+  color: #ffffff !important;
+}
+
+body.rider-app-body .rp-bottom-nav .bnav-btn.active .rp-bnav-icon-wrap i {
+  color: #ffffff !important;
+}
+
+body.rider-app-body .rp-bottom-nav .bnav-btn.active > span:last-child {
+  color: #772728 !important;
+  font-weight: 700;
+}
+
+html[data-theme="dark"] body.rider-app-body .rp-bottom-nav .bnav-btn.active > span:last-child {
+  color: #f3a1a2 !important;
+}
+
+body.rider-app-body .rp-bottom-nav .bnav-btn.active::before {
+  display: none;
+}
+
+body.rider-app-body .rp-bottom-nav .bnav-btn.active .rp-bnav-badge {
+  background: #111827;
+  color: #ffffff;
+}
+
+/* Compact Screen Tuning (360px Android & iPhone SE 375px) */
+@media (max-width: 375px) {
+  body.rider-app-body .rp-stat-tile {
+    padding: 8px 5px;
+  }
+
+  body.rider-app-body .rp-stat-tile strong {
+    font-size: 0.92rem;
+  }
+
+  body.rider-app-body .rp-quick-btn {
+    font-size: 0.75rem;
+    gap: 4px;
+    padding: 0 6px;
   }
 }
 
